@@ -109,7 +109,7 @@ def send_calendar(bot, chat_id):
 def ask_ai(question):
     offline = local_answer(question)
     if offline:
-        return "🧠 <b>دستیار MASIH GUARD</b>\\n━━━━━━━━━━━━━━━━━━\\n" + offline
+        return "🧠 <b>دستیار MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + offline
     if not AI_API_KEY:
         return (
             "🧠 <b>دستیار هوشمند</b>\n"
@@ -196,11 +196,14 @@ def handle_message(bot, message):
     is_owner = bool(OWNER_ID and str(uid) == str(OWNER_ID))
     is_operator = is_owner or is_bot_admin(uid)
 
-    if text.startswith("/addadmin") or text.startswith("/removeadmin") or text.startswith("/admins"):
+    add_admin_requested = text.startswith("/addadmin") or lowered.startswith("افزودن ادمین") or lowered.startswith("افزودن مدیر")
+    remove_admin_requested = text.startswith("/removeadmin") or lowered.startswith("حذف ادمین") or lowered.startswith("حذف مدیر")
+    list_admins_requested = text.startswith("/admins") or lowered in {"فهرست مدیران", "لیست مدیران", "مدیران ربات"}
+    if add_admin_requested or remove_admin_requested or list_admins_requested:
         if not is_owner:
             bot.send_message(chat_id, "⛔ افزودن و حذف مدیر ربات فقط در اختیار مالک اصلی است.")
             return
-        if text.startswith("/admins"):
+        if list_admins_requested:
             rows = list_bot_admins()
             if not rows:
                 bot.send_message(chat_id, "👑 هنوز مدیر اضافه‌ای ثبت نشده است.")
@@ -210,12 +213,17 @@ def handle_message(bot, message):
                     lines.append(f"{index}. <code>{html.escape(str(row['user_id']))}</code>")
                 bot.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
             return
-        command, *args = text.split()
+        parts = text.split()
         reply = message.get("reply_to_message") or message.get("reply_to") or {}
         replied_user = reply.get("from") or reply.get("from_user") or {}
-        target_id = str(args[0]) if args else str(replied_user.get("id") or "")
+        if text.startswith("/"):
+            command = parts[0]
+            target_id = str(parts[1]) if len(parts) > 1 else str(replied_user.get("id") or "")
+        else:
+            command = "/addadmin" if add_admin_requested else "/removeadmin"
+            target_id = str(parts[2]) if len(parts) > 2 else str(replied_user.get("id") or "")
         if not target_id.isdigit():
-            bot.send_message(chat_id, "فرمت: /addadmin USER_ID یا روی پیام کاربر ریپلای کن و /addadmin بفرست.")
+            bot.send_message(chat_id, "فرمت: /addadmin USER_ID یا «افزودن ادمین USER_ID»؛ همچنین می‌توانی روی پیام کاربر ریپلای کنی.")
             return
         if target_id == str(OWNER_ID):
             bot.send_message(chat_id, "مالک اصلی از قبل بالاترین سطح دسترسی را دارد.")
