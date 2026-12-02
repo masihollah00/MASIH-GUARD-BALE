@@ -73,8 +73,9 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 
 <b>👑 فرمان‌های مالک ربات</b>
 ▫️ <code>/panel</code> — راهنمای پنل مالک
-▫️ <code>/addadmin USER_ID</code> — افزودن مدیر ربات
-▫️ <code>/removeadmin USER_ID</code> — حذف مدیر ربات
+▫️ <code>/addadmin USER_ID</code> یا «افزودن ادمین USER_ID» — افزودن مدیر
+▫️ <code>/removeadmin USER_ID</code> یا «حذف ادمین USER_ID» — حذف مدیر
+▫️ هر دو فرمان با ریپلای روی پیام کاربر هم قابل اجرا هستند.
 ▫️ <code>/admins</code> — فهرست مدیران ربات
 ▫️ <code>/owner_stats</code> — آمار کاربران
 ▫️ <code>/grant USER_ID DAYS</code> — تمدید دسترسی کاربر
@@ -215,9 +216,9 @@ def handle_message(bot, message):
             return
         parts = text.split()
         reply = message.get("reply_to_message") or message.get("reply_to") or {}
-        replied_user = reply.get("from") or reply.get("from_user") or {}
+        replied_user = reply.get("from") or reply.get("from_user") or reply.get("sender") or {}
         if text.startswith("/"):
-            command = parts[0]
+            command = parts[0].split("@", 1)[0]
             target_id = str(parts[1]) if len(parts) > 1 else str(replied_user.get("id") or "")
         else:
             command = "/addadmin" if add_admin_requested else "/removeadmin"
