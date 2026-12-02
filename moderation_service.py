@@ -78,7 +78,7 @@ def _minutes(text):
     value = _norm(text)
     if value in ("رفع سکوت", "آزاد", "آزادش کن", "unmute"):
         return None
-    match = re.search(r"(?:سکوت|ساکت|mute)\s*(\d{1,7})", value)
+    match = re.search(r"(?:سکوت|ساکت|mute)\s*(\d{1,12})", value)
     if not match:
         return 10 if re.search(r"\b(?:سکوت|ساکت|mute)\b", value) else None
     number = int(match.group(1))
@@ -110,7 +110,7 @@ def handle_private_font_message(bot, message):
     if chat.get("type") != "private":
         return False
     text = (message.get("text") or "").strip()
-    match = re.fullmatch(r"(?:فونت|font)(?:\\s+(.+))?", text, flags=re.IGNORECASE)
+    match = re.fullmatch(r"(?:فونت|font)(?:\s+(.+))?", text, flags=re.IGNORECASE)
     if not match:
         return False
     _send_fonts(bot, chat.get("id"), match.group(1) or "")
@@ -200,7 +200,7 @@ def handle_group_message(bot, message):
                 f"⏳ مدت: <b>{mute_minutes:,} دقیقه</b> ({duration})\n"
                 f"🛡️ صادرکننده: <b>{html.escape(str(sender.get('first_name') or 'مدیر'))}</b>\n"
                 "━━━━━━━━━━━━━━━━━━\n"
-                "این محدودیت با پایان زمان تعیین‌شده منقضی می‌شود.",
+                "این محدودیت با پایان زمان تعیین‌شده منقضی می‌شود.\nحداکثر زمان قابل اعمال در این نسخه ۵۲۷٬۰۳۹ دقیقه است.",
             )
         elif is_ban:
             bot.ban_chat_member(chat_id, target_id)
