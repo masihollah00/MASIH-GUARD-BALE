@@ -3,7 +3,6 @@ import logging
 import time
 import requests
 import html
-import os
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
@@ -12,7 +11,6 @@ from config import (
     AI_API_KEY, AI_BASE_URL, AI_MODEL,
 )
 from fortune_service import create_fortune_card
-from game_server import start_game_server
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, log_action, connect,
@@ -36,7 +34,7 @@ HELP = """🛡 <b>MASIH GUARD BALE</b>
 ▫️ <code>/status</code> — وضعیت و تاریخ پایان اعتبار
 ▫️ <code>/calendar</code> — تقویم شمسی، قمری، میلادی و مناسبت‌ها
 ▫️ <code>/date</code> — نمایش تاریخ و ساعت امروز
-▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات\n▫️ <code>/games</code> یا «بازی» — ورود به بخش بازی‌ها (مینی‌اپ)\n▫️ نوشتن کلمه <b>فال</b> — دریافت کارت تصویری فال
+▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات\n▫️ <code>/games</code> یا «بازی» — نمایش فهرست بازی‌ها\n▫️ نوشتن کلمه <b>فال</b> — دریافت کارت تصویری فال
 
 <b>🧠 دستیار هوشمند</b>
 ▫️ در پیام خود کلمه «هوش» یا «دستیار» را بنویسید.
@@ -215,22 +213,10 @@ def handle_message(bot, message):
         bot.send_message(chat_id, "🟢 ربات فعال است.")
         return
 
-    if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم", "هایپرآرنا"}:
-        base_url = (os.getenv("GAME_PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
-        if not base_url.startswith("https://"):
-            bot.send_message(
-                chat_id,
-                "🎮 بخش بازی‌ها آماده است؛ برای فعال شدن مینی‌اپ، آدرس HTTPS سرویس را در متغیر GAME_PUBLIC_URL تنظیم کنید.",
-            )
-        else:
-            bot.send_message(
-                chat_id,
-                "🎮 <b>بخش بازی‌های MASIH GUARD</b>\n"
-                "مینی‌اپ بازی‌ها؛ انتخاب بازی، دسته‌بندی و جست‌وجوی بازی‌ها:\n"
-                + base_url + "/games",
-                parse_mode="HTML",
-            )
-        log_action(uid, "open_game_lobby", "games mini app")
+    if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
+        from games import games_menu
+        bot.send_message(chat_id, games_menu(), parse_mode="HTML")
+        log_action(uid, "open_games_menu", "text game catalog")
         return
 
 
@@ -286,10 +272,6 @@ def main():
             "توکن را در کد یا GitHub قرار ندهید."
         )
     init_db()
-    try:
-        start_game_server()
-    except Exception:
-        log.exception("Game web server could not start")
     bot = BaleClient()
     offset = None
     log.info("MASIH GUARD BALE polling started")
