@@ -8,7 +8,7 @@ from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
 from config import (
     TOKEN, OWNER_ID, POLL_TIMEOUT, TIMEZONE,
-    OPENROUTER_API_KEY, OPENROUTER_MODEL,
+    AI_API_KEY, AI_BASE_URL, AI_MODEL,
 )
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
@@ -74,11 +74,11 @@ def send_calendar(bot, chat_id):
 
 
 def ask_ai(question):
-    if not OPENROUTER_API_KEY:
+    if not AI_API_KEY:
         return (
             "🧠 <b>دستیار هوشمند</b>\n"
             "سرویس هوش مصنوعی هنوز به کلید دسترسی متصل نشده است. "
-            "مالک ربات باید مقدار <code>OPENROUTER_API_KEY</code> را در متغیرهای محیطی هاست تنظیم کند."
+            "مالک ربات باید همان متغیر <code>AI_API_KEY</code> که در ربات تلگرام استفاده می‌شود را در متغیرهای محیطی هاست تنظیم کند."
         )
     prompt = (
         "تو دستیار فارسی ربات MASIH GUARD BALE هستی. "
@@ -89,15 +89,15 @@ def ask_ai(question):
     )
     try:
         response = requests.post(
-            "https://openrouter.ai/api/v1/chat/completions",
+            f"{AI_BASE_URL}/chat/completions",
             headers={
-                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                "Authorization": f"Bearer {AI_API_KEY}",
                 "Content-Type": "application/json",
                 "HTTP-Referer": "https://github.com/masihollah00/MASIH-GUARD-BALE",
                 "X-Title": "MASIH GUARD BALE",
             },
             json={
-                "model": OPENROUTER_MODEL,
+                "model": AI_MODEL,
                 "messages": [
                     {"role": "system", "content": prompt},
                     {"role": "user", "content": question[:5000]},
