@@ -22,7 +22,7 @@ from mafia_engine import (
     handle_message as handle_mafia_message, tick as mafia_tick,
 )
 from moderation_service import handle_group_message, handle_private_font_message, ensure_group_trial, is_group_admin
-from assistant_service import knowledge_text, detect_mafia_start, normalize
+from assistant_service import knowledge_text, detect_mafia_start, normalize, local_answer
 
 logging.basicConfig(
     level=logging.INFO,
@@ -107,6 +107,9 @@ def send_calendar(bot, chat_id):
 
 
 def ask_ai(question):
+    offline = local_answer(question)
+    if offline:
+        return "🧠 <b>دستیار MASIH GUARD</b>\\n━━━━━━━━━━━━━━━━━━\\n" + offline
     if not AI_API_KEY:
         return (
             "🧠 <b>دستیار هوشمند</b>\n"
@@ -163,7 +166,7 @@ def handle_message(bot, message):
         return
 
     text = (message.get("text") or "").strip()
-    lowered = text.casefold()
+    lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
 
     if text.startswith("/start"):
