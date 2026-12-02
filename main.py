@@ -2,6 +2,7 @@
 import logging
 import time
 import requests
+import html
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
