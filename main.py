@@ -3,6 +3,7 @@ import logging
 import time
 import requests
 import html
+import os
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
@@ -15,6 +16,10 @@ from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, log_action, connect,
 )
+from mafia_engine import (
+    init_mafia_db, handle_callback as handle_mafia_callback,
+    handle_message as handle_mafia_message, tick as mafia_tick,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -22,7 +27,9 @@ logging.basicConfig(
 )
 log = logging.getLogger("masih-guard-bale")
 
-BRAND = "『 Masih Hackring 』"\nCREATOR_ID = "@masih_Hack"\nCREATOR_PROFILE = "https://t.me/masih_Hack"
+BRAND = "『 Masih Hackring 』"
+CREATOR_ID = "@masih_Hack"
+CREATOR_PROFILE = "https://t.me/masih_Hack"
 HELP = """🛡 <b>MASIH GUARD BALE</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -34,7 +41,7 @@ HELP = """🛡 <b>MASIH GUARD BALE</b>
 ▫️ <code>/status</code> — وضعیت و تاریخ پایان اعتبار
 ▫️ <code>/calendar</code> — تقویم شمسی، قمری، میلادی و مناسبت‌ها
 ▫️ <code>/date</code> — نمایش تاریخ و ساعت امروز
-▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات\n▫️ <code>/games</code> یا «بازی» — نمایش فهرست بازی‌ها\n▫️ نوشتن کلمه <b>فال</b> — دریافت کارت تصویری فال
+▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات\n▫️ <code>/mafia</code> — ساخت اتاق مافیای آنلاین در گروه\n▫️ <code>/games</code> یا «بازی» — نمایش فهرست بازی‌ها\n▫️ نوشتن کلمه <b>فال</b> — دریافت کارت تصویری فال
 
 <b>🧠 دستیار هوشمند</b>
 ▫️ در پیام خود کلمه «هوش» یا «دستیار» را بنویسید.
@@ -213,6 +220,10 @@ def handle_message(bot, message):
         bot.send_message(chat_id, "🟢 ربات فعال است.")
         return
 
+    if handle_mafia_message(bot, message):
+        log_action(uid, "mafia_command", text[:100])
+        return
+
     if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
         from games import games_menu
         bot.send_message(chat_id, games_menu(), parse_mode="HTML")
@@ -272,6 +283,7 @@ def main():
             "توکن را در کد یا GitHub قرار ندهید."
         )
     init_db()
+    init_mafia_db()
     bot = BaleClient()
     offset = None
     log.info("MASIH GUARD BALE polling started")
@@ -280,12 +292,22 @@ def main():
             updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
             for update in updates:
                 offset = int(update.get("update_id", 0)) + 1
+                callback = update.get("callback_query")
+                if callback:
+                    try:
+                        handle_mafia_callback(bot, callback)
+                    except Exception:
+                        log.exception("Mafia callback handler failed")
                 message = update.get("message") or update.get("edited_message")
                 if message:
                     try:
                         handle_message(bot, message)
                     except Exception:
                         log.exception("Message handler failed")
+            try:
+                mafia_tick(bot)
+            except Exception:
+                log.exception("Mafia phase scheduler failed")
         except KeyboardInterrupt:
             break
         except Exception as exc:
