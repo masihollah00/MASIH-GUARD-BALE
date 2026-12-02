@@ -10,18 +10,32 @@ def connect():
     return db
 def init_db():
     with connect() as db:
-        db.executescript('''CREATE TABLE IF NOT EXISTS users(user_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '', first_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, trial_started_at TEXT, trial_ends_at TEXT, access_until TEXT, trial_used INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS groups(chat_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', owner_id TEXT NOT NULL DEFAULT '', settings_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, trial_started_at TEXT, trial_ends_at TEXT, access_until TEXT);
-        CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+        db.executescript('''
+        CREATE TABLE IF NOT EXISTS users(
+            user_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '',
+            first_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL,
+            trial_started_at TEXT, trial_ends_at TEXT, access_until TEXT,
+            trial_used INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE TABLE IF NOT EXISTS groups(
+            chat_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '',
+            owner_id TEXT NOT NULL DEFAULT '', settings_json TEXT NOT NULL DEFAULT '{}',
+            created_at TEXT NOT NULL, trial_started_at TEXT, trial_ends_at TEXT,
+            access_until TEXT
+        );
+        CREATE TABLE IF NOT EXISTS audit_logs(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL,
+            action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS idx_logs_created ON audit_logs(created_at);''')
+        CREATE INDEX IF NOT EXISTS idx_logs_created ON audit_logs(created_at);
+        ''')
         cols = {row[1] for row in db.execute("PRAGMA table_info(groups)").fetchall()}
         for name in ("trial_started_at", "trial_ends_at", "access_until"):
             if name not in cols:
                 db.execute(f"ALTER TABLE groups ADD COLUMN {name} TEXT")
-        CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
-        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
-        CREATE INDEX IF NOT EXISTS idx_logs_created ON audit_logs(created_at);''')
+
+
 def upsert_user(uid, username='', first_name=''):
     now = datetime.now(timezone.utc).isoformat()
     with connect() as db:
