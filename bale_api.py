@@ -90,5 +90,8 @@ class BaleClient:
     def export_chat_invite_link(self, chat_id):
         return self.call("exportChatInviteLink", chat_id=chat_id)
 
+    def delete_message(self, chat_id, message_id):
+        return self.call("deleteMessage", chat_id=chat_id, message_id=message_id)
+
     def answer_callback(self, callback_query_id, text="", **kwargs):
         return self.call("answerCallbackQuery", callback_query_id=callback_query_id, text=text, **kwargs)
