@@ -12,6 +12,7 @@ from config import (
     AI_API_KEY, AI_BASE_URL, AI_MODEL,
 )
 from fortune_service import create_fortune_card
+from game_server import start_game_server
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, log_action, connect,
@@ -35,7 +36,7 @@ HELP = """🛡 <b>MASIH GUARD BALE</b>
 ▫️ <code>/status</code> — وضعیت و تاریخ پایان اعتبار
 ▫️ <code>/calendar</code> — تقویم شمسی، قمری، میلادی و مناسبت‌ها
 ▫️ <code>/date</code> — نمایش تاریخ و ساعت امروز
-▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات\n▫️ نوشتن کلمه <b>فال</b> — دریافت کارت تصویری فال
+▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات\n▫️ <code>/games</code> یا «بازی» — ورود به هایپرآرنا و ۵۰ بازی\n▫️ نوشتن کلمه <b>فال</b> — دریافت کارت تصویری فال
 
 <b>🧠 دستیار هوشمند</b>
 ▫️ در پیام خود کلمه «هوش» یا «دستیار» را بنویسید.
@@ -214,6 +215,25 @@ def handle_message(bot, message):
         bot.send_message(chat_id, "🟢 ربات فعال است.")
         return
 
+    if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم", "هایپرآرنا"}:
+        base_url = (os.getenv("GAME_PUBLIC_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+        if not base_url.startswith("https://"):
+            bot.send_message(
+                chat_id,
+                "🎮 هایپرآرنا آماده است؛ برای فعال شدن لینک عمومی، آدرس HTTPS سرویس را در متغیر GAME_PUBLIC_URL تنظیم کنید.",
+            )
+        else:
+            bot.send_message(
+                chat_id,
+                "🎮 <b>هایپرآرنا | MASIH GUARD</b>\\n"
+                "۵۰ بازی آرکید منتقل‌شده از نسخه تلگرام؛ دسته‌بندی، جست‌وجو و کارت‌های تصویری بازی‌ها:\\n"
+                + base_url + "/games",
+                parse_mode="HTML",
+            )
+        log_action(uid, "open_game_lobby", "50 arcade games")
+        return
+
+
     # A standalone fortune request returns a designed Persian image card.
     if "فال" in text:
         card_path = None
@@ -266,6 +286,10 @@ def main():
             "توکن را در کد یا GitHub قرار ندهید."
         )
     init_db()
+    try:
+        start_game_server()
+    except Exception:
+        log.exception("Game web server could not start")
     bot = BaleClient()
     offset = None
     log.info("MASIH GUARD BALE polling started")
