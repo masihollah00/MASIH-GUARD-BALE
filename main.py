@@ -22,7 +22,7 @@ logging.basicConfig(
 )
 log = logging.getLogger("masih-guard-bale")
 
-BRAND = "『 Masih Hackring 』"
+BRAND = "『 Masih Hackring 』"\nCREATOR_ID = "@masih_Hack"\nCREATOR_PROFILE = "https://t.me/masih_Hack"
 HELP = """🛡 <b>MASIH GUARD BALE</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -62,7 +62,7 @@ HELP = """🛡 <b>MASIH GUARD BALE</b>
 <b>🚧 نکته مهم</b>
 امکانات مدیریتی گروه و قابلیت‌های پیشرفته‌ای که هنوز به این نسخه منتقل نشده‌اند، در این راهنما به‌عنوان قابلیت فعال معرفی نمی‌شوند. این فهرست فقط وضعیت واقعی نسخه فعلی را نشان می‌دهد.
 ━━━━━━━━━━━━━━━━━━
-<code>『 Masih Hackring 』</code> | <b>GLOBAL GUARD</b>"""
+<code>『 Masih Hackring 』</code> | <b>GLOBAL GUARD</b>\n👤 سازنده: <a href="https://t.me/masih_Hack">@masih_Hack</a>"""
 
 
 def send_calendar(bot, chat_id):
