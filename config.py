@@ -7,6 +7,9 @@ BASE_DIR = Path(__file__).resolve().parent
 TOKEN = os.getenv("BALE_BOT_TOKEN", "").strip()
 OWNER_RAW = os.getenv("BALE_OWNER_ID", "").strip()
 OWNER_ID = int(OWNER_RAW) if OWNER_RAW.isdigit() else 0
+# Username fallback lets the owner bootstrap access when only their Bale
+# username is known. Set BALE_OWNER_ID as well when the numeric ID is known.
+OWNER_USERNAME = (os.getenv("BALE_OWNER_USERNAME") or "masih_Hack").strip().lstrip("@").casefold()
 TIMEZONE_NAME = os.getenv("TIMEZONE", "Asia/Tehran").strip() or "Asia/Tehran"
 try:
     TIMEZONE = ZoneInfo(TIMEZONE_NAME)
