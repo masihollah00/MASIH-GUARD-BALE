@@ -94,8 +94,14 @@ def local_answer(question):
         )
     if any(word in q for word in ("دستور", "راهنما", "فرمان", "help")):
         return "📚 <b>راهنمای فرمان‌ها</b>\n" + "\n".join("▫️ " + html.escape(item) for item in COMMANDS)
-    if any(word in q for word in ("قابلیت", "امکانات", "چه کار", "معرفی", "خودتو", "خودت را")):
-        return "🛡 <b>امکانات ثبت‌شده MASIH GUARD</b>\n" + "\n".join("▫️ " + html.escape(item) for item in ACTIVE_FEATURES) + "\n\n" + "\n".join("ℹ️ " + html.escape(item) for item in NOT_IMPLEMENTED)
+    if any(word in q for word in ("قابلیت", "امکانات", "چه کار", "معرفی", "خودتو", "خودت را", "خدمات")):
+        return (
+            "🛡 <b>امکانات فعال ثبت‌شده در نسخه بله</b>\\n"
+            + "\\n".join("▫️ " + html.escape(item) for item in ACTIVE_FEATURES)
+            + "\\n\\n<b>📦 قابلیت‌های نسخه قبلی که در نقشه انتقال هستند:</b> امنیت پیشرفته، مدیریت ورود و خروج، ابزارهای مدیر، فیلترها، پاسخ خودکار، یادداشت و فرمان اختصاصی، آمار و گزارش، پنل مالک، مشتریان، کیف پول، اشتراک و تیکت.\\n"
+            + "این فهرست در دانش داخلی دستیار ثبت شده، اما تا زمان انتقال و تست، قابلیت فعال بله محسوب نمی‌شود.\\n"
+            + "\\n".join("ℹ️ " + html.escape(item) for item in NOT_IMPLEMENTED)
+        )
     if "فونت" in q:
         return "🔤 برای دریافت ۲۰۰ سبک قابل کپی بنویس: <code>فونت مسیح</code> یا <code>فونت متن دلخواه</code>."
     if "سایت" in q or "وب سایت" in q or "۸۰ خدمت" in q or "80 خدمت" in q:
