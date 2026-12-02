@@ -47,7 +47,7 @@ class BaleClient:
                 response = self.session.post(
                     url,
                     data=data,
-                    files={"photo": (Path(photo).name, image_file, "image/png")},
+                    files={"photo": (Path(photo).name, image_file, "image/jpeg")},
                     timeout=60,
                 )
             response.raise_for_status()
