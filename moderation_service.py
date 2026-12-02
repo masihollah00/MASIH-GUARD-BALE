@@ -244,3 +244,8 @@ def handle_group_message(bot, message):
             "⚠️ عملیات انجام نشد. دسترسی مدیریتی ربات یا پشتیبانی API بله برای این عملیات را بررسی کنید.",
         )
     return True
+
+
+def is_group_admin(bot, chat_id, user_id):
+    """Return True/False when Bale confirms the member role, otherwise None."""
+    return _admin(bot, chat_id, user_id)
