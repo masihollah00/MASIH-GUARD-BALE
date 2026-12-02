@@ -85,7 +85,7 @@ def knowledge_text():
 def local_answer(question):
     """Reliable offline answers for identity, help and built-in feature questions."""
     q = normalize(question)
-    if any(word in q for word in ("سازنده", "خالق", "مالک ربات", "صاحب ربات")):
+    if any(word in q for word in ("سازنده", "خالق", "مالک ربات", "صاحب ربات", "تو کی هستی", "ربات کیه", "دستیار کیه")):
         return (
             "👑 <b>سازنده رسمی ربات</b>\n"
             "نام برند: <b>『 Masih Hackring 』</b>\n"
