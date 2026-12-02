@@ -209,7 +209,8 @@ def handle_message(bot, message):
         bot.send_message(chat_id, HELP, parse_mode="HTML")
         return
 
-    sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()\n    is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
+    sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
+    is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
     is_operator = is_owner or is_bot_admin(uid)
 
     add_admin_requested = text.startswith("/addadmin") or lowered.startswith("افزودن ادمین") or lowered.startswith("افزودن مدیر")
