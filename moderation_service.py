@@ -28,7 +28,7 @@ def _admin(bot, chat_id, user_id):
     try:
         member = bot.get_chat_member(chat_id, user_id)
         if not isinstance(member, dict):
-            return False
+            return None
         status = member.get("status") or member.get("role")
         if isinstance(status, dict):
             status = status.get("status") or status.get("name") or status.get("role")
@@ -36,7 +36,7 @@ def _admin(bot, chat_id, user_id):
         _ADMIN_CACHE[key] = (now + 20, allowed)
         return allowed
     except Exception:
-        return False
+        return None
 
 
 def _target(message):
@@ -159,8 +159,9 @@ def handle_group_message(bot, message):
     if not _group_trial(bot, chat, sender):
         return True
 
-    if not _admin(bot, chat_id, uid):
-        _say(bot, chat_id, "⛔ این فرمان فقط برای مدیران تأییدشدهٔ همین گروه فعال است.")
+    actor_admin = _admin(bot, chat_id, uid)
+    if actor_admin is not True:
+        _say(bot, chat_id, "⛔ این فرمان فقط برای مدیران تأییدشدهٔ همین گروه فعال است؛ اگر بررسی مدیران در API بله در دسترس نباشد، فرمان اجرا نمی‌شود.")
         return True
 
     if is_link_request:
@@ -184,7 +185,11 @@ def handle_group_message(bot, message):
     if target_id == str(uid):
         _say(bot, chat_id, "این عملیات روی خود مدیر اجرا نمی‌شود.")
         return True
-    if _admin(bot, chat_id, target_id):
+    target_admin = _admin(bot, chat_id, target_id)
+    if target_admin is None:
+        _say(bot, chat_id, "⚠️ وضعیت مدیریتی عضو از API بله تأیید نشد؛ برای جلوگیری از اقدام اشتباه، عملیات متوقف شد.")
+        return True
+    if target_admin is True:
         _say(bot, chat_id, "⛔ برای حفاظت از مدیران، این فرمان روی مدیر یا مالک گروه اجرا نمی‌شود.")
         return True
 
