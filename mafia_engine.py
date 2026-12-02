@@ -155,6 +155,11 @@ def _photo(bot, chat_id, stage, caption, rows=None):
 
 
 def create_lobby(bot, chat_id, creator, name=""):
+    try:
+        _send(bot, creator, "🕵️ برای دریافت نقش محرمانه و مدیریت بازی، پیوی ربات فعال شد. حالا به گروه برگرد.")
+    except Exception:
+        _send(bot, chat_id, "برای ساخت اتاق، ابتدا در پیوی ربات دستور /start را بزن و دوباره /mafia را اجرا کن.")
+        return
     existing = _active_for_chat(chat_id)
     if existing:
         _send(bot, chat_id, "⚠️ در این گروه یک اتاق مافیا در حال ثبت‌نام یا اجراست.")
@@ -197,8 +202,6 @@ def _lobby_update(bot, room):
     if len(room["players"]) < room["capacity"]:
         rows.append([_button("🎭 شرکت در بازی", f"mf:join:{room['room_id']}")])
     rows.append([_button("🔄 تازه‌سازی", f"mf:refresh:{room['room_id']}")])
-    if str(room["creator_id"]) in [str(p["id"]) for p in room["players"]] and len(room["players"]) == room["capacity"]:
-        rows.append([_button("🚦 شروع بازی", f"mf:start:{room['room_id']}")])
     _send(bot, room["chat_id"], _lobby_text(room), rows)
 
 
@@ -557,7 +560,7 @@ def handle_callback(bot, callback):
             _save(room)
             _send(bot, room["chat_id"], "اتاق مافیا توسط سازنده لغو شد.")
         elif action == "start":
-            if uid != str(room["creator_id"]):
+            if uid != str(room["creator_id"]) or room["state"] != "lobby":
                 return True
             _start_game(bot, room)
         return True
