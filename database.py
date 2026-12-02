@@ -28,6 +28,10 @@ def init_db():
             action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL
         );
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS bot_admins(
+            user_id TEXT PRIMARY KEY, added_by TEXT NOT NULL,
+            added_at TEXT NOT NULL, role TEXT NOT NULL DEFAULT 'admin'
+        );
         CREATE INDEX IF NOT EXISTS idx_logs_created ON audit_logs(created_at);
         ''')
         cols = {row[1] for row in db.execute("PRAGMA table_info(groups)").fetchall()}
@@ -128,3 +132,29 @@ def grant_group_access(chat_id, days=30):
         until = base + timedelta(days=max(1, int(days)))
         db.execute("UPDATE groups SET access_until=? WHERE chat_id=?", (until.isoformat(), str(chat_id)))
         return until
+
+
+def add_bot_admin(uid, added_by):
+    now = datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        db.execute(
+            "INSERT INTO bot_admins(user_id,added_by,added_at,role) VALUES(?,?,?,'admin') "
+            "ON CONFLICT(user_id) DO UPDATE SET added_by=excluded.added_by, added_at=excluded.added_at",
+            (str(uid), str(added_by), now),
+        )
+
+
+def remove_bot_admin(uid):
+    with connect() as db:
+        cur = db.execute("DELETE FROM bot_admins WHERE user_id=?", (str(uid),))
+        return cur.rowcount > 0
+
+
+def is_bot_admin(uid):
+    with connect() as db:
+        return db.execute("SELECT 1 FROM bot_admins WHERE user_id=?", (str(uid),)).fetchone() is not None
+
+
+def list_bot_admins():
+    with connect() as db:
+        return db.execute("SELECT user_id,added_by,added_at,role FROM bot_admins ORDER BY added_at").fetchall()
