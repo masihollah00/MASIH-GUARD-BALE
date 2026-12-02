@@ -84,6 +84,9 @@ class BaleClient:
     def unban_chat_member(self, chat_id, user_id, **kwargs):
         return self.call("unbanChatMember", chat_id=chat_id, user_id=user_id, **kwargs)
 
+    def create_chat_invite_link(self, chat_id, **kwargs):
+        return self.call("createChatInviteLink", chat_id=chat_id, **kwargs)
+
     def export_chat_invite_link(self, chat_id):
         return self.call("exportChatInviteLink", chat_id=chat_id)
 
