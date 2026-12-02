@@ -20,6 +20,7 @@ from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
     handle_message as handle_mafia_message, tick as mafia_tick,
 )
+from moderation_service import handle_group_message
 
 logging.basicConfig(
     level=logging.INFO,
@@ -202,6 +203,10 @@ def handle_message(bot, message):
             )
         else:
             bot.send_message(chat_id, "فرمت صحیح: /grant USER_ID DAYS")
+        return
+
+    if handle_group_message(bot, message):
+        log_action(uid, "group_command", text[:150])
         return
 
     active, _ = access_status(uid)
