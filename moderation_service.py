@@ -130,6 +130,7 @@ def handle_private_font_message(bot, message):
 
 # Content moderation is applied to group messages before command handling.
 _DUPLICATES = {}
+_MOD_NOTICE = {}
 _BAD_LANGUAGE = (
     "احمق", "بی شعور", "بی‌شعور", "عوضی", "کثافت", "حرومزاده",
     "بی ادب", "بی‌ادب", "گمشو", "خفه شو", "گوه", "کسکش",
@@ -167,13 +168,11 @@ def moderate_group_content(bot, message):
     chat = message.get("chat") or {}
     if not _is_group(chat):
         return False
-    sender = message.get("from") or message.get("from_user") or {}
     # Do not interfere with slash commands such as /mafia and moderation commands.
     raw_text = (message.get("text") or message.get("caption") or "").strip()
     if raw_text.startswith("/"):
         return False
     normalized = _norm(raw_text)
-    media_present = any(message.get(key) for key in ("video", "animation", "video_note"))
     reason = None
 
     if normalized and any(term in normalized for term in _ADULT_TERMS):
@@ -201,18 +200,24 @@ def moderate_group_content(bot, message):
         return False
 
     deleted = _remove_message(bot, chat.get("id"), message)
-    if deleted:
-        labels = {
-            "adult_content": "محتوای نامناسب",
-            "profanity": "توهین و الفاظ نامناسب",
-            "advertising": "تبلیغات و لینک غیرمجاز",
-            "duplicate": "پیام تکراری",
-        }
+    labels = {
+        "adult_content": "محتوای نامناسب",
+        "profanity": "توهین و الفاظ نامناسب",
+        "advertising": "تبلیغات و لینک غیرمجاز",
+        "duplicate": "پیام تکراری",
+    }
+    # Avoid flooding the group with a warning for every message in a spam burst.
+    notice_key = str(chat.get("id"))
+    last_notice = _MOD_NOTICE.get(notice_key, 0)
+    if now - last_notice >= 8:
         try:
-            _say(bot, chat.get("id"), f"🛡 پیام به دلیل {labels[reason]} حذف شد.")
+            status = "حذف شد" if deleted else "شناسایی شد؛ برای حذف، دسترسی حذف پیام لازم است"
+            _say(bot, chat.get("id"), f"🛡 پیام به دلیل {labels[reason]} {status}.")
+            _MOD_NOTICE[notice_key] = now
         except Exception:
             pass
-    return deleted
+    # Stop further command/assistant processing even if Bale refused deletion.
+    return True
 
 
 def handle_group_message(bot, message):
