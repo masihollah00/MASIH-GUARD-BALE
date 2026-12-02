@@ -3,6 +3,7 @@ import logging
 import time
 import requests
 import html
+import os
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
@@ -10,6 +11,7 @@ from config import (
     TOKEN, OWNER_ID, POLL_TIMEOUT, TIMEZONE,
     AI_API_KEY, AI_BASE_URL, AI_MODEL,
 )
+from fortune_service import create_fortune_card
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, log_action, connect,
@@ -210,6 +212,35 @@ def handle_message(bot, message):
 
     if text.startswith("/ping"):
         bot.send_message(chat_id, "🟢 ربات فعال است.")
+        return
+
+    # A standalone fortune request returns a designed Persian image card.
+    if "فال" in text:
+        card_path = None
+        try:
+            card_path, title, fortune = create_fortune_card()
+            bot.send_photo(
+                chat_id,
+                card_path,
+                caption=f"🔮 <b>فال شما | {html.escape(title)}</b>\\n『 Masih Hackring 』",
+                parse_mode="HTML",
+            )
+            log_action(uid, "fortune_card", title)
+        except Exception:
+            log.exception("Could not create or send fortune image")
+            bot.send_message(
+                chat_id,
+                "🔮 <b>فال امروز شما</b>\\n" +
+                "امروز فرصت خوبی برای یک شروع کوچک و سنجیده است. با آرامش تصمیم بگیر و به تلاش خودت تکیه کن.\\n" +
+                "<i>این فال برای سرگرمی و الهام است.</i>",
+                parse_mode="HTML",
+            )
+        finally:
+            if card_path:
+                try:
+                    os.remove(card_path)
+                except OSError:
+                    pass
         return
 
     # Mentioning either keyword invokes the assistant, even without a slash command.
