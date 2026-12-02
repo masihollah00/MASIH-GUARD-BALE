@@ -231,11 +231,16 @@ def _lock_group(bot, room):
             member = bot.get_chat_member(room["chat_id"], player["id"])
             if not isinstance(member, dict):
                 raise RuntimeError("Could not read a player's current permissions")
+            if member.get("status") in ("administrator", "creator", "owner"):
+                # Group admins are exempt from default restrictions in Bale.
+                member_permissions[str(player["id"])] = {"_admin": True}
+                continue
             keys = ("can_send_messages", "can_send_media_messages",
                     "can_send_other_messages", "can_add_web_page_previews")
-            member_permissions[str(player["id"])] = {
-                key: bool(member[key]) for key in keys if key in member
-            }
+            saved = {key: bool(member[key]) for key in keys if key in member}
+            if not saved:
+                raise RuntimeError("Bale did not return restorable member permissions")
+            member_permissions[str(player["id"])] = saved
         room["meta"]["original_group_permissions"] = original
         room["meta"]["original_member_permissions"] = member_permissions
         _save(room)
@@ -253,7 +258,8 @@ def _lock_group(bot, room):
             "can_add_web_page_previews": True,
         }
         for player in room["players"]:
-            bot.restrict_chat_member(room["chat_id"], player["id"], allowed)
+            if not member_permissions.get(str(player["id"]), {}).get("_admin"):
+                bot.restrict_chat_member(room["chat_id"], player["id"], allowed)
         room["meta"]["group_locked"] = True
         _save(room)
         return True
@@ -264,7 +270,7 @@ def _lock_group(bot, room):
             if original:
                 bot.set_chat_permissions(room["chat_id"], original)
             for uid, perms in room.get("meta", {}).get("original_member_permissions", {}).items():
-                if perms:
+                if perms and not perms.get("_admin"):
                     bot.restrict_chat_member(room["chat_id"], uid, perms)
         except Exception:
             log.exception("Failed to roll back partial Mafia group lock")
@@ -284,7 +290,7 @@ def _restore_group(bot, room):
             raise RuntimeError("Original group permissions missing; refusing unsafe restore")
         bot.set_chat_permissions(room["chat_id"], original)
         for uid, perms in meta.get("original_member_permissions", {}).items():
-            if perms:
+            if perms and not perms.get("_admin"):
                 bot.restrict_chat_member(room["chat_id"], uid, perms)
         meta["group_locked"] = False
         _save(room)
