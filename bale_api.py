@@ -72,8 +72,11 @@ class BaleClient:
         try:
             return self.call("restrictChatMember", **payload)
         except Exception:
-            # Compatibility fallback for Bale implementations exposing legacy flat flags.
-            return self.call("restrictChatMember", chat_id=chat_id, user_id=user_id, **permissions)
+            # Compatibility fallback preserves the requested expiry timestamp.
+            flat_payload = {"chat_id": chat_id, "user_id": user_id}
+            flat_payload.update(permissions)
+            flat_payload.update(kwargs)
+            return self.call("restrictChatMember", **flat_payload)
 
     def ban_chat_member(self, chat_id, user_id, **kwargs):
         return self.call("banChatMember", chat_id=chat_id, user_id=user_id, **kwargs)
