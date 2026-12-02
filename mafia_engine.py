@@ -236,10 +236,11 @@ def _lock_group(bot, room):
                 # Group admins are exempt from default restrictions in Bale.
                 member_permissions[str(player["id"])] = {"_admin": True}
                 continue
-            keys = ("can_send_messages", "can_send_media_messages",
-                    "can_send_other_messages", "can_add_web_page_previews")
-            saved = {key: bool(member[key]) for key in keys if key in member}
-            if not saved:
+            saved = {
+                key: bool(value) for key, value in member.items()
+                if key.startswith("can_")
+            }
+            if not saved or "can_send_messages" not in saved:
                 raise RuntimeError("Bale did not return restorable member permissions")
             member_permissions[str(player["id"])] = saved
         room["meta"]["original_group_permissions"] = original
