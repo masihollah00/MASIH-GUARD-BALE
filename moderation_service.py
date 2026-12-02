@@ -80,7 +80,7 @@ def _minutes(text):
         return None
     match = re.search(r"(?:سکوت|ساکت|mute)\s*(\d{1,12})", value)
     if not match:
-        return 10 if re.search(r"\b(?:سکوت|ساکت|mute)\b", value) else None
+        return 10 if any(term in value for term in ("سکوت", "ساکت", "mute")) else None
     number = int(match.group(1))
     # Bale/Telegram-compatible APIs commonly treat >366 days as permanent.
     # Cap below that boundary so a long timed mute never becomes a permanent mute.
@@ -127,7 +127,7 @@ def handle_private_font_message(bot, message):
 
 def handle_group_message(bot, message):
     chat = message.get("chat") or {}
-    sender = message.get("from") or {}
+    sender = message.get("from") or message.get("from_user") or {}
     if not _is_group(chat):
         return False
     text = (message.get("text") or "").strip()
@@ -147,7 +147,7 @@ def handle_group_message(bot, message):
         _send_fonts(bot, chat_id, font_match.group(1) or "")
         return True
 
-    is_link_request = normalized in ("لینک", "لینک گروه", "لینک دعوت", "لینکگروه", "لینک ربات", "لینک همین گروه", "لینک گروه رو بده", "invite", "group link")
+    is_link_request = normalized in ("لینک", "لینک گروه", "لینک دعوت", "لینکگروه", "لینک ربات", "لینک همین گروه", "لینک گروه رو بده", "لینک گروه بده", "لینک همین گپ", "لینک گپ", "invite", "group link")
     mute_minutes = _minutes(normalized)
     is_mute = mute_minutes is not None
     is_ban = normalized in ("بن", "بن کن", "مسدود", "ban", "/ban")
