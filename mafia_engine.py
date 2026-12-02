@@ -384,7 +384,10 @@ def _finish_night(bot, room):
         counts = {}
         for chosen in mafia_choices.values():
             counts[str(chosen)] = counts.get(str(chosen), 0) + 1
-        target = sorted(counts.items(), key=lambda x: (-x[1], x[0]))[0][0]
+        highest = max(counts.values())
+        leaders = [candidate for candidate, count in counts.items() if count == highest]
+        # A tie means the team did not reach consensus: no night elimination.
+        target = leaders[0] if len(leaders) == 1 else None
     saved = str(actions.get("doctor", ""))
     detective = actions.get("detective")
     if detective:
@@ -505,12 +508,12 @@ def _end_game(bot, room, winner):
 
 def handle_callback(bot, callback):
     data = callback.get("data", "")
-    actor = callback.get("from") or callback.get("from_user") or {}
+    actor = callback.get("from") or callback.get("from_user") or callback.get("user") or {}
     uid = str(actor.get("id", ""))
     if not data.startswith("mf:"):
         return False
     try:
-        bot.answer_callback(callback.get("id") or callback.get("callback_query_id"), "ثبت شد")
+        bot.answer_callback(callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id"), "ثبت شد")
     except Exception:
         pass
     parts = data.split(":")
