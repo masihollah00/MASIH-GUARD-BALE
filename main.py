@@ -190,6 +190,43 @@ def handle_message(bot, message):
         bot.send_message(chat_id, HELP, parse_mode="HTML")
         return
 
+    is_owner = bool(OWNER_ID and str(uid) == str(OWNER_ID))
+    is_operator = is_owner or is_bot_admin(uid)
+
+    if text.startswith("/addadmin") or text.startswith("/removeadmin") or text.startswith("/admins"):
+        if not is_owner:
+            bot.send_message(chat_id, "⛔ افزودن و حذف مدیر ربات فقط در اختیار مالک اصلی است.")
+            return
+        if text.startswith("/admins"):
+            rows = list_bot_admins()
+            if not rows:
+                bot.send_message(chat_id, "👑 هنوز مدیر اضافه‌ای ثبت نشده است.")
+            else:
+                lines = ["👑 <b>فهرست مدیران ربات</b>", "━━━━━━━━━━━━━━━━━━"]
+                for index, row in enumerate(rows, 1):
+                    lines.append(f"{index}. <code>{html.escape(str(row['user_id']))}</code>")
+                bot.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
+            return
+        command, *args = text.split()
+        reply = message.get("reply_to_message") or message.get("reply_to") or {}
+        replied_user = reply.get("from") or reply.get("from_user") or {}
+        target_id = str(args[0]) if args else str(replied_user.get("id") or "")
+        if not target_id.isdigit():
+            bot.send_message(chat_id, "فرمت: /addadmin USER_ID یا روی پیام کاربر ریپلای کن و /addadmin بفرست.")
+            return
+        if target_id == str(OWNER_ID):
+            bot.send_message(chat_id, "مالک اصلی از قبل بالاترین سطح دسترسی را دارد.")
+            return
+        if command == "/addadmin":
+            add_bot_admin(target_id, uid)
+            log_action(uid, "add_bot_admin", target_id)
+            bot.send_message(chat_id, f"✅ مدیر ربات با شناسه <code>{html.escape(target_id)}</code> اضافه شد.", parse_mode="HTML")
+        else:
+            removed = remove_bot_admin(target_id)
+            log_action(uid, "remove_bot_admin", target_id)
+            bot.send_message(chat_id, "✅ مدیر حذف شد." if removed else "این شناسه در فهرست مدیران نبود.")
+        return
+
     if text.startswith("/status"):
         active, until = access_status(uid)
         if not active and not until:
@@ -200,14 +237,17 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/panel"):
-        if not OWNER_ID or int(uid) != OWNER_ID:
-            bot.send_message(chat_id, "این بخش مخصوص مالک ربات است.")
+        if not is_operator:
+            bot.send_message(chat_id, "این بخش مخصوص مالک و مدیران مجاز ربات است.")
             return
         bot.send_message(
             chat_id,
-            "👑 <b>پنل مالک</b>\n"
+            "👑 <b>پنل مدیریت MASIH GUARD</b>\n"
             "/owner_stats — آمار کاربران\n"
-            "/grant USER_ID DAYS — تمدید دسترسی\n"
+            "/admins — فهرست مدیران ربات\n"
+            "/grant USER_ID DAYS — تمدید دسترسی کاربر\n"
+            "/grant_group GROUP_ID DAYS — تمدید اشتراک گروه\n"
+            "افزودن و حذف مدیر فقط توسط مالک اصلی انجام می‌شود.\n"
             "/help — راهنمای کامل دستورات",
             parse_mode="HTML",
         )
@@ -249,19 +289,27 @@ def handle_message(bot, message):
         log_action(uid, "group_command", text[:150])
         return
 
-    if (chat.get("type") in ("group", "supergroup")
-            and (text.startswith("/mafia") or text.startswith("/games") or text.startswith("/game")
-                 or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم", "مافیا", "مافیای آنلاین"})):
-        if not ensure_group_trial(bot, message):
-            return
-        if handle_mafia_message(bot, message):
-            log_action(uid, "mafia_command", text[:100])
-            return
-        if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
-            from games import games_menu
-            bot.send_message(chat_id, games_menu(), parse_mode="HTML")
-            log_action(uid, "open_games_menu", "group game catalogue")
-            return
+    if chat.get("type") in ("group", "supergroup"):
+        mafia_requested = text.startswith("/mafia") or detect_mafia_start(text) or lowered in {"مافیا", "مافیای آنلاین"}
+        games_requested = text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}
+        if mafia_requested or games_requested:
+            if not ensure_group_trial(bot, message):
+                return
+            if mafia_requested:
+                group_admin = is_group_admin(bot, chat_id, uid)
+                if not (is_owner or is_bot_admin(uid) or group_admin is True):
+                    bot.send_message(chat_id, "⛔ فقط مالک ربات یا مدیر تأییدشده همین گروه می‌تواند پنل شروع مافیا را باز کند.")
+                    return
+                mafia_message = dict(message)
+                mafia_message["text"] = "/mafia"
+                if handle_mafia_message(bot, mafia_message):
+                    log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
+                    return
+            if games_requested:
+                from games import games_menu
+                bot.send_message(chat_id, games_menu(), parse_mode="HTML")
+                log_action(uid, "open_games_menu", "group game catalogue")
+                return
 
     active, _ = access_status(uid)
     if not active:
