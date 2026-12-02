@@ -38,8 +38,8 @@ def _admin(bot, chat_id, user_id):
 
 
 def _target(message):
-    reply = message.get("reply_to_message") or {}
-    sender = reply.get("from") or reply.get("sender") or {}
+    reply = message.get("reply_to_message") or message.get("reply_to") or {}
+    sender = reply.get("from") or reply.get("from_user") or reply.get("sender") or {}
     uid = sender.get("id")
     if uid is None:
         return None, None
@@ -74,6 +74,8 @@ def _group_trial(bot, chat, sender):
 
 def _minutes(text):
     value = _norm(text)
+    if value in ("رفع سکوت", "آزاد", "آزادش کن", "unmute"):
+        return None
     match = re.search(r"(?:سکوت|ساکت|mute)\s*(\d{1,7})", value)
     if not match:
         return 10 if re.search(r"\b(?:سکوت|ساکت|mute)\b", value) else None
@@ -95,6 +97,7 @@ def _send_fonts(bot, chat_id, raw_text):
         for index, (name, value) in enumerate(variants[page*10:(page+1)*10], page*10+1):
             lines.append(f"{index}. <b>{html.escape(name)}</b>\n<code>{html.escape(value)}</code>")
         _say(bot, chat_id, "\n".join(lines))
+        time.sleep(0.2)
     return True
 
 
@@ -112,17 +115,15 @@ def handle_group_message(bot, message):
     if uid is None or chat_id is None:
         return False
 
-    # Group trial is per chat, not per member.
-    if not _group_trial(bot, chat, sender):
-        return True
-
     # The 200-style formatter is available to every group member.
     font_match = re.fullmatch(r"(?:فونت|font)(?:\s+(.+))?", text, flags=re.IGNORECASE)
     if font_match:
+        if not _group_trial(bot, chat, sender):
+            return True
         _send_fonts(bot, chat_id, font_match.group(1) or "")
         return True
 
-    is_link_request = normalized in ("لینک", "لینک گروه", "لینک دعوت", "لینکگروه", "invite", "group link")
+    is_link_request = normalized in ("لینک", "لینک گروه", "لینک دعوت", "لینکگروه", "لینک ربات", "لینک همین گروه", "لینک گروه رو بده", "invite", "group link")
     mute_minutes = _minutes(normalized)
     is_mute = mute_minutes is not None
     is_ban = normalized in ("بن", "بن کن", "مسدود", "ban", "/ban")
@@ -130,6 +131,9 @@ def handle_group_message(bot, message):
     is_unmute = normalized in ("رفع سکوت", "آزاد", "آزادش کن", "unmute")
     if not (is_link_request or is_mute or is_ban or is_kick or is_unmute):
         return False
+    # Group trial is per chat, not per member; ordinary chat messages are not blocked.
+    if not _group_trial(bot, chat, sender):
+        return True
 
     if not _admin(bot, chat_id, uid):
         _say(bot, chat_id, "⛔ این فرمان فقط برای مدیران تأییدشدهٔ همین گروه فعال است.")
