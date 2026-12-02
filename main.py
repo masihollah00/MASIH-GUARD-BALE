@@ -14,7 +14,7 @@ from config import (
 from fortune_service import create_fortune_card
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
-    grant_access, log_action, connect,
+    grant_access, grant_group_access, log_action, connect,
 )
 from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
@@ -53,7 +53,7 @@ HELP = """🛡 <b>MASIH GUARD BALE</b>
 <b>👑 دستورات مالک</b>
 ▫️ <code>/panel</code> — راهنمای پنل مالک
 ▫️ <code>/owner_stats</code> — آمار کاربران ثبت‌شده
-▫️ <code>/grant USER_ID DAYS</code> — تمدید دسترسی کاربر
+▫️ <code>/grant USER_ID DAYS</code> — تمدید دسترسی کاربر\n▫️ <code>/grant_group GROUP_ID DAYS</code> — تمدید اشتراک یک گروه
 ━━━━━━━━━━━━━━━━━━
 <b>🎟️ سیستم دسترسی</b>
 ▫️ هر گروه یک دوره آزمایشی رایگان ۳۰روزهٔ مستقل دارد.\n▫️ اعتبار گروه به اعضا وابسته نیست و با خروج و ورود کاربران از نو شروع نمی‌شود.\n▫️ دورهٔ آزمایشی خصوصی کاربران نیز مستقل از اشتراک گروه است.
@@ -184,6 +184,19 @@ def handle_message(bot, message):
             "/help — راهنمای کامل دستورات",
             parse_mode="HTML",
         )
+        return
+
+    if text.startswith("/grant_group ") and OWNER_ID and int(uid) == OWNER_ID:
+        parts = text.split()
+        if len(parts) == 3 and parts[1].lstrip("-").isdigit() and parts[2].isdigit():
+            try:
+                until = grant_group_access(parts[1], int(parts[2]))
+                log_action(uid, "grant_group_access", f"{parts[1]} +{parts[2]} days")
+                bot.send_message(chat_id, f"✅ اشتراک گروه تمدید شد تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}")
+            except Exception as exc:
+                bot.send_message(chat_id, "⚠️ گروه هنوز در دیتابیس ثبت نشده است. ابتدا ربات باید در آن گروه یک فرمان را دریافت کند.")
+        else:
+            bot.send_message(chat_id, "فرمت صحیح: /grant_group GROUP_ID DAYS")
         return
 
     if text.startswith("/owner_stats") and OWNER_ID and int(uid) == OWNER_ID:
