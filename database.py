@@ -11,7 +11,14 @@ def connect():
 def init_db():
     with connect() as db:
         db.executescript('''CREATE TABLE IF NOT EXISTS users(user_id TEXT PRIMARY KEY, username TEXT NOT NULL DEFAULT '', first_name TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL, trial_started_at TEXT, trial_ends_at TEXT, access_until TEXT, trial_used INTEGER NOT NULL DEFAULT 0, blocked INTEGER NOT NULL DEFAULT 0);
-        CREATE TABLE IF NOT EXISTS groups(chat_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', owner_id TEXT NOT NULL DEFAULT '', settings_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS groups(chat_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '', owner_id TEXT NOT NULL DEFAULT '', settings_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL, trial_started_at TEXT, trial_ends_at TEXT, access_until TEXT);
+        CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+        CREATE INDEX IF NOT EXISTS idx_logs_created ON audit_logs(created_at);''')
+        cols = {row[1] for row in db.execute("PRAGMA table_info(groups)").fetchall()}
+        for name in ("trial_started_at", "trial_ends_at", "access_until"):
+            if name not in cols:
+                db.execute(f"ALTER TABLE groups ADD COLUMN {name} TEXT")
         CREATE TABLE IF NOT EXISTS audit_logs(id INTEGER PRIMARY KEY AUTOINCREMENT, actor_id TEXT NOT NULL, action TEXT NOT NULL, detail TEXT NOT NULL DEFAULT '', created_at TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
         CREATE INDEX IF NOT EXISTS idx_logs_created ON audit_logs(created_at);''')
@@ -59,3 +66,51 @@ def access_status(uid):
 def log_action(actor, action, detail=''):
     with connect() as db:
         db.execute('INSERT INTO audit_logs(actor_id,action,detail,created_at) VALUES(?,?,?,?)', (str(actor), action, str(detail)[:1000], datetime.now(timezone.utc).isoformat()))
+
+
+def group_trial_status(chat_id, title="", owner_id=""):
+    """Start one 30-day trial per group, independent of user accounts."""
+    now = datetime.now(timezone.utc)
+    with connect() as db:
+        row = db.execute("SELECT * FROM groups WHERE chat_id=?", (str(chat_id),)).fetchone()
+        if not row:
+            end = now + timedelta(days=30)
+            db.execute(
+                "INSERT INTO groups(chat_id,title,owner_id,settings_json,created_at,trial_started_at,trial_ends_at) VALUES(?,?,?,?,?,?,?)",
+                (str(chat_id), str(title or ""), str(owner_id or ""), "{}", now.isoformat(), now.isoformat(), end.isoformat()),
+            )
+            return True, end, True
+        if title and title != row["title"]:
+            db.execute("UPDATE groups SET title=? WHERE chat_id=?", (str(title), str(chat_id)))
+        value = row["access_until"] or row["trial_ends_at"]
+        if not value:
+            end = now + timedelta(days=30)
+            db.execute("UPDATE groups SET trial_started_at=?,trial_ends_at=? WHERE chat_id=?",
+                       (now.isoformat(), end.isoformat(), str(chat_id)))
+            return True, end, True
+        try:
+            end = datetime.fromisoformat(value)
+        except ValueError:
+            return False, None, False
+        return end > now, end, False
+
+
+def grant_group_access(chat_id, days=30):
+    now = datetime.now(timezone.utc)
+    with connect() as db:
+        row = db.execute("SELECT access_until,trial_ends_at FROM groups WHERE chat_id=?", (str(chat_id),)).fetchone()
+        if not row:
+            raise ValueError("Group has not been registered")
+        base = now
+        for field in ("access_until", "trial_ends_at"):
+            value = row[field]
+            if value:
+                try:
+                    current = datetime.fromisoformat(value)
+                    if current > base:
+                        base = current
+                except ValueError:
+                    pass
+        until = base + timedelta(days=max(1, int(days)))
+        db.execute("UPDATE groups SET access_until=? WHERE chat_id=?", (until.isoformat(), str(chat_id)))
+        return until
