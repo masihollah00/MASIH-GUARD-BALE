@@ -60,6 +60,9 @@ def init_mafia_db():
             updated_at TEXT NOT NULL
         )
         """)
+        columns = {row[1] for row in con.execute("PRAGMA table_info(mafia_rooms)").fetchall()}
+        if "meta_json" not in columns:
+            con.execute("ALTER TABLE mafia_rooms ADD COLUMN meta_json TEXT NOT NULL DEFAULT '{}'")
         con.execute("CREATE INDEX IF NOT EXISTS idx_mafia_chat_state ON mafia_rooms(chat_id,state)")
 
 
@@ -69,6 +72,8 @@ def _load(row):
     d = dict(row)
     for field in ("players", "roles", "alive", "votes", "actions"):
         d[field] = json.loads(d.pop(field + "_json"))
+    d["meta"] = json.loads(d.get("meta_json") or "{}")
+    d.pop("meta_json", None)
     return d
 
 
@@ -78,7 +83,7 @@ def _save(room):
     with _db() as con:
         con.execute("""
         UPDATE mafia_rooms SET state=?,phase=?,round_no=?,players_json=?,roles_json=?,
-        alive_json=?,votes_json=?,actions_json=?,deadline=?,message_id=?,updated_at=?
+        alive_json=?,votes_json=?,actions_json=?,deadline=?,message_id=?,meta_json=?,updated_at=?
         WHERE room_id=?
         """, (
             room["state"], room["phase"], room["round_no"],
@@ -87,7 +92,8 @@ def _save(room):
             json.dumps(room["alive"], ensure_ascii=False),
             json.dumps(room["votes"], ensure_ascii=False),
             json.dumps(room["actions"], ensure_ascii=False),
-            room["deadline"], str(room.get("message_id", "")), now, room["room_id"],
+            room["deadline"], str(room.get("message_id", "")),
+            json.dumps(room.get("meta", {}), ensure_ascii=False), now, room["room_id"],
         ))
 
 
@@ -205,9 +211,95 @@ def _role_deal(room):
     return {str(p["id"]): role for p, role in zip(room["players"], roles)}
 
 
+def _lock_group(bot, room):
+    """Lock default member chat permissions, then selectively allow game players.
+
+    Original group and participant permissions are persisted for restoration.
+    If Bale does not expose the required methods/permissions, the game is not
+    started and the group is left untouched.
+    """
+    try:
+        chat = bot.get_chat(room["chat_id"])
+        original = chat.get("permissions") if isinstance(chat, dict) else None
+        if not isinstance(original, dict) or not original:
+            raise RuntimeError("Bale did not return the group's original permissions")
+        member_permissions = {}
+        for player in room["players"]:
+            member = bot.get_chat_member(room["chat_id"], player["id"])
+            if not isinstance(member, dict):
+                raise RuntimeError("Could not read a player's current permissions")
+            keys = ("can_send_messages", "can_send_media_messages",
+                    "can_send_other_messages", "can_add_web_page_previews")
+            member_permissions[str(player["id"])] = {
+                key: bool(member[key]) for key in keys if key in member
+            }
+        room["meta"]["original_group_permissions"] = original
+        room["meta"]["original_member_permissions"] = member_permissions
+        _save(room)
+        locked = {
+            "can_send_messages": False,
+            "can_send_media_messages": False,
+            "can_send_other_messages": False,
+            "can_add_web_page_previews": False,
+        }
+        bot.set_chat_permissions(room["chat_id"], locked)
+        allowed = {
+            "can_send_messages": True,
+            "can_send_media_messages": True,
+            "can_send_other_messages": True,
+            "can_add_web_page_previews": True,
+        }
+        for player in room["players"]:
+            bot.restrict_chat_member(room["chat_id"], player["id"], allowed)
+        room["meta"]["group_locked"] = True
+        _save(room)
+        return True
+    except Exception as exc:
+        log.exception("Could not safely lock Mafia group")
+        try:
+            original = room.get("meta", {}).get("original_group_permissions")
+            if original:
+                bot.set_chat_permissions(room["chat_id"], original)
+            for uid, perms in room.get("meta", {}).get("original_member_permissions", {}).items():
+                if perms:
+                    bot.restrict_chat_member(room["chat_id"], uid, perms)
+        except Exception:
+            log.exception("Failed to roll back partial Mafia group lock")
+        _send(bot, room["chat_id"],
+              "⛔ بازی شروع نشد؛ قفل امن گروه از طریق API بله تأیید نشد یا مجوز مدیر کافی نیست. "
+              "هیچ ادعایی درباره قفل‌شدن گروه نداریم. جزئیات خطا در گزارش ربات ثبت شد.")
+        return False
+
+
+def _restore_group(bot, room):
+    meta = room.get("meta", {})
+    if not meta.get("group_locked"):
+        return
+    try:
+        original = meta.get("original_group_permissions")
+        if not original:
+            raise RuntimeError("Original group permissions missing; refusing unsafe restore")
+        bot.set_chat_permissions(room["chat_id"], original)
+        for uid, perms in meta.get("original_member_permissions", {}).items():
+            if perms:
+                bot.restrict_chat_member(room["chat_id"], uid, perms)
+        meta["group_locked"] = False
+        _save(room)
+        _send(bot, room["chat_id"], "🔓 محدودیت‌های زمان بازی برداشته شد و دسترسی‌های قبلی بازگردانده شد.")
+    except Exception:
+        log.exception("Could not restore Mafia group permissions")
+        _send(bot, room["chat_id"],
+              "⚠️ بازی تمام شد، اما بازگردانی خودکار دسترسی گروه ناموفق بود. مدیر گروه باید دسترسی‌های قبلی را بررسی کند.")
+
+
 def _start_game(bot, room):
     if len(room["players"]) != room["capacity"]:
         _send(bot, room["chat_id"], "هنوز ظرفیت اتاق کامل نشده است.")
+        return
+    if not _lock_group(bot, room):
+        room["state"] = "paused"
+        room["phase"] = "permission_error"
+        _save(room)
         return
     roles = _role_deal(room)
     room["roles"] = roles
@@ -241,6 +333,7 @@ def _start_game(bot, room):
     if not dm_ok:
         _send(bot, room["chat_id"],
               "⚠️ ارسال دست‌کم یک نقش خصوصی ناموفق بود. بازی متوقف شد تا نقش‌ها به‌صورت محرمانه تحویل داده شوند.")
+        _restore_group(bot, room)
         room["state"] = "paused"
         room["phase"] = "delivery_error"
         _save(room)
@@ -386,6 +479,7 @@ def _winner(room):
 
 
 def _end_game(bot, room, winner):
+    _restore_group(bot, room)
     room["state"] = "finished"
     room["phase"] = "finished"
     room["deadline"] = 0
@@ -451,7 +545,9 @@ def handle_callback(bot, callback):
             _save(room)
             _lobby_update(bot, room)
             if len(room["players"]) == room["capacity"]:
-                _send(bot, room["chat_id"], "✅ ظرفیت تکمیل شد. سازنده می‌تواند بازی را شروع کند.")
+                _photo(bot, room["chat_id"], "role",
+                       "✅ <b>ظرفیت تکمیل شد!</b> همه بازیکنان ثبت‌نام کردند؛ گردانندهٔ خودکار بازی را آغاز می‌کند.")
+                _start_game(bot, room)
         elif action == "refresh":
             _send(bot, room["chat_id"], _lobby_text(room))
         elif action == "cancel":
