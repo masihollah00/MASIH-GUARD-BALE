@@ -224,7 +224,7 @@ def handle_message(bot, message):
 
     if (chat.get("type") in ("group", "supergroup")
             and (text.startswith("/mafia") or text.startswith("/games") or text.startswith("/game")
-                 or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"})):
+                 or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم", "مافیا", "مافیای آنلاین"})):
         if not ensure_group_trial(bot, message):
             return
         if handle_mafia_message(bot, message):
