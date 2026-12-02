@@ -1,79 +1,259 @@
 """MASIH GUARD BALE — independent Bale bot polling entry point."""
-import logging,time
+import logging
+import time
+import requests
+
 from bale_api import BaleClient
-from calendar_service import format_today,observance_image_url
-from config import TOKEN,OWNER_ID,POLL_TIMEOUT,TIMEZONE
-from database import init_db,upsert_user,start_trial_once,access_status,grant_access,log_action,connect
-logging.basicConfig(level=logging.INFO,format='%(asctime)s | %(levelname)s | %(message)s')
-log=logging.getLogger('masih-guard-bale')
-BRAND='『 Masih Hackring 』'
-HELP=('🛡 <b>MASIH GUARD BALE</b>\n'+BRAND+'\n\n'
-      '/calendar — تقویم و مناسبت‌های امروز\n/help — راهنما\n/status — وضعیت اشتراک\n/panel — پنل مالک')
-def send_calendar(bot,chat_id):
-    caption=format_today()
-    try: bot.send_photo(chat_id,observance_image_url(),caption=caption,parse_mode='HTML')
+from calendar_service import format_today, observance_image_url
+from config import (
+    TOKEN, OWNER_ID, POLL_TIMEOUT, TIMEZONE,
+    OPENROUTER_API_KEY, OPENROUTER_MODEL,
+)
+from database import (
+    init_db, upsert_user, start_trial_once, access_status,
+    grant_access, log_action, connect,
+)
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+)
+log = logging.getLogger("masih-guard-bale")
+
+BRAND = "『 Masih Hackring 』"
+HELP = """🛡 <b>MASIH GUARD BALE</b>
+<code>『 Masih Hackring 』</code>
+━━━━━━━━━━━━━━━━━━
+⚡ <b>مرکز فرماندهی و راهنمای ربات</b>
+
+<b>📌 دستورات عمومی</b>
+▫️ <code>/start</code> — شروع و فعال‌سازی دسترسی آزمایشی
+▫️ <code>/help</code> — نمایش همین راهنمای کامل
+▫️ <code>/status</code> — وضعیت و تاریخ پایان اعتبار
+▫️ <code>/calendar</code> — تقویم شمسی، قمری، میلادی و مناسبت‌ها
+▫️ <code>/date</code> — نمایش تاریخ و ساعت امروز
+▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات
+
+<b>🧠 دستیار هوشمند</b>
+▫️ در پیام خود کلمه «هوش» یا «دستیار» را بنویسید.
+▫️ سپس سؤال یا درخواستتان را همان‌جا مطرح کنید.
+▫️ دستیار برای پاسخ‌گویی عمومی و راهنمایی متنی طراحی شده است.
+▫️ پاسخ هوشمند به تنظیم بودن کلید سرویس AI وابسته است.
+
+<b>👑 دستورات مالک</b>
+▫️ <code>/panel</code> — راهنمای پنل مالک
+▫️ <code>/owner_stats</code> — آمار کاربران ثبت‌شده
+▫️ <code>/grant USER_ID DAYS</code> — تمدید دسترسی کاربر
+━━━━━━━━━━━━━━━━━━
+<b>🎟️ سیستم دسترسی</b>
+▫️ هر کاربر فقط یک‌بار امکان دریافت دوره آزمایشی ۳۰روزه دارد.
+▫️ خروج و ورود دوباره، دوره آزمایشی تازه ایجاد نمی‌کند.
+▫️ تمدید دسترسی فقط توسط مالک انجام می‌شود.
+
+<b>🧩 امکانات فعال در نسخه فعلی</b>
+▫️ ثبت کاربران و نگهداری اطلاعات دسترسی
+▫️ ذخیره‌سازی پایدار اطلاعات در پایگاه داده SQLite
+▫️ ثبت رویدادهای مهم در گزارش داخلی
+▫️ تقویم چندگانه و تصویر مناسبت‌های ماه
+▫️ دستیار هوشمند در صورت تنظیم بودن سرویس AI
+
+<b>🚧 نکته مهم</b>
+امکانات مدیریتی گروه و قابلیت‌های پیشرفته‌ای که هنوز به این نسخه منتقل نشده‌اند، در این راهنما به‌عنوان قابلیت فعال معرفی نمی‌شوند. این فهرست فقط وضعیت واقعی نسخه فعلی را نشان می‌دهد.
+━━━━━━━━━━━━━━━━━━
+<code>『 Masih Hackring 』</code> | <b>GLOBAL GUARD</b>"""
+
+
+def send_calendar(bot, chat_id):
+    caption = format_today()
+    try:
+        bot.send_photo(chat_id, observance_image_url(), caption=caption, parse_mode="HTML")
     except Exception as exc:
-        log.warning('Calendar image could not be sent: %s',exc)
-        bot.send_message(chat_id,caption,parse_mode='HTML')
-def handle_message(bot,message):
-    chat=message.get('chat') or {}; sender=message.get('from') or {}
-    chat_id=chat.get('id'); uid=sender.get('id')
-    if chat_id is None or uid is None: return
-    text=(message.get('text') or '').strip()
-    upsert_user(uid,sender.get('username',''),sender.get('first_name',''))
-    if text.startswith('/start'):
-        active,until=access_status(uid)
-        if not active: active,until=start_trial_once(uid)
-        if not active:
-            bot.send_message(chat_id,'⛔ دوره رایگان ۳۰روزه شما قبلاً استفاده شده یا پایان یافته است. برای تمدید با مالک ربات تماس بگیرید.')
-            return
-        bot.send_message(chat_id,f'سلام! به <b>MASIH GUARD BALE</b> خوش آمدی.\nاعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n{HELP}',parse_mode='HTML')
-        log_action(uid,'start','trial/access checked'); return
-    if text.startswith('/help'):
-        bot.send_message(chat_id,HELP,parse_mode='HTML'); return
-    if text.startswith('/status'):
-        active,until=access_status(uid)
-        if not active and not until:
-            bot.send_message(chat_id,'دوره آزمایشی شما هنوز شروع نشده است. /start را بزنید.'); return
-        end=until.astimezone(TIMEZONE).strftime('%Y/%m/%d %H:%M') if until else 'ندارد'
-        bot.send_message(chat_id,f'وضعیت: {"فعال" if active else "منقضی"}\nاعتبار تا: {end}'); return
-    if text.startswith('/panel'):
-        if not OWNER_ID or int(uid)!=OWNER_ID:
-            bot.send_message(chat_id,'این بخش مخصوص مالک ربات است.'); return
-        bot.send_message(chat_id,'👑 پنل مالک\n/owner_stats — آمار کاربران\n/grant USER_ID DAYS — تمدید دسترسی'); return
-    if text.startswith('/owner_stats') and OWNER_ID and int(uid)==OWNER_ID:
-        with connect() as db: count=db.execute('SELECT COUNT(*) FROM users').fetchone()[0]
-        bot.send_message(chat_id,f'تعداد کاربران ثبت‌شده: {count}'); return
-    if text.startswith('/grant ') and OWNER_ID and int(uid)==OWNER_ID:
-        parts=text.split()
-        if len(parts)==3 and parts[1].isdigit() and parts[2].isdigit():
-            until=grant_access(parts[1],int(parts[2])); log_action(uid,'grant_access',f'{parts[1]} +{parts[2]} days')
-            bot.send_message(chat_id,f'دسترسی تمدید شد تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}')
-        else: bot.send_message(chat_id,'فرمت صحیح: /grant USER_ID DAYS')
+        log.warning("Calendar image could not be sent: %s", exc)
+        bot.send_message(chat_id, caption, parse_mode="HTML")
+
+
+def ask_ai(question):
+    if not OPENROUTER_API_KEY:
+        return (
+            "🧠 <b>دستیار هوشمند</b>\n"
+            "سرویس هوش مصنوعی هنوز به کلید دسترسی متصل نشده است. "
+            "مالک ربات باید مقدار <code>OPENROUTER_API_KEY</code> را در متغیرهای محیطی هاست تنظیم کند."
+        )
+    prompt = (
+        "تو دستیار فارسی ربات MASIH GUARD BALE هستی. "
+        "با فارسی روان، محترمانه، دقیق و خلاصه پاسخ بده. "
+        "اگر درخواست مبهم است یک سؤال روشن‌کننده بپرس. "
+        "هرگز ادعا نکن قابلیتی در ربات فعال است مگر اینکه در اطلاعات داده‌شده آمده باشد. "
+        "درخواست‌های خطرناک یا غیرقانونی را راهنمایی عملی نکن."
+    )
+    try:
+        response = requests.post(
+            "https://openrouter.ai/api/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {OPENROUTER_API_KEY}",
+                "Content-Type": "application/json",
+                "HTTP-Referer": "https://github.com/masihollah00/MASIH-GUARD-BALE",
+                "X-Title": "MASIH GUARD BALE",
+            },
+            json={
+                "model": OPENROUTER_MODEL,
+                "messages": [
+                    {"role": "system", "content": prompt},
+                    {"role": "user", "content": question[:5000]},
+                ],
+                "temperature": 0.6,
+                "max_tokens": 900,
+            },
+            timeout=35,
+        )
+        response.raise_for_status()
+        data = response.json()
+        answer = data["choices"][0]["message"]["content"].strip()
+        if not answer:
+            raise ValueError("Empty AI response")
+        return "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + answer[:3800]
+    except Exception:
+        log.exception("AI assistant request failed")
+        return "⚠️ دستیار در حال حاضر نتوانست پاسخ بگیرد. کمی بعد دوباره امتحان کنید."
+
+
+def handle_message(bot, message):
+    chat = message.get("chat") or {}
+    sender = message.get("from") or {}
+    chat_id = chat.get("id")
+    uid = sender.get("id")
+    if chat_id is None or uid is None:
         return
-    active,_=access_status(uid)
+
+    text = (message.get("text") or "").strip()
+    lowered = text.casefold()
+    upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+
+    if text.startswith("/start"):
+        active, until = access_status(uid)
+        if not active:
+            active, until = start_trial_once(uid)
+        if not active:
+            bot.send_message(
+                chat_id,
+                "⛔ دوره رایگان ۳۰روزه شما قبلاً استفاده شده یا پایان یافته است. "
+                "برای تمدید با مالک ربات تماس بگیرید.",
+            )
+            return
+        bot.send_message(
+            chat_id,
+            f"سلام! به <b>MASIH GUARD BALE</b> خوش آمدی.\n"
+            f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n{HELP}",
+            parse_mode="HTML",
+        )
+        log_action(uid, "start", "trial/access checked")
+        return
+
+    if text.startswith("/help"):
+        bot.send_message(chat_id, HELP, parse_mode="HTML")
+        return
+
+    if text.startswith("/status"):
+        active, until = access_status(uid)
+        if not active and not until:
+            bot.send_message(chat_id, "دوره آزمایشی شما هنوز شروع نشده است. /start را بزنید.")
+            return
+        end = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ندارد"
+        bot.send_message(chat_id, f"وضعیت: {'فعال' if active else 'منقضی'}\nاعتبار تا: {end}")
+        return
+
+    if text.startswith("/panel"):
+        if not OWNER_ID or int(uid) != OWNER_ID:
+            bot.send_message(chat_id, "این بخش مخصوص مالک ربات است.")
+            return
+        bot.send_message(
+            chat_id,
+            "👑 <b>پنل مالک</b>\n"
+            "/owner_stats — آمار کاربران\n"
+            "/grant USER_ID DAYS — تمدید دسترسی\n"
+            "/help — راهنمای کامل دستورات",
+            parse_mode="HTML",
+        )
+        return
+
+    if text.startswith("/owner_stats") and OWNER_ID and int(uid) == OWNER_ID:
+        with connect() as db:
+            count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        bot.send_message(chat_id, f"👑 تعداد کاربران ثبت‌شده: <b>{count}</b>", parse_mode="HTML")
+        return
+
+    if text.startswith("/grant ") and OWNER_ID and int(uid) == OWNER_ID:
+        parts = text.split()
+        if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
+            until = grant_access(parts[1], int(parts[2]))
+            log_action(uid, "grant_access", f"{parts[1]} +{parts[2]} days")
+            bot.send_message(
+                chat_id,
+                f"✅ دسترسی تمدید شد تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}",
+            )
+        else:
+            bot.send_message(chat_id, "فرمت صحیح: /grant USER_ID DAYS")
+        return
+
+    active, _ = access_status(uid)
     if not active:
-        bot.send_message(chat_id,'⛔ برای استفاده از امکانات، ابتدا /start را بزنید یا اشتراک را تمدید کنید.'); return
-    if text.startswith('/calendar') or text.startswith('/date'):
-        send_calendar(bot,chat_id); return
-    if text.startswith('/ping'):
-        bot.send_message(chat_id,'🟢 ربات فعال است.'); return
-    if text.startswith('/'):
-        bot.send_message(chat_id,'این فرمان هنوز در نسخه پایه فعال نشده است. /help')
+        bot.send_message(
+            chat_id,
+            "⛔ برای استفاده از امکانات، ابتدا /start را بزنید یا اشتراک را تمدید کنید.",
+        )
+        return
+
+    if text.startswith("/calendar") or text.startswith("/date"):
+        send_calendar(bot, chat_id)
+        return
+
+    if text.startswith("/ping"):
+        bot.send_message(chat_id, "🟢 ربات فعال است.")
+        return
+
+    # Mentioning either keyword invokes the assistant, even without a slash command.
+    if "هوش" in lowered or "دستیار" in lowered:
+        question = text
+        for trigger in ("هوش مصنوعی", "هوش", "دستیار"):
+            question = question.replace(trigger, "", 1)
+        question = question.strip(" ،:؛؟!?")
+        if not question:
+            question = "خودت را معرفی کن و بگو چه کمک‌هایی می‌توانی ارائه بدهی."
+        bot.send_message(chat_id, ask_ai(question), parse_mode="HTML")
+        log_action(uid, "ai_assistant", question[:300])
+        return
+
+    if text.startswith("/"):
+        bot.send_message(chat_id, "این فرمان در نسخه فعلی فعال نیست. برای دیدن فرمان‌های موجود /help را بزنید.")
+
+
 def main():
-    if not TOKEN: raise SystemExit('خطا: متغیر محیطی BALE_BOT_TOKEN تنظیم نشده است؛ توکن را در کد یا GitHub قرار ندهید.')
-    init_db(); bot=BaleClient(); offset=None
-    log.info('MASIH GUARD BALE polling started')
+    if not TOKEN:
+        raise SystemExit(
+            "خطا: متغیر محیطی BALE_BOT_TOKEN تنظیم نشده است؛ "
+            "توکن را در کد یا GitHub قرار ندهید."
+        )
+    init_db()
+    bot = BaleClient()
+    offset = None
+    log.info("MASIH GUARD BALE polling started")
     while True:
         try:
-            updates=bot.get_updates(offset=offset,timeout=POLL_TIMEOUT)
+            updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
             for update in updates:
-                offset=int(update.get('update_id',0))+1
-                message=update.get('message') or update.get('edited_message')
+                offset = int(update.get("update_id", 0)) + 1
+                message = update.get("message") or update.get("edited_message")
                 if message:
-                    try: handle_message(bot,message)
-                    except Exception: log.exception('Message handler failed')
-        except KeyboardInterrupt: break
+                    try:
+                        handle_message(bot, message)
+                    except Exception:
+                        log.exception("Message handler failed")
+        except KeyboardInterrupt:
+            break
         except Exception as exc:
-            log.exception('Polling error: %s',exc); time.sleep(4)
-if __name__=='__main__': main()
+            log.exception("Polling error: %s", exc)
+            time.sleep(4)
+
+
+if __name__ == "__main__":
+    main()
