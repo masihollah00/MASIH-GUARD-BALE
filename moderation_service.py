@@ -126,6 +126,95 @@ def handle_private_font_message(bot, message):
     return True
 
 
+
+
+# Content moderation is applied to group messages before command handling.
+_DUPLICATES = {}
+_BAD_LANGUAGE = (
+    "احمق", "بی شعور", "بی‌شعور", "عوضی", "کثافت", "حرومزاده",
+    "بی ادب", "بی‌ادب", "گمشو", "خفه شو", "گوه", "کسکش",
+)
+_ADULT_TERMS = (
+    "پورن", "porn", "xxx", "سکسی", "سکس", "فیلم مستهجن",
+    "عکس مستهجن", "محتوای بزرگسال", "۱۸+", "18+", "نود",
+    "برهنه", "لخت", "فیلم غیراخلاقی",
+)
+_AD_TERMS = (
+    "تبلیغ", "تبليغ", "فروش ویژه", "فروش فوری", "عضو شو", "عضو کانال",
+    "سابسکرایب", "فالو کنید", "کسب درآمد", "درآمد میلیونی",
+    "کانال من", "پیج من", "خرید و فروش", "ثبت سفارش", "پورسانت",
+)
+_URL_RE = re.compile(r"(?:https?://|www\.|t\.me/|telegram\.me/|bale\.ai/|ble\.ir/)", re.I)
+
+
+def _message_id(message):
+    return message.get("message_id") or message.get("id")
+
+
+def _remove_message(bot, chat_id, message):
+    message_id = _message_id(message)
+    if message_id is None:
+        return False
+    try:
+        bot.delete_message(chat_id, message_id)
+        return True
+    except Exception:
+        return False
+
+
+def moderate_group_content(bot, message):
+    """Delete profanity, adult-content references, advertisements and repeated text."""
+    chat = message.get("chat") or {}
+    if not _is_group(chat):
+        return False
+    sender = message.get("from") or message.get("from_user") or {}
+    # Do not interfere with slash commands such as /mafia and moderation commands.
+    raw_text = (message.get("text") or message.get("caption") or "").strip()
+    if raw_text.startswith("/"):
+        return False
+    normalized = _norm(raw_text)
+    media_present = any(message.get(key) for key in ("video", "animation", "video_note"))
+    reason = None
+
+    if normalized and any(term in normalized for term in _ADULT_TERMS):
+        reason = "adult_content"
+    elif normalized and any(term in normalized for term in _BAD_LANGUAGE):
+        reason = "profanity"
+    elif normalized and (_URL_RE.search(normalized) or any(term in normalized for term in _AD_TERMS)):
+        reason = "advertising"
+
+    now = time.monotonic()
+    key_text = re.sub(r"\s+", " ", normalized)
+    if reason is None and key_text and len(key_text) >= 3:
+        cache_key = str(chat.get("id"))
+        previous = _DUPLICATES.get(cache_key)
+        if previous and previous[0] == key_text and now - previous[1] <= 90:
+            reason = "duplicate"
+        _DUPLICATES[cache_key] = (key_text, now)
+        # Keep this cache bounded and discard stale group entries.
+        if len(_DUPLICATES) > 3000:
+            stale = [key for key, value in _DUPLICATES.items() if now - value[1] > 180]
+            for stale_key in stale:
+                _DUPLICATES.pop(stale_key, None)
+
+    if reason is None:
+        return False
+
+    deleted = _remove_message(bot, chat.get("id"), message)
+    if deleted:
+        labels = {
+            "adult_content": "محتوای نامناسب",
+            "profanity": "توهین و الفاظ نامناسب",
+            "advertising": "تبلیغات و لینک غیرمجاز",
+            "duplicate": "پیام تکراری",
+        }
+        try:
+            _say(bot, chat.get("id"), f"🛡 پیام به دلیل {labels[reason]} حذف شد.")
+        except Exception:
+            pass
+    return deleted
+
+
 def handle_group_message(bot, message):
     chat = message.get("chat") or {}
     sender = message.get("from") or message.get("from_user") or {}
