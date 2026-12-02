@@ -105,6 +105,14 @@ def _send_fonts(bot, chat_id, raw_text):
     return True
 
 
+def ensure_group_trial(bot, message):
+    chat = message.get("chat") or {}
+    if not _is_group(chat):
+        return True
+    sender = message.get("from") or message.get("from_user") or {}
+    return _group_trial(bot, chat, sender)
+
+
 def handle_private_font_message(bot, message):
     chat = message.get("chat") or {}
     if chat.get("type") != "private":
