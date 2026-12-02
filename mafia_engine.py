@@ -1,0 +1,541 @@
+"""Persistent, native-chat Mafia game engine for Bale.
+
+All eliminations are abstract game events. Secret roles and night actions are
+sent only to the player's private chat. No Web App or Mini App is used.
+"""
+import json
+import logging
+import random
+import sqlite3
+import time
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+from config import DB_PATH
+
+log = logging.getLogger("masih-mafia")
+
+PHASE_SECONDS = {"night": 100, "day": 150, "vote": 45}
+ROLE_NAMES = {
+    "mafia": "مافیا",
+    "doctor": "پزشک",
+    "detective": "کارآگاه",
+    "villager": "شهروند",
+}
+ROLE_GUIDES = {
+    "mafia": "شب‌ها با هم‌تیمی‌هایت هماهنگ شو و با انتخاب محرمانه، یک نفر را از بازی خارج کنید. هویتت را فاش نکن.",
+    "doctor": "هر شب یک نفر را برای محافظت انتخاب کن. می‌توانی خودت را هم نجات بدهی.",
+    "detective": "هر شب یک بازیکن را بررسی کن؛ ربات نتیجه را فقط به خودت می‌گوید.",
+    "villager": "با گفت‌وگو و استدلال، مافیا را پیدا کن و در رأی‌گیری شرکت کن.",
+}
+
+
+def _db():
+    con = sqlite3.connect(str(DB_PATH), timeout=30)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA journal_mode=WAL")
+    return con
+
+
+def init_mafia_db():
+    with _db() as con:
+        con.execute("""
+        CREATE TABLE IF NOT EXISTS mafia_rooms(
+            room_id TEXT PRIMARY KEY,
+            chat_id TEXT NOT NULL,
+            creator_id TEXT NOT NULL,
+            capacity INTEGER NOT NULL,
+            state TEXT NOT NULL,
+            phase TEXT NOT NULL,
+            round_no INTEGER NOT NULL DEFAULT 0,
+            players_json TEXT NOT NULL,
+            roles_json TEXT NOT NULL DEFAULT '{}',
+            alive_json TEXT NOT NULL DEFAULT '[]',
+            votes_json TEXT NOT NULL DEFAULT '{}',
+            actions_json TEXT NOT NULL DEFAULT '{}',
+            deadline REAL NOT NULL DEFAULT 0,
+            message_id TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+        )
+        """)
+        con.execute("CREATE INDEX IF NOT EXISTS idx_mafia_chat_state ON mafia_rooms(chat_id,state)")
+
+
+def _load(row):
+    if not row:
+        return None
+    d = dict(row)
+    for field in ("players", "roles", "alive", "votes", "actions"):
+        d[field] = json.loads(d.pop(field + "_json"))
+    return d
+
+
+def _save(room):
+    now = datetime.now(timezone.utc).isoformat()
+    room["updated_at"] = now
+    with _db() as con:
+        con.execute("""
+        UPDATE mafia_rooms SET state=?,phase=?,round_no=?,players_json=?,roles_json=?,
+        alive_json=?,votes_json=?,actions_json=?,deadline=?,message_id=?,updated_at=?
+        WHERE room_id=?
+        """, (
+            room["state"], room["phase"], room["round_no"],
+            json.dumps(room["players"], ensure_ascii=False),
+            json.dumps(room["roles"], ensure_ascii=False),
+            json.dumps(room["alive"], ensure_ascii=False),
+            json.dumps(room["votes"], ensure_ascii=False),
+            json.dumps(room["actions"], ensure_ascii=False),
+            room["deadline"], str(room.get("message_id", "")), now, room["room_id"],
+        ))
+
+
+def _get(room_id):
+    with _db() as con:
+        row = con.execute("SELECT * FROM mafia_rooms WHERE room_id=?", (room_id,)).fetchone()
+    return _load(row)
+
+
+def _active_for_chat(chat_id):
+    with _db() as con:
+        row = con.execute(
+            "SELECT * FROM mafia_rooms WHERE chat_id=? AND state IN ('lobby','waiting_private','playing') ORDER BY created_at DESC LIMIT 1",
+            (str(chat_id),),
+        ).fetchone()
+    return _load(row)
+
+
+def _button(text, data):
+    return {"text": text, "callback_data": data}
+
+
+def _keyboard(rows):
+    return {"inline_keyboard": rows}
+
+
+def _mention(player):
+    name = player.get("name") or "بازیکن"
+    return name.replace("<", "").replace(">", "")[:50]
+
+
+def _player(room, uid):
+    return next((p for p in room["players"] if str(p["id"]) == str(uid)), None)
+
+
+def _living(room):
+    return [p for p in room["players"] if str(p["id"]) in set(map(str, room["alive"]))]
+
+
+def _send(bot, chat_id, text, rows=None):
+    kwargs = {"parse_mode": "HTML"}
+    if rows:
+        kwargs["reply_markup"] = _keyboard(rows)
+    return bot.send_message(chat_id, text, **kwargs)
+
+
+def _photo(bot, chat_id, stage, caption, rows=None):
+    """Use a remote image only when an explicit, configured asset URL exists."""
+    from config import MAFIA_ART_BASE_URL
+    if MAFIA_ART_BASE_URL:
+        url = MAFIA_ART_BASE_URL.rstrip("/") + "/" + stage + ".jpg"
+        try:
+            kwargs = {"parse_mode": "HTML"}
+            if rows:
+                kwargs["reply_markup"] = _keyboard(rows)
+            return bot.send_photo(chat_id, url, caption=caption, **kwargs)
+        except Exception:
+            log.exception("Mafia stage art failed; falling back to text")
+    return _send(bot, chat_id, caption, rows)
+
+
+def create_lobby(bot, chat_id, creator, name=""):
+    existing = _active_for_chat(chat_id)
+    if existing:
+        _send(bot, chat_id, "⚠️ در این گروه یک اتاق مافیا در حال ثبت‌نام یا اجراست.")
+        return
+    room_id = uuid.uuid4().hex[:8].upper()
+    now = datetime.now(timezone.utc).isoformat()
+    with _db() as con:
+        con.execute("""
+        INSERT INTO mafia_rooms(room_id,chat_id,creator_id,capacity,state,phase,
+        players_json,created_at,updated_at)
+        VALUES(?,?,?,?,?,?,?,?,?)
+        """, (room_id, str(chat_id), str(creator), 0, "choosing", "lobby",
+              json.dumps([{"id": str(creator), "name": name or "سازنده اتاق"}], ensure_ascii=False), now, now))
+    _send(bot, chat_id,
+          "🌃 <b>اتاق مافیای MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
+          "ظرفیت میز را انتخاب کن. پس از انتخاب، بازیکنان با دکمه ثبت‌نام می‌کنند.",
+          [[_button("۶ نفره", f"mf:size:{room_id}:6"),
+            _button("۸ نفره", f"mf:size:{room_id}:8"),
+            _button("۱۰ نفره", f"mf:size:{room_id}:10")],
+           [_button("لغو اتاق", f"mf:cancel:{room_id}")]])
+
+
+def _lobby_text(room):
+    names = "\n".join(
+        f"{i}. {_mention(p)}" for i, p in enumerate(room["players"], 1)
+    ) or "هنوز کسی ثبت‌نام نکرده است."
+    return (
+        "🕵️ <b>ثبت‌نام مافیای آنلاین</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"🆔 اتاق: <code>{room['room_id']}</code>\n"
+        f"👥 ظرفیت: <b>{len(room['players'])}/{room['capacity']}</b>\n"
+        f"🟢 وضعیت: {'تکمیل شد' if len(room['players']) == room['capacity'] else 'در انتظار بازیکن'}\n\n"
+        f"{names}\n\n"
+        "برای ورود، دکمهٔ «شرکت در بازی» را بزن. برای دریافت نقش محرمانه باید قبلاً در پیوی ربات /start را زده باشی."
+    )
+
+
+def _lobby_update(bot, room):
+    rows = []
+    if len(room["players"]) < room["capacity"]:
+        rows.append([_button("🎭 شرکت در بازی", f"mf:join:{room['room_id']}")])
+    rows.append([_button("🔄 تازه‌سازی", f"mf:refresh:{room['room_id']}")])
+    if str(room["creator_id"]) in [str(p["id"]) for p in room["players"]] and len(room["players"]) == room["capacity"]:
+        rows.append([_button("🚦 شروع بازی", f"mf:start:{room['room_id']}")])
+    _send(bot, room["chat_id"], _lobby_text(room), rows)
+
+
+def _role_deal(room):
+    n = room["capacity"]
+    mafia_count = 1 if n == 6 else (2 if n == 8 else 3)
+    roles = ["mafia"] * mafia_count + ["doctor", "detective"]
+    roles += ["villager"] * (n - len(roles))
+    random.SystemRandom().shuffle(roles)
+    return {str(p["id"]): role for p, role in zip(room["players"], roles)}
+
+
+def _start_game(bot, room):
+    if len(room["players"]) != room["capacity"]:
+        _send(bot, room["chat_id"], "هنوز ظرفیت اتاق کامل نشده است.")
+        return
+    roles = _role_deal(room)
+    room["roles"] = roles
+    room["alive"] = [str(p["id"]) for p in room["players"]]
+    room["state"] = "playing"
+    room["phase"] = "night"
+    room["round_no"] = 1
+    room["votes"] = {}
+    room["actions"] = {}
+    room["deadline"] = time.time() + PHASE_SECONDS["night"]
+    _save(room)
+    dm_ok = True
+    for p in room["players"]:
+        uid = str(p["id"])
+        role = roles[uid]
+        teammates = [x for x in room["players"] if roles[str(x["id"])] == "mafia" and str(x["id"]) != uid]
+        extra = ""
+        if role == "mafia":
+            extra = "\nهم‌تیمی‌ها: " + ("، ".join(_mention(x) for x in teammates) or "تنهایی")
+        text = (
+            f"🎭 <b>نقش محرمانه تو: {ROLE_NAMES[role]}</b>\n"
+            f"━━━━━━━━━━━━━━━━━━\n{ROLE_GUIDES[role]}{extra}\n\n"
+            f"شناسه اتاق: <code>{room['room_id']}</code>\n"
+            "این پیام را برای هیچ‌کس فوروارد نکن."
+        )
+        try:
+            _photo(bot, uid, "role", text)
+        except Exception:
+            dm_ok = False
+            log.exception("Could not deliver private role to %s", uid)
+    if not dm_ok:
+        _send(bot, room["chat_id"],
+              "⚠️ ارسال دست‌کم یک نقش خصوصی ناموفق بود. بازی متوقف شد تا نقش‌ها به‌صورت محرمانه تحویل داده شوند.")
+        room["state"] = "paused"
+        room["phase"] = "delivery_error"
+        _save(room)
+        return
+    _photo(bot, room["chat_id"], "night",
+           "🌑 <b>شب اول فرا رسید...</b>\nچراغ‌های شهر خاموش می‌شوند. نقش‌های ویژه تصمیم‌های خود را فقط در پیوی ربات ثبت کنند.")
+    _prompt_night(bot, room)
+
+
+def _target_rows(room, prefix, actor):
+    rows = []
+    candidates = [p for p in _living(room) if str(p["id"]) != str(actor)]
+    for p in candidates:
+        rows.append([_button(_mention(p), f"mf:{prefix}:{room['room_id']}:{p['id']}")])
+    return rows
+
+
+def _prompt_night(bot, room):
+    mafia = [p for p in _living(room) if room["roles"].get(str(p["id"])) == "mafia"]
+    for p in _living(room):
+        uid = str(p["id"])
+        role = room["roles"].get(uid)
+        if role == "mafia":
+            rows = _target_rows(room, "kill", uid)
+            _send(bot, uid,
+                  "🌑 <b>جلسه محرمانه مافیا</b>\nهدف موردنظر را انتخاب کن. انتخابت فقط برای ربات ثبت می‌شود.",
+                  rows)
+        elif role == "doctor":
+            rows = [[_button("🛡️ محافظت از " + _mention(x), f"mf:save:{room['room_id']}:{x['id']}")]
+                    for x in _living(room)]
+            _send(bot, uid, "🩺 <b>نوبت پزشک</b>\nچه کسی را محافظت می‌کنی؟", rows)
+        elif role == "detective":
+            _send(bot, uid, "🔎 <b>نوبت کارآگاه</b>\nهویت کدام بازیکن را بررسی می‌کنی؟",
+                  _target_rows(room, "check", uid))
+    _send(bot, room["chat_id"],
+          f"⏳ شب شمارهٔ {room['round_no']} آغاز شد. بازیکنان نقش‌دار در پیوی ربات انتخاب می‌کنند.\n"
+          f"مهلت این مرحله: {PHASE_SECONDS['night']} ثانیه.")
+
+
+def _finish_night(bot, room):
+    actions = room["actions"]
+    mafia_choices = actions.get("mafia", {})
+    target = None
+    if mafia_choices:
+        counts = {}
+        for chosen in mafia_choices.values():
+            counts[str(chosen)] = counts.get(str(chosen), 0) + 1
+        target = sorted(counts.items(), key=lambda x: (-x[1], x[0]))[0][0]
+    saved = str(actions.get("doctor", ""))
+    detective = actions.get("detective")
+    if detective:
+        actor = str(detective.get("actor"))
+        checked = str(detective.get("target"))
+        result = "مافیاست" if room["roles"].get(checked) == "mafia" else "عضو مافیا نیست"
+        try:
+            _send(bot, actor, f"🔎 نتیجهٔ بررسی: این بازیکن <b>{result}</b>.")
+        except Exception:
+            pass
+    eliminated = None
+    if target and target != saved and target in set(map(str, room["alive"])):
+        eliminated = target
+        room["alive"] = [x for x in room["alive"] if str(x) != target]
+    room["actions"] = {}
+    winner = _winner(room)
+    if eliminated:
+        p = _player(room, eliminated)
+        _photo(bot, room["chat_id"], "dawn",
+               f"🌅 <b>صبح شد.</b>\nدر اتفاقات شب، <b>{_mention(p or {})}</b> از بازی خارج شد.")
+    else:
+        _photo(bot, room["chat_id"], "dawn",
+               "🌅 <b>صبح شد.</b>\nاین شب کسی از بازی خارج نشد.")
+    if winner:
+        _end_game(bot, room, winner)
+        return
+    room["phase"] = "day"
+    room["deadline"] = time.time() + PHASE_SECONDS["day"]
+    _save(room)
+    _photo(bot, room["chat_id"], "day",
+           f"☀️ <b>روز شمارهٔ {room['round_no']} آغاز شد.</b>\n"
+           "بازیکنان زنده فرصت گفت‌وگو و بررسی سرنخ‌ها را دارند.\n"
+           f"پس از {PHASE_SECONDS['day']} ثانیه رأی‌گیری آغاز می‌شود.")
+
+
+def _start_vote(bot, room):
+    room["phase"] = "vote"
+    room["votes"] = {}
+    room["deadline"] = time.time() + PHASE_SECONDS["vote"]
+    _save(room)
+    rows = []
+    for p in _living(room):
+        rows.append([_button("🗳️ رأی به " + _mention(p), f"mf:vote:{room['room_id']}:{p['id']}")])
+    _photo(bot, room["chat_id"], "vote",
+           "⚖️ <b>زمان رأی‌گیری فرا رسید.</b>\nهر بازیکن زنده فقط یک رأی دارد. رأی محرمانه است.",
+           rows)
+
+
+def _finish_vote(bot, room):
+    votes = room["votes"]
+    counts = {}
+    for voter, target in votes.items():
+        if voter in set(map(str, room["alive"])) and target in set(map(str, room["alive"])):
+            counts[target] = counts.get(target, 0) + 1
+    eliminated = None
+    if counts:
+        top = max(counts.values())
+        winners = sorted([k for k, v in counts.items() if v == top])
+        if len(winners) == 1:
+            eliminated = winners[0]
+    if eliminated:
+        room["alive"] = [x for x in room["alive"] if str(x) != eliminated]
+        p = _player(room, eliminated)
+        role = ROLE_NAMES.get(room["roles"].get(eliminated), "نامشخص")
+        _photo(bot, room["chat_id"], "verdict",
+               f"📣 <b>نتیجهٔ رأی‌گیری</b>\n{_mention(p or {})} از بازی خارج شد.\n"
+               f"نقش او: <b>{role}</b>")
+    else:
+        _photo(bot, room["chat_id"], "verdict",
+               "📣 <b>نتیجهٔ رأی‌گیری</b>\nرأی‌ها مساوی شد؛ این دور کسی از بازی خارج نمی‌شود.")
+    winner = _winner(room)
+    if winner:
+        _end_game(bot, room, winner)
+        return
+    room["round_no"] += 1
+    room["phase"] = "night"
+    room["votes"] = {}
+    room["actions"] = {}
+    room["deadline"] = time.time() + PHASE_SECONDS["night"]
+    _save(room)
+    _photo(bot, room["chat_id"], "night",
+           f"🌑 شب شمارهٔ {room['round_no']} آغاز شد. شهر دوباره در سکوت فرو می‌رود.")
+    _prompt_night(bot, room)
+
+
+def _winner(room):
+    alive_roles = [room["roles"].get(str(uid)) for uid in room["alive"]]
+    mafia = alive_roles.count("mafia")
+    town = len(alive_roles) - mafia
+    if mafia == 0:
+        return "town"
+    if mafia >= town:
+        return "mafia"
+    return None
+
+
+def _end_game(bot, room, winner):
+    room["state"] = "finished"
+    room["phase"] = "finished"
+    room["deadline"] = 0
+    _save(room)
+    team = "🎉 شهروندان" if winner == "town" else "🕶️ مافیا"
+    lines = ["🏆 <b>پایان بازی!</b>", f"برنده: <b>{team}</b>", "", "🎭 <b>نقش‌های بازی:</b>"]
+    for p in room["players"]:
+        role = ROLE_NAMES.get(room["roles"].get(str(p["id"])), "نامشخص")
+        status = "در بازی ماند" if str(p["id"]) in set(map(str, room["alive"])) else "از بازی خارج شد"
+        lines.append(f"• {_mention(p)} — {role} ({status})")
+    lines += ["", "『 Masih Hackring 』"]
+    _photo(bot, room["chat_id"], "result", "\n".join(lines),
+           [[_button("🔁 بازی جدید", "mf:new")]])
+    for p in room["players"]:
+        try:
+            _send(bot, p["id"], f"بازی اتاق {room['room_id']} تمام شد. نتیجه در گروه اعلام شد.")
+        except Exception:
+            pass
+
+
+def handle_callback(bot, callback):
+    data = callback.get("data", "")
+    actor = callback.get("from") or callback.get("from_user") or {}
+    uid = str(actor.get("id", ""))
+    if not data.startswith("mf:"):
+        return False
+    try:
+        bot.answer_callback(callback.get("id") or callback.get("callback_query_id"), "ثبت شد")
+    except Exception:
+        pass
+    parts = data.split(":")
+    action = parts[1] if len(parts) > 1 else ""
+    if action == "new":
+        msg = callback.get("message") or {}
+        chat = msg.get("chat") or {}
+        create_lobby(bot, chat.get("id"), uid, actor.get("first_name", ""))
+        return True
+    if action in ("size", "join", "refresh", "cancel", "start"):
+        room = _get(parts[2]) if len(parts) > 2 else None
+        if not room:
+            return True
+        if action == "size":
+            if str(room["creator_id"]) != uid or room["state"] != "choosing":
+                return True
+            room["capacity"] = int(parts[3])
+            if room["capacity"] not in (6, 8, 10):
+                return True
+            room["state"] = "lobby"
+            _save(room)
+            _lobby_update(bot, room)
+        elif action == "join":
+            if room["state"] != "lobby" or len(room["players"]) >= room["capacity"]:
+                return True
+            if _player(room, uid):
+                _send(bot, uid, "قبلاً در این اتاق ثبت‌نام کرده‌ای.")
+                return True
+            try:
+                _send(bot, uid, "برای دریافت نقش مخفی و انجام انتخاب‌های شبانه، پیوی ربات فعال است. اگر این اولین بار است /start را بزن.")
+            except Exception:
+                _send(bot, room["chat_id"], "ابتدا در پیوی ربات /start را بزن و دوباره ثبت‌نام کن.")
+                return True
+            room["players"].append({"id": uid, "name": actor.get("first_name") or actor.get("username") or f"بازیکن {len(room['players'])+1}"})
+            _save(room)
+            _lobby_update(bot, room)
+            if len(room["players"]) == room["capacity"]:
+                _send(bot, room["chat_id"], "✅ ظرفیت تکمیل شد. سازنده می‌تواند بازی را شروع کند.")
+        elif action == "refresh":
+            _send(bot, room["chat_id"], _lobby_text(room))
+        elif action == "cancel":
+            if uid != str(room["creator_id"]):
+                return True
+            room["state"] = "cancelled"
+            _save(room)
+            _send(bot, room["chat_id"], "اتاق مافیا توسط سازنده لغو شد.")
+        elif action == "start":
+            if uid != str(room["creator_id"]):
+                return True
+            _start_game(bot, room)
+        return True
+    if action in ("kill", "save", "check", "vote"):
+        room = _get(parts[2]) if len(parts) > 2 else None
+        target = str(parts[3]) if len(parts) > 3 else ""
+        if not room or room["state"] != "playing" or uid not in set(map(str, room["alive"])):
+            return True
+        if target not in set(map(str, room["alive"])):
+            _send(bot, uid, "این بازیکن دیگر در بازی نیست.")
+            return True
+        role = room["roles"].get(uid)
+        if action == "kill" and (room["phase"] != "night" or role != "mafia" or target == uid):
+            return True
+        if action == "save" and (room["phase"] != "night" or role != "doctor"):
+            return True
+        if action == "check" and (room["phase"] != "night" or role != "detective" or target == uid):
+            return True
+        if action == "vote" and (room["phase"] != "vote" or target == uid):
+            return True
+        if action == "kill":
+            room["actions"].setdefault("mafia", {})[uid] = target
+            _send(bot, uid, "🌑 انتخابت محرمانه ثبت شد.")
+        elif action == "save":
+            room["actions"]["doctor"] = target
+            _send(bot, uid, "🛡️ انتخاب محافظت ثبت شد.")
+        elif action == "check":
+            room["actions"]["detective"] = {"actor": uid, "target": target}
+            _send(bot, uid, "🔎 درخواست بررسی ثبت شد.")
+        else:
+            room["votes"][uid] = target
+            _send(bot, uid, "🗳️ رأی محرمانه‌ات ثبت شد.")
+        _save(room)
+        if action == "vote" and len(room["votes"]) >= len(room["alive"]):
+            _finish_vote(bot, room)
+        return True
+    return True
+
+
+def handle_message(bot, message):
+    chat = message.get("chat") or {}
+    sender = message.get("from") or {}
+    chat_id = chat.get("id")
+    uid = str(sender.get("id", ""))
+    text = (message.get("text") or "").strip()
+    if not chat_id or not uid:
+        return False
+    if text in ("/mafia", "/mafia@MASIH_GUARD_BALE", "مافیا", "مافیای آنلاین"):
+        create_lobby(bot, chat_id, uid, sender.get("first_name", ""))
+        return True
+    room = _active_for_chat(chat_id)
+    if room and room["state"] == "playing" and room["phase"] in ("night", "vote"):
+        if uid in set(map(str, room["alive"])) and room["phase"] == "night":
+            _send(bot, chat_id, "🌑 اکنون شب است؛ انتخاب‌های نقش‌دار فقط در پیوی ربات انجام می‌شود.")
+            return True
+    return False
+
+
+def tick(bot):
+    """Advance expired phases. Call periodically from the polling loop."""
+    now = time.time()
+    with _db() as con:
+        rows = con.execute(
+            "SELECT room_id FROM mafia_rooms WHERE state='playing' AND deadline>0 AND deadline<=?",
+            (now,),
+        ).fetchall()
+    for row in rows:
+        room = _get(row["room_id"])
+        if not room or room["state"] != "playing":
+            continue
+        if room["phase"] == "night":
+            _finish_night(bot, room)
+        elif room["phase"] == "day":
+            _start_vote(bot, room)
+        elif room["phase"] == "vote":
+            _finish_vote(bot, room)
