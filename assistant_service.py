@@ -80,3 +80,26 @@ def knowledge_text():
         "دستیار خودش نباید ادعا کند دکمه یا عملیاتی را اجرا کرده مگر کد ربات واقعاً آن را انجام داده باشد. "
         "برای سایت و خدمات، تا وقتی نشانی دقیق و API داده نشده، هیچ آدرس یا خدمت ساختگی نساز."
     )
+
+
+def local_answer(question):
+    """Reliable offline answers for identity, help and built-in feature questions."""
+    q = normalize(question)
+    if any(word in q for word in ("سازنده", "خالق", "مالک ربات", "صاحب ربات")):
+        return (
+            "👑 <b>سازنده رسمی ربات</b>\n"
+            "نام برند: <b>『 Masih Hackring 』</b>\n"
+            "نام فارسی: <b>مسیح هکرینگ</b>\n"
+            "شناسه: <a href='https://t.me/masih_Hack'>@masih_Hack</a>"
+        )
+    if any(word in q for word in ("دستور", "راهنما", "فرمان", "help")):
+        return "📚 <b>راهنمای فرمان‌ها</b>\n" + "\n".join("▫️ " + html.escape(item) for item in COMMANDS)
+    if any(word in q for word in ("قابلیت", "امکانات", "چه کار", "معرفی", "خودتو", "خودت را")):
+        return "🛡 <b>امکانات ثبت‌شده MASIH GUARD</b>\n" + "\n".join("▫️ " + html.escape(item) for item in ACTIVE_FEATURES) + "\n\n" + "\n".join("ℹ️ " + html.escape(item) for item in NOT_IMPLEMENTED)
+    if "فونت" in q:
+        return "🔤 برای دریافت ۲۰۰ سبک قابل کپی بنویس: <code>فونت مسیح</code> یا <code>فونت متن دلخواه</code>."
+    if "سایت" in q or "وب سایت" in q or "۸۰ خدمت" in q or "80 خدمت" in q:
+        return "🌐 اتصال سایت و فهرست خدمات هنوز تنظیم نشده است. برای اتصال دقیق، نشانی کامل سایت و در صورت وجود مستندات API باید به مالک پروژه داده شود؛ من آدرس یا خدمات را حدس نمی‌زنم."
+    if "مافیا" in q:
+        return "🕵️ برای بازکردن پنل مافیا در گروه، مدیر گروه یا مالک ربات می‌تواند بنویسد <b>شروع مافیا</b> یا <code>/mafia</code>. پنل ظرفیت‌های ۶، ۸ و ۱۰ نفره را نشان می‌دهد."
+    return None
