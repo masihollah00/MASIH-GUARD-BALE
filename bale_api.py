@@ -66,13 +66,23 @@ class BaleClient:
     def set_chat_permissions(self, chat_id, permissions):
         return self.call("setChatPermissions", chat_id=chat_id, permissions=permissions)
 
-    def restrict_chat_member(self, chat_id, user_id, permissions):
+    def restrict_chat_member(self, chat_id, user_id, permissions, **kwargs):
         payload = {"chat_id": chat_id, "user_id": user_id, "permissions": permissions}
+        payload.update(kwargs)
         try:
             return self.call("restrictChatMember", **payload)
         except Exception:
             # Compatibility fallback for Bale implementations exposing legacy flat flags.
             return self.call("restrictChatMember", chat_id=chat_id, user_id=user_id, **permissions)
+
+    def ban_chat_member(self, chat_id, user_id, **kwargs):
+        return self.call("banChatMember", chat_id=chat_id, user_id=user_id, **kwargs)
+
+    def unban_chat_member(self, chat_id, user_id, **kwargs):
+        return self.call("unbanChatMember", chat_id=chat_id, user_id=user_id, **kwargs)
+
+    def export_chat_invite_link(self, chat_id):
+        return self.call("exportChatInviteLink", chat_id=chat_id)
 
     def answer_callback(self, callback_query_id, text="", **kwargs):
         return self.call("answerCallbackQuery", callback_query_id=callback_query_id, text=text, **kwargs)
