@@ -20,7 +20,7 @@ from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
     handle_message as handle_mafia_message, tick as mafia_tick,
 )
-from moderation_service import handle_group_message, handle_private_font_message
+from moderation_service import handle_group_message, handle_private_font_message, ensure_group_trial
 
 logging.basicConfig(
     level=logging.INFO,
@@ -221,6 +221,20 @@ def handle_message(bot, message):
     if handle_group_message(bot, message):
         log_action(uid, "group_command", text[:150])
         return
+
+    if (chat.get("type") in ("group", "supergroup")
+            and (text.startswith("/mafia") or text.startswith("/games") or text.startswith("/game")
+                 or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"})):
+        if not ensure_group_trial(bot, message):
+            return
+        if handle_mafia_message(bot, message):
+            log_action(uid, "mafia_command", text[:100])
+            return
+        if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
+            from games import games_menu
+            bot.send_message(chat_id, games_menu(), parse_mode="HTML")
+            log_action(uid, "open_games_menu", "group game catalogue")
+            return
 
     active, _ = access_status(uid)
     if not active:
