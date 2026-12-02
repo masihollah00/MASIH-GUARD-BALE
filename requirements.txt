@@ -1,0 +1,4 @@
+requests>=2.32,<3
+jdatetime>=5.2,<6
+hijridate>=2.5,<3
+python-dotenv>=1.0,<2
