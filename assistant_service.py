@@ -34,7 +34,8 @@ COMMANDS = [
     "«فونت مسیح» — ۲۰۰ سبک فونت قابل کپی",
     "«فال» — کارت فال سرگرمی",
     "«هوش [پرسش]» یا «دستیار [پرسش]» — پرسش از دستیار",
-    "/addadmin USER_ID و /removeadmin USER_ID — فقط مالک",
+    "/addadmin USER_ID و /removeadmin USER_ID — فقط مالک؛ با ریپلای هم قابل اجرا",
+    "«افزودن ادمین USER_ID» و «حذف ادمین USER_ID» — فقط مالک",
     "/admins — فهرست مدیران ربات؛ فقط مالک",
     "/grant USER_ID DAYS و /grant_group GROUP_ID DAYS — تمدید توسط مالک",
 ]
