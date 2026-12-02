@@ -8,7 +8,7 @@ import os
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
 from config import (
-    TOKEN, OWNER_ID, POLL_TIMEOUT, TIMEZONE,
+    TOKEN, OWNER_ID, OWNER_USERNAME, POLL_TIMEOUT, TIMEZONE,
     AI_API_KEY, AI_BASE_URL, AI_MODEL,
 )
 from fortune_service import create_fortune_card
@@ -33,10 +33,12 @@ log = logging.getLogger("masih-guard-bale")
 BRAND = "『 Masih Hackring 』"
 CREATOR_ID = "@masih_Hack"
 CREATOR_PROFILE = "https://t.me/masih_Hack"
+CREATOR_WEBSITE = "https://masihollah00.github.io/neon-portfolio/"
+BALE_BOT_USERNAME = "@Masihgardbot"
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
-👑 <b>سازنده:</b> <a href="https://t.me/masih_Hack">@masih_Hack</a>
+👑 <b>سازنده:</b> <a href="https://t.me/masih_Hack">@masih_Hack</a>\n🌐 <b>وب‌سایت سازنده:</b> <a href="https://masihollah00.github.io/neon-portfolio/">NEON PORTFOLIO</a>\n🤖 <b>ربات:</b> @Masihgardbot
 🧠 <b>دستیار هوشمند و مرکز فرماندهی گروه</b>
 
 <b>🚀 شروع و راهنمایی</b>
@@ -82,8 +84,8 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>/panel</code> — راهنمای پنل مالک
 ▫️ <code>/addadmin USER_ID</code> یا «افزودن ادمین USER_ID» — افزودن مدیر
 ▫️ <code>/removeadmin USER_ID</code> یا «حذف ادمین USER_ID» — حذف مدیر
-▫️ هر دو فرمان با ریپلای روی پیام کاربر هم قابل اجرا هستند.
-▫️ <code>/admins</code> — فهرست مدیران ربات
+▫️ «فهرست مدیران» — نمایش فهرست مدیران\n▫️ «افزودن مدیر» و «حذف مدیر» با شناسه یا ریپلای روی پیام کاربر\n▫️ فقط مالک اصلی با شناسه @masih_Hack اجازه اجرای این فرمان‌ها را دارد.
+▫️ <code>/admins</code> یا «فهرست مدیران» — فهرست مدیران ربات
 ▫️ <code>/owner_stats</code> — آمار کاربران
 ▫️ <code>/grant USER_ID DAYS</code> — تمدید دسترسی کاربر
 ▫️ <code>/grant_group GROUP_ID DAYS</code> — تمدید اشتراک گروه
@@ -207,7 +209,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, HELP, parse_mode="HTML")
         return
 
-    is_owner = bool(OWNER_ID and str(uid) == str(OWNER_ID))
+    sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()\n    is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
     is_operator = is_owner or is_bot_admin(uid)
 
     add_admin_requested = text.startswith("/addadmin") or lowered.startswith("افزودن ادمین") or lowered.startswith("افزودن مدیر")
