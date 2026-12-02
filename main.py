@@ -20,7 +20,7 @@ from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
     handle_message as handle_mafia_message, tick as mafia_tick,
 )
-from moderation_service import handle_group_message
+from moderation_service import handle_group_message, handle_private_font_message
 
 logging.basicConfig(
     level=logging.INFO,
@@ -215,6 +215,10 @@ def handle_message(bot, message):
             chat_id,
             "⛔ برای استفاده از امکانات، ابتدا /start را بزنید یا اشتراک را تمدید کنید.",
         )
+        return
+
+    if handle_private_font_message(bot, message):
+        log_action(uid, "font_variants", text[:100])
         return
 
     if text.startswith("/calendar") or text.startswith("/date"):
