@@ -30,6 +30,40 @@ logging.basicConfig(
 )
 log = logging.getLogger("masih-guard-bale")
 
+class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"]).BaseHTTPRequestHandler):
+    """Minimal HTTP health endpoint required by Render Web Services."""
+
+    def do_GET(self):
+        if self.path not in ("/", "/health", "/healthz"):
+            self.send_response(404)
+            self.end_headers()
+            self.wfile.write(b"not found")
+            return
+        body = b'{"ok":true,"service":"MASIH-GUARD-BALE","status":"running"}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, fmt, *args):
+        return
+
+
+def start_health_server():
+    from http.server import ThreadingHTTPServer
+    port = int(os.getenv("PORT", "10000"))
+    server = ThreadingHTTPServer(("0.0.0.0", port), HealthHandler)
+    thread = __import__("threading").Thread(
+        target=server.serve_forever,
+        name="render-health-server",
+        daemon=True,
+    )
+    thread.start()
+    log.info("Render health server listening on 0.0.0.0:%s", port)
+    return server
+
+
 BRAND = "『 Masih Hackring 』"
 CREATOR_ID = "@masih_Hack"
 CREATOR_PROFILE = "https://t.me/masih_Hack"
@@ -426,6 +460,7 @@ def main():
         )
     init_db()
     init_mafia_db()
+    health_server = start_health_server()
     bot = BaleClient()
     offset = None
     log.info("MASIH GUARD BALE polling started")
