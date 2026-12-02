@@ -101,6 +101,18 @@ def _send_fonts(bot, chat_id, raw_text):
     return True
 
 
+def handle_private_font_message(bot, message):
+    chat = message.get("chat") or {}
+    if chat.get("type") != "private":
+        return False
+    text = (message.get("text") or "").strip()
+    match = re.fullmatch(r"(?:فونت|font)(?:\\s+(.+))?", text, flags=re.IGNORECASE)
+    if not match:
+        return False
+    _send_fonts(bot, chat.get("id"), match.group(1) or "")
+    return True
+
+
 def handle_group_message(bot, message):
     chat = message.get("chat") or {}
     sender = message.get("from") or {}
