@@ -129,7 +129,7 @@ def ask_ai(question):
 
 def handle_message(bot, message):
     chat = message.get("chat") or {}
-    sender = message.get("from") or {}
+    sender = message.get("from") or message.get("from_user") or {}
     chat_id = chat.get("id")
     uid = sender.get("id")
     if chat_id is None or uid is None:
