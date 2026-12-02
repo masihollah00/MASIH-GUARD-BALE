@@ -29,8 +29,10 @@ def _admin(bot, chat_id, user_id):
         member = bot.get_chat_member(chat_id, user_id)
         if not isinstance(member, dict):
             return False
-        status = member.get("status")
-        allowed = status in ("administrator", "creator", "owner")
+        status = member.get("status") or member.get("role")
+        if isinstance(status, dict):
+            status = status.get("status") or status.get("name") or status.get("role")
+        allowed = str(status).casefold() in ("administrator", "admin", "creator", "owner")
         _ADMIN_CACHE[key] = (now + 20, allowed)
         return allowed
     except Exception:
@@ -80,7 +82,9 @@ def _minutes(text):
     if not match:
         return 10 if re.search(r"\b(?:سکوت|ساکت|mute)\b", value) else None
     number = int(match.group(1))
-    return max(1, min(1_000_000, number))
+    # Bale/Telegram-compatible APIs commonly treat >366 days as permanent.
+    # Cap below that boundary so a long timed mute never becomes a permanent mute.
+    return max(1, min(527_039, number))
 
 
 def _send_fonts(bot, chat_id, raw_text):
@@ -153,8 +157,11 @@ def handle_group_message(bot, message):
 
     if is_link_request:
         try:
-            result = bot.export_chat_invite_link(chat_id)
-            link = result.get("invite_link") if isinstance(result, dict) else result
+            chat_info = bot.get_chat(chat_id)
+            link = chat_info.get("invite_link") if isinstance(chat_info, dict) else None
+            if not link:
+                result = bot.export_chat_invite_link(chat_id)
+                link = result.get("invite_link") if isinstance(result, dict) else result
             if not link:
                 raise RuntimeError("No invite link returned")
             _say(bot, chat_id, f"🔗 <b>لینک دعوت گروه</b>\n<code>{html.escape(str(link))}</code>")
