@@ -169,7 +169,10 @@ def handle_group_message(bot, message):
             chat_info = bot.get_chat(chat_id)
             link = chat_info.get("invite_link") if isinstance(chat_info, dict) else None
             if not link:
-                result = bot.export_chat_invite_link(chat_id)
+                try:
+                    result = bot.create_chat_invite_link(chat_id, name="MASIH GUARD")
+                except Exception:
+                    result = bot.export_chat_invite_link(chat_id)
                 link = result.get("invite_link") if isinstance(result, dict) else result
             if not link:
                 raise RuntimeError("No invite link returned")
