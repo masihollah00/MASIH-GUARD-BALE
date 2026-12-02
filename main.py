@@ -21,7 +21,7 @@ from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
     handle_message as handle_mafia_message, tick as mafia_tick,
 )
-from moderation_service import handle_group_message, handle_private_font_message, ensure_group_trial, is_group_admin
+from moderation_service import handle_group_message, handle_private_font_message, ensure_group_trial, is_group_admin, moderate_group_content
 from assistant_service import knowledge_text, detect_mafia_start, normalize, local_answer
 
 logging.basicConfig(
@@ -95,7 +95,8 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 
 ━━━━━━━━━━━━━━━━━━
 <code>『 Masih Hackring 』</code> | <b>GLOBAL GUARD</b>
-👤 سازنده: <a href="https://t.me/masih_Hack">@masih_Hack</a>"""
+👑 سازنده: <a href="https://t.me/masih_Hack">@masih_Hack</a>
+💬 <b>ربات بهتر از این دیدید؟ بگید؛ همین ربات رو بهتون می‌دم!</b>"""
 
 
 def send_calendar(bot, chat_id):
@@ -169,6 +170,11 @@ def handle_message(bot, message):
     text = (message.get("text") or "").strip()
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+
+    # Strict group content filter runs before normal commands and message handling.
+    if moderate_group_content(bot, message):
+        log_action(uid, "content_moderation", "deleted inappropriate, advertising or duplicate message")
+        return
 
     if text.startswith("/start"):
         active, until = access_status(uid)
