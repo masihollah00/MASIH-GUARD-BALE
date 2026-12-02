@@ -32,7 +32,8 @@ def _admin(bot, chat_id, user_id):
         status = member.get("status") or member.get("role")
         if isinstance(status, dict):
             status = status.get("status") or status.get("name") or status.get("role")
-        allowed = str(status).casefold() in ("administrator", "admin", "creator", "owner")
+        normalized_status = str(status).casefold().split(".")[-1]
+        allowed = normalized_status in ("administrator", "admin", "creator", "owner")
         _ADMIN_CACHE[key] = (now + 20, allowed)
         return allowed
     except Exception:
@@ -223,8 +224,11 @@ def handle_group_message(bot, message):
             _say(bot, chat_id, f"⛔ <b>عضو مسدود شد</b>\n👤 {target_name}\n🛡️ توسط مدیر گروه.")
         elif is_kick:
             bot.ban_chat_member(chat_id, target_id)
-            bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
-            _say(bot, chat_id, f"🚪 <b>عضو از گروه اخراج شد</b>\n👤 {target_name}\nامکان ورود مجدد با لینک دعوت وجود دارد.")
+            try:
+                bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
+                _say(bot, chat_id, f"🚪 <b>عضو از گروه اخراج شد</b>\n👤 {target_name}\nامکان ورود مجدد با لینک دعوت وجود دارد.")
+            except Exception:
+                _say(bot, chat_id, f"⚠️ عضو {target_name} از گروه خارج شد، اما رفع بن خودکار تأیید نشد؛ مدیر باید وضعیت مسدودی را بررسی کند.")
         elif is_unmute:
             permissions = {
                 "can_send_messages": True,
