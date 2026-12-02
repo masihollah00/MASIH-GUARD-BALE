@@ -225,8 +225,8 @@ def handle_message(bot, message):
         else:
             bot.send_message(
                 chat_id,
-                "🎮 <b>هایپرآرنا | MASIH GUARD</b>\\n"
-                "۵۰ بازی آرکید منتقل‌شده از نسخه تلگرام؛ دسته‌بندی، جست‌وجو و کارت‌های تصویری بازی‌ها:\\n"
+                "🎮 <b>هایپرآرنا | MASIH GUARD</b>\n"
+                "۵۰ بازی آرکید منتقل‌شده از نسخه تلگرام؛ دسته‌بندی، جست‌وجو و کارت‌های تصویری بازی‌ها:\n"
                 + base_url + "/games",
                 parse_mode="HTML",
             )
@@ -242,7 +242,7 @@ def handle_message(bot, message):
             bot.send_photo(
                 chat_id,
                 card_path,
-                caption=f"🔮 <b>فال شما | {html.escape(title)}</b>\\n『 Masih Hackring 』",
+                caption=f"🔮 <b>فال شما | {html.escape(title)}</b>\n『 Masih Hackring 』",
                 parse_mode="HTML",
             )
             log_action(uid, "fortune_card", title)
@@ -250,8 +250,8 @@ def handle_message(bot, message):
             log.exception("Could not create or send fortune image")
             bot.send_message(
                 chat_id,
-                "🔮 <b>فال امروز شما</b>\\n" +
-                "امروز فرصت خوبی برای یک شروع کوچک و سنجیده است. با آرامش تصمیم بگیر و به تلاش خودت تکیه کن.\\n" +
+                "🔮 <b>فال امروز شما</b>\n" +
+                "امروز فرصت خوبی برای یک شروع کوچک و سنجیده است. با آرامش تصمیم بگیر و به تلاش خودت تکیه کن.\n" +
                 "<i>این فال برای سرگرمی و الهام است.</i>",
                 parse_mode="HTML",
             )
