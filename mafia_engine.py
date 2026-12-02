@@ -13,6 +13,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from config import DB_PATH
+from database import access_status
 
 log = logging.getLogger("masih-mafia")
 
@@ -525,6 +526,9 @@ def handle_callback(bot, callback):
     parts = data.split(":")
     action = parts[1] if len(parts) > 1 else ""
     if action == "new":
+        if not access_status(uid)[0]:
+            _send(bot, uid, "⛔ دسترسی فعال نداری. ابتدا /start را اجرا کن یا اشتراک را تمدید کن.")
+            return True
         msg = callback.get("message") or {}
         chat = msg.get("chat") or {}
         create_lobby(bot, chat.get("id"), uid, actor.get("first_name", ""))
@@ -543,6 +547,9 @@ def handle_callback(bot, callback):
             _save(room)
             _lobby_update(bot, room)
         elif action == "join":
+            if not access_status(uid)[0]:
+                _send(bot, uid, "⛔ برای ورود به بازی باید دسترسی فعال داشته باشی. /start را اجرا کن یا اشتراک را تمدید کن.")
+                return True
             if room["state"] != "lobby" or len(room["players"]) >= room["capacity"]:
                 return True
             if _player(room, uid):
