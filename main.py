@@ -36,7 +36,7 @@ HELP = """🛡 <b>MASIH GUARD BALE</b>
 ▫️ <code>/status</code> — وضعیت و تاریخ پایان اعتبار
 ▫️ <code>/calendar</code> — تقویم شمسی، قمری، میلادی و مناسبت‌ها
 ▫️ <code>/date</code> — نمایش تاریخ و ساعت امروز
-▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات\n▫️ <code>/games</code> یا «بازی» — ورود به هایپرآرنا و ۵۰ بازی\n▫️ نوشتن کلمه <b>فال</b> — دریافت کارت تصویری فال
+▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات\n▫️ <code>/games</code> یا «بازی» — ورود به بخش بازی‌ها (مینی‌اپ)\n▫️ نوشتن کلمه <b>فال</b> — دریافت کارت تصویری فال
 
 <b>🧠 دستیار هوشمند</b>
 ▫️ در پیام خود کلمه «هوش» یا «دستیار» را بنویسید.
@@ -220,17 +220,17 @@ def handle_message(bot, message):
         if not base_url.startswith("https://"):
             bot.send_message(
                 chat_id,
-                "🎮 هایپرآرنا آماده است؛ برای فعال شدن لینک عمومی، آدرس HTTPS سرویس را در متغیر GAME_PUBLIC_URL تنظیم کنید.",
+                "🎮 بخش بازی‌ها آماده است؛ برای فعال شدن مینی‌اپ، آدرس HTTPS سرویس را در متغیر GAME_PUBLIC_URL تنظیم کنید.",
             )
         else:
             bot.send_message(
                 chat_id,
-                "🎮 <b>هایپرآرنا | MASIH GUARD</b>\n"
-                "۵۰ بازی آرکید منتقل‌شده از نسخه تلگرام؛ دسته‌بندی، جست‌وجو و کارت‌های تصویری بازی‌ها:\n"
+                "🎮 <b>بخش بازی‌های MASIH GUARD</b>\n"
+                "مینی‌اپ بازی‌ها؛ انتخاب بازی، دسته‌بندی و جست‌وجوی بازی‌ها:\n"
                 + base_url + "/games",
                 parse_mode="HTML",
             )
-        log_action(uid, "open_game_lobby", "50 arcade games")
+        log_action(uid, "open_game_lobby", "games mini app")
         return
 
 
