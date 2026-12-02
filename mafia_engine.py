@@ -100,7 +100,7 @@ def _get(room_id):
 def _active_for_chat(chat_id):
     with _db() as con:
         row = con.execute(
-            "SELECT * FROM mafia_rooms WHERE chat_id=? AND state IN ('lobby','waiting_private','playing') ORDER BY created_at DESC LIMIT 1",
+            "SELECT * FROM mafia_rooms WHERE chat_id=? AND state IN ('choosing','lobby','waiting_private','playing') ORDER BY created_at DESC LIMIT 1",
             (str(chat_id),),
         ).fetchone()
     return _load(row)
@@ -135,18 +135,17 @@ def _send(bot, chat_id, text, rows=None):
 
 
 def _photo(bot, chat_id, stage, caption, rows=None):
-    """Use a remote image only when an explicit, configured asset URL exists."""
-    from config import MAFIA_ART_BASE_URL
-    if MAFIA_ART_BASE_URL:
-        url = MAFIA_ART_BASE_URL.rstrip("/") + "/" + stage + ".jpg"
-        try:
-            kwargs = {"parse_mode": "HTML"}
-            if rows:
-                kwargs["reply_markup"] = _keyboard(rows)
-            return bot.send_photo(chat_id, url, caption=caption, **kwargs)
-        except Exception:
-            log.exception("Mafia stage art failed; falling back to text")
-    return _send(bot, chat_id, caption, rows)
+    """Send an original locally generated stage illustration with the caption."""
+    try:
+        from mafia_art import make_stage_art
+        path = make_stage_art(stage)
+        kwargs = {"parse_mode": "HTML"}
+        if rows:
+            kwargs["reply_markup"] = _keyboard(rows)
+        return bot.send_photo(chat_id, path, caption=caption, **kwargs)
+    except Exception:
+        log.exception("Mafia stage illustration failed; falling back to text")
+        return _send(bot, chat_id, caption, rows)
 
 
 def create_lobby(bot, chat_id, creator, name=""):
