@@ -243,17 +243,20 @@ def handle_message(bot, message):
         if not is_operator:
             bot.send_message(chat_id, "این بخش مخصوص مالک و مدیران مجاز ربات است.")
             return
-        bot.send_message(
-            chat_id,
+        panel_text = (
             "👑 <b>پنل مدیریت MASIH GUARD</b>\n"
             "/owner_stats — آمار کاربران\n"
-            "/admins — فهرست مدیران ربات\n"
-            "/grant USER_ID DAYS — تمدید دسترسی کاربر\n"
-            "/grant_group GROUP_ID DAYS — تمدید اشتراک گروه\n"
-            "افزودن و حذف مدیر فقط توسط مالک اصلی انجام می‌شود.\n"
-            "/help — راهنمای کامل دستورات",
-            parse_mode="HTML",
+            "/help — راهنمای کامل دستورات"
         )
+        if is_owner:
+            panel_text += (
+                "\n/admins — فهرست مدیران ربات"
+                "\n/addadmin USER_ID — افزودن مدیر"
+                "\n/removeadmin USER_ID — حذف مدیر"
+                "\n/grant USER_ID DAYS — تمدید دسترسی کاربر"
+                "\n/grant_group GROUP_ID DAYS — تمدید اشتراک گروه"
+            )
+        bot.send_message(chat_id, panel_text, parse_mode="HTML")
         return
 
     if text.startswith("/grant_group ") and OWNER_ID and int(uid) == OWNER_ID:
@@ -269,7 +272,7 @@ def handle_message(bot, message):
             bot.send_message(chat_id, "فرمت صحیح: /grant_group GROUP_ID DAYS")
         return
 
-    if text.startswith("/owner_stats") and OWNER_ID and int(uid) == OWNER_ID:
+    if text.startswith("/owner_stats") and is_operator:
         with connect() as db:
             count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         bot.send_message(chat_id, f"👑 تعداد کاربران ثبت‌شده: <b>{count}</b>", parse_mode="HTML")
