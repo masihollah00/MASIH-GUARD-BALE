@@ -276,6 +276,9 @@ def _lock_group(bot, room):
                     bot.restrict_chat_member(room["chat_id"], uid, perms)
         except Exception:
             log.exception("Failed to roll back partial Mafia group lock")
+            _send(bot, room["chat_id"],
+                  "🚨 هشدار مهم: بازگردانی خودکار مجوزهای گروه پس از خطای قفل کامل نشد. "
+                  "مدیر گروه باید همین حالا دسترسی‌های ارسال پیام را بررسی و در صورت نیاز دستی بازگرداند.")
         _send(bot, room["chat_id"],
               "⛔ بازی شروع نشد؛ قفل امن گروه از طریق API بله تأیید نشد یا مجوز مدیر کافی نیست. "
               "هیچ ادعایی درباره قفل‌شدن گروه نداریم. جزئیات خطا در گزارش ربات ثبت شد.")
