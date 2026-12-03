@@ -214,19 +214,7 @@ def handle_alias_admin_command(bot, message):
     ok, result = (add_alias if verb == "افزودن" else remove_alias)(chat_id, command, alias)
     bot.send_message(chat_id, ("✅ " if ok else "⚠️ ") + result, parse_mode="HTML")
     return True
-    verb = _normal(parts[0])
-    key = _normal(parts[2])
-    command_map = {
-        "بن": "ban", "آن‌بن": "unban", "آن بن": "unban", "آنبن": "unban",
-        "سکوت": "mute", "رفع‌سکوت": "unmute", "رفع سکوت": "unmute",
-    }
-    command = command_map.get(key)
-    if not command:
-        bot.send_message(chat_id, "فرمان باید یکی از این‌ها باشد: بن، آنبن، سکوت یا رفع‌سکوت.")
-        return True
-    ok, result = (add_alias if verb == "افزودن" else remove_alias)(chat_id, command, parts[3])
-    bot.send_message(chat_id, ("✅ " if ok else "⚠️ ") + result, parse_mode="HTML")
-    return True
+
 
 
 def _group_title(chat_id):
