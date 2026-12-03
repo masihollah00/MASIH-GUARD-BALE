@@ -69,8 +69,8 @@ CREATOR_ID = "@masih_Hack"
 CREATOR_PROFILE = "https://t.me/masih_Hack"
 CREATOR_WEBSITE = "https://masihollah00.github.io/neon-portfolio/"
 BALE_BOT_USERNAME = "@Masihgardbot"
-# Bale's public bot profile is the verified destination available in this project.
-# The user completes the final add/permission step inside Bale's own interface.
+# Opens the bot's public Bale profile. Adding it and granting permissions
+# must still be completed manually in Bale; this is not an automatic add API.
 BALE_PROFILE_URL = "https://ble.ir/Masihgardbot"
 ADD_BOT_KEYBOARD = {
     "inline_keyboard": [
