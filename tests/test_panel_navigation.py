@@ -173,6 +173,22 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertIn("فقط کاربری", bot.callback_answers[-1][1][0])
         self.assertTrue(bot.callback_answers[-1][2].get("show_alert"))
 
+    def test_non_panel_namespace_button_on_panel_is_controller_protected(self):
+        bot = FakeBot()
+        callback = self.callback("game:move", chat_type="group", user_id=98765)
+        with patch("main._load_panel_state", return_value=(77, "games")), patch("main._load_panel_owner", return_value="12345"):
+            rejected = main.reject_non_controller_panel_callback(bot, callback)
+        self.assertTrue(rejected)
+        self.assertIn("فقط کاربری", bot.callback_answers[-1][1][0])
+
+    def test_panel_controller_can_use_non_panel_namespace_button(self):
+        bot = FakeBot()
+        callback = self.callback("game:move", chat_type="group", user_id=12345)
+        with patch("main._load_panel_state", return_value=(77, "games")), patch("main._load_panel_owner", return_value="12345"):
+            rejected = main.reject_non_controller_panel_callback(bot, callback)
+        self.assertFalse(rejected)
+        self.assertEqual(bot.callback_answers, [])
+
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
 
