@@ -288,7 +288,7 @@ def handle_message(bot, message):
         if not target_id.isdigit():
             bot.send_message(chat_id, "فرمت: /addadmin USER_ID یا «افزودن ادمین USER_ID»؛ همچنین می‌توانی روی پیام کاربر ریپلای کنی.")
             return
-        if target_id == str(OWNER_ID):
+        if target_id == str(uid) or (OWNER_ID and target_id == str(OWNER_ID)):
             bot.send_message(chat_id, "مالک اصلی از قبل بالاترین سطح دسترسی را دارد.")
             return
         if command == "/addadmin":
