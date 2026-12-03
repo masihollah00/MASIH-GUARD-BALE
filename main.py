@@ -28,7 +28,7 @@ from games import handle_callback as handle_games_callback, start_game as handle
 from extended_games import handle_callback as handle_extended_games_callback, handle_message as handle_extended_games_message, menu as extended_games_menu, keyboard as extended_games_keyboard
 from media_service import handle_callback as handle_media_callback, handle_message as handle_media_message
 from channel_service import handle_channel_post, owner_channel_command
-from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members
+from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 
 logging.basicConfig(
     level=logging.INFO,
@@ -116,7 +116,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "بازی مافیا", "callback_data": "mg:mafia"}, {"text": "فال تصویری", "callback_data": "mg:fortune"}],
         [{"text": "تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
-        [{"text": "افزودن ربات به گروه", "callback_data": "mg:add_group"}, {"text": "افزودن ربات به کانال", "url": BALE_PROFILE_URL}],
+        [{"text": "افزودن ربات به گروه", "callback_data": "mg:add_group"}, {"text": "افزودن ربات به کانال", "callback_data": "mg:add_channel"}],
         [{"text": "وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
@@ -453,9 +453,38 @@ def handle_panel_callback(bot, callback):
             if "message is not modified" in error_text or "message_not_modified" in error_text:
                 _save_panel_state(chat_id, message_id, section)
                 return
-            log.warning("Panel edit failed; no replacement message will be sent", exc_info=True)
+            log.warning("Panel edit failed; trying a replacement panel message", exc_info=True)
+            try:
+                replacement = bot.send_message(chat_id, body, **kwargs)
+                replacement_id = None
+                if isinstance(replacement, dict):
+                    replacement_id = replacement.get("message_id")
+                    if replacement_id is None and isinstance(replacement.get("message"), dict):
+                        replacement_id = replacement["message"].get("message_id")
+                if replacement_id is not None:
+                    _save_panel_state(chat_id, replacement_id, section)
+                    _save_panel_owner(chat_id, uid)
+                else:
+                    log.error("Replacement panel response did not contain message_id")
+            except Exception:
+                log.exception("Could not send replacement panel message")
 
     section = data.split(":", 1)[1]
+    if section == "add_channel":
+        show(
+            "📢 <b>افزودن MASIH GUARD به کانال بله</b>\\n"
+            "۱) دکمه «بازکردن صفحه بازو» را بزن.\\n"
+            "۲) کانال خودت را باز کن و وارد مدیریت کانال شو.\\n"
+            "۳) بخش مدیران / افزودن مدیر را باز کن و <code>@Masihgardbot</code> را انتخاب کن.\\n"
+            "۴) مجوز «ارسال پیام» را فعال کن؛ برای سنجاق یا حذف پست، مجوز مربوط را هم بده.\\n"
+            "۵) پس از افزودن، یک پست آزمایشی یا فرمان مدیریتی را اجرا کن.\\n\\n"
+            "⚠️ لینک بله فقط صفحه بازو را باز می‌کند؛ افزودن نهایی و تأیید مجوزها باید داخل خود بله انجام شود.",
+            {"inline_keyboard": [
+                [{"text": "📢 بازکردن صفحه بازو", "url": BALE_PROFILE_URL}],
+                [{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}],
+            ]}, "HTML",
+        )
+        return True
     if section == "add_group":
         if not message_id:
             return True
@@ -465,13 +494,13 @@ def handle_panel_callback(bot, callback):
             ).fetchall()
         if not rows:
             keyboard = {"inline_keyboard": [
-                [{"text": "➕ افزودن ربات به یک گروه جدید", "url": BALE_PROFILE_URL}],
-                [{"text": "↩️ بازگشت", "callback_data": "mg:home"}],
+                [{"text": "➕ بازکردن صفحه بازو برای افزودن", "url": BALE_PROFILE_URL}],
+                [{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}],
             ]}
             show(
                 "📂 هنوز گروهی در فهرست ربات ثبت نشده است.\n"
-                "ابتدا ربات را از دکمه زیر به گروه اضافه کن و یک پیام یا فرمان در گروه بفرست؛ "
-                "بعد از شناسایی گروه، نام آن در این فهرست نمایش داده می‌شود.",
+                "صفحه بازو را باز کن و از منوی آن «افزودن به گروه» را بزن. اگر این گزینه را نمی‌بینی، در @BotFather تنظیم «عضویت بازو در گروه» را فعال کن.\n"
+                "پس از افزودن، در گروه یک پیام یا فرمان برای ربات بفرست؛ نام گروه خودکار در این فهرست ثبت می‌شود.",
                 keyboard,
             )
         else:
@@ -481,11 +510,12 @@ def handle_panel_callback(bot, callback):
                 for row in rows
             ]
             rows_keyboard.append([{"text": "➕ افزودن گروه جدید", "url": BALE_PROFILE_URL}])
-            rows_keyboard.append([{"text": "↩️ بازگشت", "callback_data": "mg:home"}])
+            rows_keyboard.append([{"text": "📢 راهنمای افزودن به کانال", "callback_data": "mg:add_channel"}])
+            rows_keyboard.append([{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}])
             show(
                 "📂 <b>فهرست گروه‌های شناخته‌شده</b>\n"
-                "گروهی را انتخاب کن. این فهرست فقط گروه‌هایی را نشان می‌دهد که ربات قبلاً در آن‌ها فعالیت داشته؛ "
-                "بله اجازه دریافت فهرست خصوصی تمام گروه‌های حساب تو را به ربات نمی‌دهد.",
+                "گروهی را انتخاب کن. فهرست از این پس با اولین پیام دریافتی ربات در هر گروه به‌روزرسانی می‌شود؛ "
+                "ربات نمی‌تواند فهرست خصوصی همه گروه‌های حساب تو را از بله دریافت کند.",
                 {"inline_keyboard": rows_keyboard}, "HTML",
             )
         return True
@@ -819,6 +849,11 @@ def handle_message(bot, message):
         text = "/grant_group " + (parts[2] if len(parts) > 2 else "")
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            register_group(message)
+        except Exception:
+            log.exception("Could not register observed group for the group picker")
     record_new_members(message)
 
     # Strict group content filter runs before normal commands and message handling.
