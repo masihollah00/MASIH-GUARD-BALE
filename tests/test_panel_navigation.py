@@ -72,7 +72,7 @@ class PanelNavigationTests(unittest.TestCase):
         return {
             "id": "callback-1",
             "data": "mg:" + section,
-            "from": {"id": user_id, "username": "regular_user"},
+            "from": {"id": user_id, "username": "masih_Hack"},
             "message": {
                 "message_id": 77,
                 "chat": {"id": 12345, "type": chat_type},
@@ -267,6 +267,7 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.moderate_group_content", return_value=False), \
              patch("main.access_status", return_value=(False, None)), \
              patch("main.handle_group_message", return_value=False), \
+             patch("main.handle_mafia_message", return_value=False), \
              patch("main.is_bot_admin", return_value=False), patch("main.log_action"):
             main.handle_message(bot, message)
 
