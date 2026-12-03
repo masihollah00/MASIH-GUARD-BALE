@@ -152,7 +152,6 @@ def handle_support_message(bot, message):
     text = (message.get("text") or "").strip()
     if uid is None or chat_id is None or not text:
         return False
-    init_support()
     is_owner = _is_owner(actor)
 
     if text in {"/support", "پشتیبانی", "مرکز پشتیبانی"}:
