@@ -1,0 +1,195 @@
+"""Persistent MASIH DIAMOND, VIP order and live market features."""
+import html, logging, os, sqlite3
+from datetime import datetime, timezone
+import requests
+from config import DB_PATH, OWNER_ID, OWNER_USERNAME, TIMEZONE
+from database import grant_access
+
+log = logging.getLogger("masih-guard-economy")
+http = requests.Session()
+http.headers["User-Agent"] = "MASIH-GUARD-BALE/1.0"
+PACKAGES = {30: 30000, 60: 60000, 90: 90000}
+COINS = {"ton":("the-open-network","TON"),"تون":("the-open-network","TON"),
+         "btc":("bitcoin","BTC"),"bitcoin":("bitcoin","BTC"),
+         "بیت کوین":("bitcoin","BTC"),"eth":("ethereum","ETH"),
+         "ethereum":("ethereum","ETH"),"اتریوم":("ethereum","ETH")}
+
+def db():
+    x=sqlite3.connect(DB_PATH,timeout=30); x.row_factory=sqlite3.Row
+    x.execute("PRAGMA journal_mode=WAL"); return x
+
+def init_economy_market():
+    with db() as x:
+        x.executescript("""
+        CREATE TABLE IF NOT EXISTS mg_wallets(user_id TEXT PRIMARY KEY,diamonds INTEGER NOT NULL DEFAULT 0,welcome_claimed INTEGER NOT NULL DEFAULT 0,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS mg_diamond_ledger(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,amount INTEGER NOT NULL,reason TEXT NOT NULL,related_user TEXT NOT NULL DEFAULT '',created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS mg_referrals(referred_id TEXT PRIMARY KEY,referrer_id TEXT NOT NULL,created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS mg_daily_claims(user_id TEXT NOT NULL,claim_date TEXT NOT NULL,created_at TEXT NOT NULL,PRIMARY KEY(user_id,claim_date));
+        CREATE TABLE IF NOT EXISTS mg_vip_orders(id INTEGER PRIMARY KEY AUTOINCREMENT,user_id TEXT NOT NULL,days INTEGER NOT NULL,price INTEGER NOT NULL,status TEXT NOT NULL DEFAULT 'pending',created_at TEXT NOT NULL,approved_at TEXT,approved_by TEXT);
+        CREATE INDEX IF NOT EXISTS mg_ledger_user ON mg_diamond_ledger(user_id,id);
+        CREATE INDEX IF NOT EXISTS mg_vip_status ON mg_vip_orders(status,id);
+        """)
+
+def now(): return datetime.now(timezone.utc).isoformat()
+def wallet(x,uid):
+    x.execute("INSERT OR IGNORE INTO mg_wallets(user_id,created_at) VALUES(?,?)",(str(uid),now()))
+def balance(x,uid):
+    r=x.execute("SELECT diamonds FROM mg_wallets WHERE user_id=?",(str(uid),)).fetchone()
+    return int(r["diamonds"]) if r else 0
+def credit(x,uid,n,reason,related=""):
+    wallet(x,uid); x.execute("UPDATE mg_wallets SET diamonds=diamonds+? WHERE user_id=?",(int(n),str(uid)))
+    x.execute("INSERT INTO mg_diamond_ledger(user_id,amount,reason,related_user,created_at) VALUES(?,?,?,?,?)",(str(uid),int(n),reason,str(related),now()))
+def owner(sender):
+    u=str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
+    return bool((OWNER_ID and str(sender.get("id"))==str(OWNER_ID)) or (OWNER_USERNAME and u==OWNER_USERNAME))
+def send(bot,c,text):
+    bot.send_message(c,text,parse_mode="HTML")
+def start_reward(uid,payload):
+    with db() as x:
+        wallet(x,uid)
+        r=x.execute("SELECT welcome_claimed FROM mg_wallets WHERE user_id=?",(str(uid),)).fetchone()
+        first=not bool(r["welcome_claimed"])
+        if first:
+            credit(x,uid,50,"first_start")
+            x.execute("UPDATE mg_wallets SET welcome_claimed=1 WHERE user_id=?",(str(uid),))
+        ref=""
+        if payload.startswith("ref_"):
+            candidate=payload[4:].strip()
+            if candidate.isdigit() and candidate!=str(uid) and not x.execute("SELECT 1 FROM mg_referrals WHERE referred_id=?",(str(uid),)).fetchone():
+                wallet(x,candidate)
+                x.execute("INSERT INTO mg_referrals VALUES(?,?,?)",(str(uid),candidate,now()))
+                credit(x,candidate,50,"successful_referral",str(uid)); ref=candidate
+        return first,ref,balance(x,uid)
+def daily(uid):
+    date=datetime.now(TIMEZONE).date().isoformat()
+    with db() as x:
+        wallet(x,uid)
+        try: x.execute("INSERT INTO mg_daily_claims VALUES(?,?,?)",(str(uid),date,now()))
+        except sqlite3.IntegrityError: return False,balance(x,uid)
+        credit(x,uid,5,"daily_reward"); return True,balance(x,uid)
+def vip_text():
+    return ("👑 <b>MASIH GUARD VIP</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            "🟦 یک ماه: <b>۳۰٬۰۰۰ تومان</b> — <code>/vip 30</code>\n"
+            "🟪 دو ماه: <b>۶۰٬۰۰۰ تومان</b> — <code>/vip 60</code>\n"
+            "🟨 سه ماه: <b>۹۰٬۰۰۰ تومان</b> — <code>/vip 90</code>\n\n"
+            "درخواست در پیوی ثبت می‌شود. پرداخت آنلاین هنوز متصل نیست؛ اشتراک فقط پس از تأیید مالک فعال می‌شود.")
+def market_one(q):
+    key=q.strip().casefold()
+    if key in COINS:
+        coin,symbol=COINS[key]
+        try:
+            r=http.get("https://api.coingecko.com/api/v3/simple/price",params={"ids":coin,"vs_currencies":"usd","include_24hr_change":"true"},timeout=10)
+            r.raise_for_status(); d=r.json()[coin]; p=d["usd"]; ch=d.get("usd_24h_change")
+            return f"📈 <b>{symbol}</b>\nقیمت: <code>{float(p):,.8f} USD</code>\nتغییر ۲۴ساعت: <b>{float(ch):+.2f}٪</b>\nمنبع: CoinGecko | {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
+        except Exception:
+            return "⚠️ منبع قیمت رمزارز فعلاً پاسخ نمی‌دهد؛ عدد حدسی نمایش داده نمی‌شود."
+    if key in {"gold","طلا","طلای جهانی","xau"}:
+        try:
+            r=http.get("https://api.gold-api.com/price/XAU",timeout=8); r.raise_for_status(); p=r.json()["price"]
+            return f"🥇 <b>طلای جهانی XAU</b>\nهر اونس تروا: <code>{float(p):,.2f} USD</code>\n{datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
+        except Exception: return "⚠️ قیمت طلا فعلاً از منبع دریافت نشد."
+    if key in {"usd","dollar","دلار","eur","euro","یورو"}:
+        try:
+            r=http.get("https://api.frankfurter.app/latest",params={"from":"USD","to":"EUR"},timeout=8); r.raise_for_status(); p=r.json()["rates"]["EUR"]
+            return f"💱 <b>نرخ مرجع</b>\n۱ دلار = <code>{float(p):.4f} یورو</code>\n{datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}\nنرخ بازار آزاد ایران از این منبع به‌دست نمی‌آید."
+        except Exception: return "⚠️ نرخ ارز فعلاً دریافت نشد."
+    return "نمادهای موجود: TON، BTC، ETH، طلا، دلار و یورو."
+def market_all():
+    return ("📊 <b>MASIH LIVE MARKET</b>\n━━━━━━━━━━━━━━━━━━━━\n"+
+            "\n".join(market_one(k) for k in ("ton","btc","eth","gold","usd"))+
+            "\n\nقیمت دلار آزاد و طلای ۱۸ عیار ایران نمایش داده نمی‌شود؛ منبع معتبر تومانی لازم است.")
+def panel_content(section,uid):
+    if section=="diamonds":
+        with db() as x: wallet(x,uid); b=balance(x,uid)
+        return (f"💎 <b>MASIH DIAMOND</b>\n━━━━━━━━━━━━━━━━━━━━\nموجودی: <b>{b:,} الماس</b>\n"
+                "🎁 شروع اول: ۵۰ | 👥 دعوت موفق: ۵۰ | 📅 روزانه: ۵\n"
+                "فرمان‌ها: /diamonds، /daily، /referral، /diamondhistory\nهدیه مالک: /gift USER_ID AMOUNT")
+    if section=="vip": return vip_text()
+    if section=="market": return market_all()
+    return "بخش معتبر نیست."
+
+def handle_economy_market_message(bot,message):
+    chat=message.get("chat") or {}; sender=message.get("from") or message.get("from_user") or {}
+    uid,chat_id=sender.get("id"),chat.get("id"); text=(message.get("text") or "").strip()
+    if uid is None or chat_id is None or not text: return False
+    is_owner=owner(sender)
+    if text.startswith("/start"):
+        payload=text.split(maxsplit=1)[1] if len(text.split(maxsplit=1))>1 else ""
+        try:
+            first,ref,b=start_reward(uid,payload)
+            if first: send(bot,chat_id,f"🎉 ۵۰ الماس شروع به حسابت اضافه شد. موجودی: <b>{b:,} 💎</b>")
+            if ref:
+                try: send(bot,ref,f"🎊 دعوت موفق! ۵۰ الماس دریافت کردی. کاربر جدید: <code>{uid}</code>")
+                except Exception: log.info("referrer notification failed")
+        except Exception: log.exception("start reward failed")
+        return False
+    if text in {"/diamonds","الماس","موجودی الماس"}:
+        with db() as x: wallet(x,uid); b=balance(x,uid)
+        send(bot,chat_id,f"💎 موجودی شما: <b>{b:,} الماس</b>"); return True
+    if text in {"/daily","الماس روزانه","پاداش روزانه"}:
+        ok,b=daily(uid); send(bot,chat_id,(f"🎁 ۵ الماس روزانه دریافت شد. موجودی: <b>{b:,}</b>" if ok else f"⏳ امروز قبلاً دریافت شده. موجودی: <b>{b:,}</b>")); return True
+    if text in {"/referral","لینک دعوت","دعوت دوستان"}:
+        username=os.getenv("BALE_BOT_PUBLIC_USERNAME","Masihgardbot").lstrip("@")
+        send(bot,chat_id,f"👥 لینک دعوت اختصاصی:\n<code>https://ble.ir/{html.escape(username)}?start=ref_{uid}</code>\nهر کاربر جدید فقط یک‌بار ۵۰ الماس برای معرف می‌آورد."); return True
+    if text=="/diamondhistory":
+        labels={"first_start":"شروع","successful_referral":"دعوت","daily_reward":"روزانه","owner_gift":"هدیه مالک","user_transfer_in":"دریافت","user_transfer_out":"ارسال"}
+        with db() as x: rows=x.execute("SELECT amount,reason,created_at FROM mg_diamond_ledger WHERE user_id=? ORDER BY id DESC LIMIT 8",(str(uid),)).fetchall()
+        lines=[f"• {r['amount']:+} 💎 | {labels.get(r['reason'],r['reason'])} | {r['created_at'][:16]}" for r in rows] or ["تراکنشی ثبت نشده."]
+        send(bot,chat_id,"📜 <b>تاریخچه الماس</b>\n"+"\n".join(lines)); return True
+    if text.startswith("/gift "):
+        p=text.split()
+        if not is_owner: send(bot,chat_id,"⛔ فقط مالک اجازه هدیه الماس دارد."); return True
+        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1: send(bot,chat_id,"فرمت: /gift USER_ID AMOUNT"); return True
+        with db() as x: credit(x,p[1],min(int(p[2]),1000000000),"owner_gift",str(uid)); b=balance(x,p[1])
+        send(bot,chat_id,f"✅ {int(p[2]):,} الماس به <code>{p[1]}</code> هدیه شد. موجودی: <b>{b:,}</b>")
+        try: send(bot,p[1],f"🎁 مالک {int(p[2]):,} الماس به حسابت هدیه داد.")
+        except Exception: pass
+        return True
+    if text.startswith("/tip "):
+        p=text.split()
+        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1 or p[1]==str(uid) or int(p[2])>100000: send(bot,chat_id,"فرمت: /tip USER_ID AMOUNT (حداکثر ۱۰۰٬۰۰۰)"); return True
+        n=int(p[2])
+        with db() as x:
+            wallet(x,uid); wallet(x,p[1])
+            if balance(x,uid)<n: send(bot,chat_id,"💎 موجودی کافی نیست."); return True
+            x.execute("UPDATE mg_wallets SET diamonds=diamonds-? WHERE user_id=?",(n,str(uid)))
+            x.execute("INSERT INTO mg_diamond_ledger(user_id,amount,reason,related_user,created_at) VALUES(?,?,'user_transfer_out',?,?)",(str(uid),-n,p[1],now()))
+            credit(x,p[1],n,"user_transfer_in",str(uid)); b=balance(x,uid)
+        send(bot,chat_id,f"✅ {n:,} الماس ارسال شد. موجودی: <b>{b:,}</b>"); return True
+    if text in {"/vip","اشتراک VIP"}: send(bot,chat_id,vip_text()); return True
+    if text.startswith("/vip "):
+        if chat.get("type")!="private": send(bot,chat_id,"درخواست VIP را در پیوی ربات بفرست."); return True
+        p=text.split()
+        try: days=int(p[1])
+        except Exception: days=0
+        if days not in PACKAGES: send(bot,chat_id,"بسته‌های معتبر: /vip 30، /vip 60، /vip 90"); return True
+        with db() as x:
+            old=x.execute("SELECT id FROM mg_vip_orders WHERE user_id=? AND status='pending' ORDER BY id DESC LIMIT 1",(str(uid),)).fetchone()
+            if old: oid=int(old["id"]); created=False
+            else:
+                cur=x.execute("INSERT INTO mg_vip_orders(user_id,days,price,status,created_at) VALUES(?,?,?,'pending',?)",(str(uid),days,PACKAGES[days],now())); oid=cur.lastrowid; created=True
+        send(bot,chat_id,f"👑 درخواست VIP شماره <b>#{oid}</b> {'ثبت شد' if created else 'در انتظار بررسی است'}.\nمدت: {days} روز | مبلغ: {PACKAGES[days]:,} تومان\nفعال‌سازی فقط پس از تأیید مالک انجام می‌شود.")
+        if OWNER_ID:
+            try: send(bot,OWNER_ID,f"🔔 درخواست VIP #{oid}\nکاربر: {uid}\nمدت: {days} روز | مبلغ: {PACKAGES[days]:,} تومان\nتأیید: /vipapprove {oid}")
+            except Exception: log.exception("owner notify failed")
+        return True
+    if text.startswith("/vipapprove "):
+        if not is_owner: send(bot,chat_id,"⛔ فقط مالک اجازه تأیید دارد."); return True
+        p=text.split()
+        if len(p)!=2 or not p[1].isdigit(): send(bot,chat_id,"فرمت: /vipapprove ORDER_ID"); return True
+        with db() as x:
+            row=x.execute("SELECT * FROM mg_vip_orders WHERE id=? AND status='pending'",(int(p[1]),)).fetchone()
+            if not row: send(bot,chat_id,"درخواست پیدا نشد یا قبلاً تعیین تکلیف شده."); return True
+            x.execute("UPDATE mg_vip_orders SET status='approved',approved_at=?,approved_by=? WHERE id=? AND status='pending'",(now(),str(uid),int(p[1])))
+            target,days=str(row["user_id"]),int(row["days"])
+        until=grant_access(target,days)
+        send(bot,chat_id,f"✅ سفارش #{p[1]} تأیید شد؛ {days} روز برای <code>{target}</code> فعال شد تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}.")
+        try: send(bot,target,f"🎉 اشتراک VIP شما برای {days} روز فعال شد.")
+        except Exception: log.exception("VIP user notify failed")
+        return True
+    if text.startswith("/market"):
+        p=text.split(maxsplit=1); send(bot,chat_id,market_all() if len(p)==1 else market_one(p[1])); return True
+    aliases={"قیمت":None,"قیمت تون":"ton","قیمت طلا":"gold","قیمت دلار":"usd","قیمت ارز":"usd","قیمت بیت کوین":"btc","قیمت اتریوم":"eth"}
+    normalized=text.replace("ي","ی").replace("ك","ک").strip().casefold()
+    if normalized in aliases: send(bot,chat_id,market_all() if aliases[normalized] is None else market_one(aliases[normalized])); return True
+    return False
