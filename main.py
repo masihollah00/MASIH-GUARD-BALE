@@ -1359,7 +1359,7 @@ def handle_message(bot, message):
 
     # Route ordinary private text and explicitly addressed group messages to the
     # bot's own assistant. Commands and moderation/game handlers above keep priority.
-    if text and not text.startswith("/"):
+    if (active or is_owner) and text and not text.startswith("/"):
         assistant_question = extract_addressed_text(message, BALE_BOT_USERNAME.lstrip("@"))
         if assistant_question:
             try:
