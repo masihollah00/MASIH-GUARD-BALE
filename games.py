@@ -84,6 +84,12 @@ def start_game(bot, message):
     if chat.get("type") not in ("group","supergroup"):
         _send(bot,chat_id,"🎮 بازی‌های گروهی را داخل گروه اجرا کن.")
         return True
+    triggers=("دوز","/دوز","/tic","حدس عدد","/حدس","/guess","حدس کلمه","/حدسکلمه","/word",
+              "مسابقه","اطلاعات عمومی","/quiz","تاس","/تاس","/dice","زنجیره کلمات","/wordchain","لغو بازی")
+    if text in triggers or _active(chat_id):
+        from moderation_service import ensure_group_trial
+        if not ensure_group_trial(bot, message):
+            return True
     if text in ("دوز","/دوز","/tic"):
         if _active(chat_id):
             _send(bot,chat_id,"⚠️ در این گروه یک بازی فعال وجود دارد. ابتدا همان را تمام کنید.")
