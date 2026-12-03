@@ -234,6 +234,30 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.photos), 1)
         self.assertEqual(bot.photos[0][0], 12345)
 
+    def test_all_main_panel_buttons_have_live_callback_routes(self):
+        callback_data = [
+            button["callback_data"]
+            for row in main.PANEL_INLINE_KEYBOARD["inline_keyboard"]
+            for button in row
+            if "callback_data" in button
+        ]
+        for data in callback_data:
+            with self.subTest(callback=data):
+                bot = FakeBot()
+                with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
+                    handled = main.handle_panel_callback(bot, self.callback(data.split(":", 1)[1]))
+                self.assertTrue(handled)
+                self.assertTrue(bot.edits, f"{data} did not render a panel section")
+
+    def test_owner_submenu_buttons_have_live_callback_routes(self):
+        for section in ("owner_admins", "owner_stats", "owner_admin_help", "owner_access"):
+            with self.subTest(section=section):
+                bot = FakeBot()
+                with patch("main.OWNER_ID", "12345"), patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
+                    handled = main.handle_panel_callback(bot, self.callback(section))
+                self.assertTrue(handled)
+                self.assertTrue(bot.edits, f"{section} did not render")
+
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
 
