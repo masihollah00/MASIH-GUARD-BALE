@@ -89,6 +89,16 @@ class MarketServiceTests(unittest.TestCase):
         self.assertEqual(quotes["usd"]["change"], -0.3)
         self.assertEqual(get.call_args.kwargs["headers"]["Authorization"], "Bearer test-key")
 
+    def test_keyless_iran_feed_uses_conservative_two_hour_fetch_window(self):
+        with patch.dict(os.environ, {}, clear=True), patch.object(market, "_provider_snapshot") as snapshot:
+            snapshot.side_effect = [
+                {"quotes": {"bitcoin": {}}, "cached": False, "stale": False},
+                {"quotes": {"gold_18": {}}, "cached": False, "stale": False},
+            ]
+            market.market_snapshot()
+        self.assertEqual(snapshot.call_args_list[1].kwargs["cache_seconds"], 7200)
+        self.assertEqual(snapshot.call_args_list[1].kwargs["force_cooldown"], 7200)
+
     def test_format_marks_provider_outage_and_attributes_iran_source(self):
         snapshot = {
             "crypto": {"quotes": {"bitcoin": {"price": 100, "change": 1.0}}},

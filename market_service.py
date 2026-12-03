@@ -302,7 +302,12 @@ def _fetch_iran():
 def market_snapshot(force=False):
     crypto = _provider_snapshot("coingecko", _fetch_crypto, force=force)
     try:
-        iran = _provider_snapshot("talasanj", _fetch_iran, force=force)
+        has_key = bool(os.getenv("TALASANJ_API_KEY", "").strip())
+        iran = _provider_snapshot(
+            "talasanj", _fetch_iran, force=force,
+            cache_seconds=60 if has_key else 7200,
+            force_cooldown=15 if has_key else 7200,
+        )
     except Exception as exc:
         iran = {"quotes": {}, "cached": False, "stale": False, "unavailable": True,
                 "error": str(exc)[:160]}
