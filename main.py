@@ -128,7 +128,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
 }
-PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به پنل اصلی", "callback_data": "mg:home"}]]}
+PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به پنل اصلی", "callback_data": "mg:back"}]]}
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -230,6 +230,56 @@ PANEL_MESSAGE_SECTIONS = {}
 PANEL_MESSAGE_OWNERS = {}
 
 PANEL_AUX_MESSAGE_IDS = {}
+
+PANEL_HISTORY = {}
+
+
+def _load_panel_history(chat_id):
+    key = str(chat_id)
+    if key in PANEL_HISTORY:
+        return list(PANEL_HISTORY[key])
+    try:
+        import json
+        with connect() as db:
+            row = db.execute(
+                "SELECT value FROM settings WHERE key=?",
+                ("panel_history:" + key,),
+            ).fetchone()
+        history = json.loads(row["value"]) if row and row["value"] else []
+        if not isinstance(history, list):
+            history = []
+        history = [str(item) for item in history if isinstance(item, str)]
+        PANEL_HISTORY[key] = history[-30:]
+        return list(PANEL_HISTORY[key])
+    except Exception:
+        log.exception("Could not load panel navigation history")
+        return []
+
+
+def _save_panel_history(chat_id, history):
+    key = str(chat_id)
+    import json
+    clean = [str(item) for item in history if item][-30:]
+    PANEL_HISTORY[key] = clean
+    try:
+        with connect() as db:
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("panel_history:" + key, json.dumps(clean, ensure_ascii=False)),
+            )
+    except Exception:
+        log.exception("Could not persist panel navigation history")
+
+
+def _clear_panel_history(chat_id):
+    key = str(chat_id)
+    PANEL_HISTORY.pop(key, None)
+    try:
+        with connect() as db:
+            db.execute("DELETE FROM settings WHERE key=?", ("panel_history:" + key,))
+    except Exception:
+        log.exception("Could not clear panel navigation history")
 
 
 def _load_panel_aux_message(chat_id):
@@ -369,11 +419,12 @@ def _clear_panel_state(chat_id):
     PANEL_MESSAGE_SECTIONS.pop(key, None)
     PANEL_MESSAGE_OWNERS.pop(key, None)
     PANEL_AUX_MESSAGE_IDS.pop(key, None)
+    PANEL_HISTORY.pop(key, None)
     try:
         with connect() as db:
             db.execute(
-                "DELETE FROM settings WHERE key IN (?,?,?,?)",
-                ("panel_message:" + key, "panel_section:" + key, "panel_owner:" + key, "panel_aux_message:" + key),
+                "DELETE FROM settings WHERE key IN (?,?,?,?,?)",
+                ("panel_message:" + key, "panel_section:" + key, "panel_owner:" + key, "panel_aux_message:" + key, "panel_history:" + key),
             )
     except Exception:
         log.exception("Could not clear previous panel state")
@@ -522,33 +573,23 @@ def handle_panel_callback(bot, callback):
 
     section = data.split(":", 1)[1]
 
-    # A dedicated, idempotent Back route. It always edits the one stored root
-    # message (never the callback's possibly stale/legacy detail message).
-    if section in ("home", "back"):
-        if stored_message_id is None:
-            log.error("Back pressed but no root panel message is stored")
-            return True
-        try:
-            bot.edit_message_text(
-                chat_id,
-                stored_message_id,
-                PUBLIC_PANEL_TEXT,
-                parse_mode="HTML",
-                reply_markup=PANEL_INLINE_KEYBOARD,
-            )
-        except Exception as exc:
-            error_text = str(exc).casefold()
-            if "message is not modified" not in error_text:
-                log.warning("Could not restore root panel on Back; no replacement sent", exc_info=True)
-                return True
-        _save_panel_state(chat_id, stored_message_id, "home")
-        if auxiliary_message_id is not None and str(auxiliary_message_id) != str(stored_message_id):
-            try:
-                bot.delete_message(chat_id, auxiliary_message_id)
-            except Exception:
-                log.debug("Could not remove legacy auxiliary panel page after Back", exc_info=True)
-            _clear_panel_aux_message(chat_id)
-        return True
+    # Back pops one page from this chat's persisted navigation history.
+    history = _load_panel_history(chat_id)
+    if section == "back":
+        section = history.pop() if history else "home"
+        _save_panel_history(chat_id, history)
+    elif section == "home":
+        _clear_panel_history(chat_id)
+    elif stored_section and stored_section != section:
+        # Moving from a selected group to its list is parent navigation.
+        if stored_section.startswith("pickgroup:") and section == "groups":
+            if history:
+                history.pop()
+            _save_panel_history(chat_id, history)
+        else:
+            if not history or history[-1] != stored_section:
+                history.append(stored_section)
+            _save_panel_history(chat_id, history)
 
     def show(body, keyboard=None, parse_mode=None):
         # All panel navigation happens in the original root message.
@@ -600,7 +641,7 @@ def handle_panel_callback(bot, callback):
                   "callback_data": "mg:pickgroup:" + str(row["chat_id"])}]
                 for row in rows
             ]
-            rows_keyboard.append([{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}])
+            rows_keyboard.append([{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:back"}])
             show(
                 "📂 <b>فهرست گروه‌های ثبت‌شده</b>\n"
                 "یک گروه را برای مشاهده جزئیات انتخاب کن.",
@@ -617,7 +658,7 @@ def handle_panel_callback(bot, callback):
         if not row:
             show("این گروه دیگر در فهرست ثبت‌شده وجود ندارد.", {
                 "inline_keyboard": [[{"text": "🔄 تازه‌سازی فهرست", "callback_data": "mg:groups"}],
-                                    [{"text": "↩️ بازگشت", "callback_data": "mg:home"}]]
+                                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}]]
             })
         else:
             title = html.escape(str(row["title"] or "گروه بدون نام"))
@@ -627,7 +668,7 @@ def handle_panel_callback(bot, callback):
                 "ربات باید در گروه حضور داشته باشد و مجوز لازم را داشته باشد.",
                 {"inline_keyboard": [
                     [{"text": "📂 بازگشت به فهرست گروه‌ها", "callback_data": "mg:groups"}],
-                    [{"text": "↩️ پنل اصلی", "callback_data": "mg:home"}],
+                    [{"text": "↩️ پنل اصلی", "callback_data": "mg:back"}],
                 ]}, "HTML",
             )
         return True
@@ -687,7 +728,7 @@ def handle_panel_callback(bot, callback):
              {"text": "⏭ پخش مورد بعدی", "callback_data": "md:next"}],
             [{"text": "📃 نمایش فهرست صف", "callback_data": "md:list"},
              {"text": "⏹ توقف صف", "callback_data": "md:stop"}],
-            [{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}],
+            [{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:back"}],
         ]}
         show(
             "مرکز رسانه گروه\n━━━━━━━━━━━━━━━━━━\n"
@@ -791,7 +832,7 @@ def handle_panel_callback(bot, callback):
                 [{"text": "آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
                 [{"text": "راهنمای افزودن و حذف مدیر", "callback_data": "mg:owner_admin_help"}],
                 [{"text": "مدیریت اشتراک کاربران و گروه‌ها", "callback_data": "mg:owner_access"}],
-                [{"text": "بازگشت به پنل اصلی", "callback_data": "mg:home"}],
+                [{"text": "بازگشت به پنل اصلی", "callback_data": "mg:back"}],
             ]}
             show(body, owner_keys, "HTML")
     elif section == "owner_admins":
