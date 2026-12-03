@@ -380,34 +380,29 @@ def _clear_panel_state(chat_id):
 
 
 def send_public_panel(bot, chat_id, controller_id=None):
-    """Publish a group-visible panel controlled only by the user who opened it."""
+    """Reuse the same root panel message; never delete/repost it on a panel tap."""
     existing_id, _ = _load_panel_state(chat_id)
     old_aux_id = _load_panel_aux_message(chat_id)
-    if old_aux_id:
+
+    if existing_id is not None:
         try:
-            bot.delete_message(chat_id, old_aux_id)
+            bot.edit_message_text(
+                chat_id, existing_id, PUBLIC_PANEL_TEXT,
+                parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
+            )
+            _save_panel_state(chat_id, existing_id, "home")
+            _save_panel_owner(chat_id, controller_id)
+            if old_aux_id is not None and str(old_aux_id) != str(existing_id):
+                try:
+                    bot.delete_message(chat_id, old_aux_id)
+                except Exception:
+                    log.debug("Could not remove legacy auxiliary panel page", exc_info=True)
+            _clear_panel_aux_message(chat_id)
+            return
         except Exception:
-            log.debug("Could not delete previous auxiliary panel page", exc_info=True)
-        _clear_panel_aux_message(chat_id)
-    if existing_id:
-        try:
-            bot.delete_message(chat_id, existing_id)
-            _clear_panel_state(chat_id)
-        except Exception:
-            # The stored message may already be gone or deletion may be unsupported.
-            # Try editing it first; if that also fails, send one replacement so
-            # the explicit panel command never silently does nothing.
-            try:
-                bot.edit_message_text(
-                    chat_id, existing_id, PUBLIC_PANEL_TEXT,
-                    parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
-                )
-                _save_panel_state(chat_id, existing_id, "home")
-                _save_panel_owner(chat_id, controller_id)
-                return
-            except Exception:
-                log.warning("Stored panel could not be deleted or edited; sending one replacement", exc_info=True)
-                _clear_panel_state(chat_id)
+            # Do not delete the old panel first. If it is unavailable, create
+            # one replacement; subsequent taps will reuse that replacement.
+            log.warning("Stored panel could not be edited; creating one replacement", exc_info=True)
 
     result = bot.send_message(
         chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML",
@@ -421,9 +416,9 @@ def send_public_panel(bot, chat_id, controller_id=None):
     if message_id is not None:
         _save_panel_state(chat_id, message_id, "home")
         _save_panel_owner(chat_id, controller_id)
+        _clear_panel_aux_message(chat_id)
     else:
         log.error("Bale sendMessage returned no message_id; panel message state was not saved")
-
 
 
 def reject_non_controller_panel_callback(bot, callback):
@@ -511,60 +506,36 @@ def handle_panel_callback(bot, callback):
     section = data.split(":", 1)[1]
 
     def show(body, keyboard=None, parse_mode=None):
-        # Keep exactly one detail-page message for this panel. Once created,
-        # every submenu transition edits that same message instead of sending
-        # and deleting messages (which makes Bale jump/flash on every tap).
-        current_aux_id = _load_panel_aux_message(chat_id)
-
+        # All panel navigation happens in the original root message.
+        # This avoids a second message, scrolling/jumping, and send/delete flicker.
         if section == "home":
-            # Back always removes the detail page and leaves the root panel
-            # untouched, regardless of which message supplied the callback.
-            if current_aux_id is not None:
-                try:
-                    bot.delete_message(chat_id, current_aux_id)
-                except Exception:
-                    log.warning("Could not remove auxiliary panel page on back", exc_info=True)
-                _clear_panel_aux_message(chat_id)
-            _save_panel_state(chat_id, stored_message_id, "home")
-            return
+            body = PUBLIC_PANEL_TEXT
+            keyboard = PANEL_INLINE_KEYBOARD
+            parse_mode = "HTML"
 
         kwargs = {"reply_markup": keyboard or PANEL_BACK_KEYBOARD}
         if parse_mode:
             kwargs["parse_mode"] = parse_mode
 
-        if current_aux_id is not None:
-            try:
-                bot.edit_message_text(chat_id, current_aux_id, body, **kwargs)
-                _save_panel_state(chat_id, stored_message_id, section)
-            except Exception:
-                # Never create a replacement message after an edit failure:
-                # that was the source of the visible flicker/message jumping.
-                log.warning("Could not update the existing auxiliary panel page", exc_info=True)
+        if stored_message_id is None:
+            log.error("Cannot render panel section without the stored root message id")
             return
 
-        # First visit only: create the one reusable detail-page message.
-        kwargs["reply_to_message_id"] = stored_message_id
         try:
-            result = bot.send_message(chat_id, body, **kwargs)
+            bot.edit_message_text(chat_id, stored_message_id, body, **kwargs)
+            _save_panel_state(chat_id, stored_message_id, section)
+            # Clean up a detail message left behind by an older bot version,
+            # but only after the root panel has been successfully updated.
+            if auxiliary_message_id is not None and str(auxiliary_message_id) != str(stored_message_id):
+                try:
+                    bot.delete_message(chat_id, auxiliary_message_id)
+                except Exception:
+                    log.debug("Could not remove legacy auxiliary panel page", exc_info=True)
+                _clear_panel_aux_message(chat_id)
         except Exception:
-            kwargs.pop("reply_to_message_id", None)
-            try:
-                result = bot.send_message(chat_id, body, **kwargs)
-            except Exception:
-                log.exception("Could not create the auxiliary panel page")
-                return
-
-        new_aux_id = None
-        if isinstance(result, dict):
-            new_aux_id = result.get("message_id")
-            if new_aux_id is None and isinstance(result.get("message"), dict):
-                new_aux_id = result["message"].get("message_id")
-        if new_aux_id is None:
-            log.error("Section page was sent without a message_id; cannot attach safe navigation")
-            return
-
-        _save_panel_aux_message(chat_id, new_aux_id)
-        _save_panel_state(chat_id, stored_message_id, section)
+            # Never send a replacement on an edit failure: doing so recreates
+            # the exact visible jump/duplicate-message behavior being fixed.
+            log.warning("Could not edit the existing root panel message", exc_info=True)
 
 
     if section == "groups":
