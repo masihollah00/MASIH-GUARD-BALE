@@ -48,6 +48,24 @@ class MiniAppServiceTests(unittest.TestCase):
         self.assertIn("sendData", html)
         for game_id in list(BASIC_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS):
             self.assertIn('id:"' + game_id + '"', html)
+        # Mini App navigation and primary actions must be wired to handlers.
+        for marker in (
+            'onclick="showPage(\'games\')"',
+            'onclick="showPage(\'features\')"',
+            'onclick="showPage(\'assistant\')"',
+            'id="launchButton"',
+            'id="copyAllCommands"',
+            'id="copyUserId"',
+            'function openFeature(i)',
+            'const featureActionMap=',
+            'function sendAssistantQuestion()',
+            'function openSupport()',
+            'function closeSheet()',
+            'function closeFeature()',
+        ):
+            self.assertIn(marker, html)
+        self.assertIn("یک مرکز فرماندهی برای گروه‌های بله", html)
+        self.assertIn("نمایش یک گزینه در صفحه به‌تنهایی به معنی فعال بودن آن نیست", html)
 
 
 if __name__ == "__main__":
