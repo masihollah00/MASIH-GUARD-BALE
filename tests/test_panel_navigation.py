@@ -256,7 +256,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.edits[0][1], 77)
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
 
-    def test_private_ordinary_chat_is_ignored_without_trial(self):
+    def test_private_ordinary_chat_gets_assistant_reply_without_trial(self):
         bot = FakeBot()
         message = {
             "text": "سلام چطوری",
@@ -271,7 +271,8 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.is_bot_admin", return_value=False), patch("main.log_action"):
             main.handle_message(bot, message)
 
-        self.assertEqual(bot.sent, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("سلام", bot.sent[0][0][1])
 
     def test_failed_root_edit_does_not_send_duplicate_message(self):
         bot = FakeBot()
@@ -286,7 +287,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.sent, [])
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
 
-    def test_bare_bot_call_is_ignored(self):
+    def test_bare_bot_call_gets_assistant_reply(self):
         bot = FakeBot()
         message = {
             "text": "ربات",
@@ -295,7 +296,8 @@ class PanelNavigationTests(unittest.TestCase):
         }
         with patch("main.upsert_user"), patch("main.record_new_members"), patch("main.moderate_group_content", return_value=False), patch("main.handle_mafia_message", return_value=False):
             main.handle_message(bot, message)
-        self.assertEqual(bot.sent, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("سلام", bot.sent[0][0][1])
 
     def test_panel_keyboard_uses_telegram_style_emoji_labels(self):
         labels = [
@@ -449,7 +451,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.sent), 1)
         self.assertIn("فعال است", bot.sent[0][0][1])
 
-    def test_private_ordinary_chat_is_ignored_even_with_access(self):
+    def test_private_ordinary_chat_gets_assistant_reply_with_access(self):
         bot = FakeBot()
         message = {
             "text": "سلام چطوری",
@@ -465,7 +467,8 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.is_bot_admin", return_value=False), \
              patch("main.log_action"):
             main.handle_message(bot, message)
-        self.assertEqual(bot.sent, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("سلام", bot.sent[0][0][1])
 
     def test_owner_start_does_not_consume_free_trial(self):
         bot = FakeBot()

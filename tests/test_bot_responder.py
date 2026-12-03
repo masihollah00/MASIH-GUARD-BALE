@@ -12,6 +12,22 @@ class NativeBotResponderTests(unittest.TestCase):
         }
         self.assertEqual(extract_addressed_text(message), "سلام")
 
+    def test_private_bare_bot_call_becomes_greeting(self):
+        message = {
+            "text": "ربات",
+            "chat": {"id": 10, "type": "private"},
+            "from": {"id": 10},
+        }
+        self.assertEqual(extract_addressed_text(message), "سلام")
+
+    def test_private_bot_prefix_is_removed(self):
+        message = {
+            "text": "ربات راهنمایی کن",
+            "chat": {"id": 10, "type": "private"},
+            "from": {"id": 10},
+        }
+        self.assertEqual(extract_addressed_text(message), "راهنمایی کن")
+
     def test_group_requires_direct_address(self):
         message = {
             "text": "سلام دوستان",
