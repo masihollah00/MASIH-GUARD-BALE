@@ -1,7 +1,10 @@
 """Group welcome/leave, pin, stats and permission-checked tag panel."""
 import html
+import logging
 import time
 from datetime import datetime, timezone, timedelta
+import jdatetime
+from config import TIMEZONE
 from database import connect, get_group_settings, set_group_settings
 from moderation_service import is_group_admin
 
@@ -14,6 +17,65 @@ def _ensure():
             chat_id TEXT NOT NULL, user_id TEXT NOT NULL, first_name TEXT NOT NULL DEFAULT '',
             username TEXT NOT NULL DEFAULT '', joined_at TEXT, last_seen TEXT NOT NULL,
             message_count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_id,user_id))""")
+
+
+def _welcome_identity(member):
+    username = str(member.get("username") or member.get("user_name") or "").strip().lstrip("@")
+    if username:
+        return "@" + username
+    return str(member.get("first_name") or "دوست تازه‌وارد")
+
+
+def _welcome_caption(member, settings, now=None):
+    now = (now or datetime.now(TIMEZONE)).astimezone(TIMEZONE)
+    jalali = jdatetime.date.fromgregorian(date=now.date())
+    weekdays = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")
+    months = ("فروردین", "اردیبهشت", "خرداد", "تیر", "مرداد", "شهریور",
+              "مهر", "آبان", "آذر", "دی", "بهمن", "اسفند")
+    identity = html.escape(_welcome_identity(member))
+    first_name = html.escape(str(member.get("first_name") or "دوست تازه‌وارد"))
+    values = {
+        "{name}": first_name,
+        "{username}": identity,
+        "{time}": now.strftime("%H:%M:%S"),
+        "{date}": f"{jalali.year:04d}/{jalali.month:02d}/{jalali.day:02d}",
+        "{weekday}": weekdays[now.weekday()],
+        "{month}": months[jalali.month - 1],
+    }
+    template = str(settings.get("welcome_text_template") or "").strip()
+    if template:
+        rendered = template[:900]
+        for key, value in values.items():
+            rendered = rendered.replace(key, value)
+        return "✨ <b>خوش آمدی!</b>\n━━━━━━━━━━━━━━━━━━━━\n" + html.escape(rendered).replace("&lt;b&gt;", "&lt;b&gt;") + "\n\n『 Masih Hackring 』"
+    return (
+        "╭━━━━━━━━━━━━━━━━━━╮\n"
+        "       ✨ <b>عضو جدید وارد شد</b> ✨\n"
+        "╰━━━━━━━━━━━━━━━━━━╯\n\n"
+        f"👤 <b>نام کاربری:</b> {identity}\n"
+        f"🕒 <b>زمان ورود:</b> {now:%H:%M:%S}\n"
+        f"📅 <b>تاریخ خورشیدی:</b> {months[jalali.month - 1]}، {weekdays[now.weekday()]}، {jalali:%Y/%m/%d}\n\n"
+        f"🌟 {first_name} عزیز، به جمع ما خوش آمدی!\n"
+        "امیدواریم لحظه‌های خوبی کنار هم بسازیم.\n\n"
+        "『 Masih Hackring 』"
+    )
+
+
+def _send_welcome(bot, chat_id, member, settings):
+    caption = _welcome_caption(member, settings)
+    animation = str(settings.get("welcome_gif") or "").strip()
+    if animation:
+        try:
+            sender = getattr(bot, "call", None)
+            if sender is None:
+                raise RuntimeError("Bale client does not expose generic API calls")
+            return sender("sendAnimation", chat_id=chat_id, animation=animation,
+                          caption=caption, parse_mode="HTML")
+        except Exception:
+            logging.getLogger("masih-guard-bale").exception(
+                "Welcome GIF could not be sent; falling back to formatted text"
+            )
+    return bot.send_message(chat_id, caption, parse_mode="HTML")
 
 
 def record_group_activity(bot, message):
@@ -47,9 +109,10 @@ def record_group_activity(bot, message):
                 (str(chat_id),str(member.get("id")),str(member.get("first_name") or "عضو"),
                  str(member.get("username") or ""),now,now))
         if settings.get("welcome_enabled", True):
-            name=html.escape(str(member.get("first_name") or "دوست جدید"))
-            try: bot.send_message(chat_id,f"👋 به گروه خوش آمدی، <b>{name}</b>!\n『 Masih Hackring 』",parse_mode="HTML")
-            except Exception: pass
+            try:
+                _send_welcome(bot, chat_id, member, settings)
+            except Exception:
+                logging.getLogger("masih-guard-bale").exception("Formatted welcome message failed")
     left=message.get("left_chat_member") or message.get("left_member")
     if left and not left.get("is_bot") and settings.get("goodbye_enabled", True):
         name=html.escape(str(left.get("first_name") or "یکی از اعضا"))
@@ -70,6 +133,7 @@ def _send(bot, chat_id, text, keyboard=None):
 def _keyboard():
     return [
         [{"text":"👋 خوشامدگویی روشن/خاموش","callback_data":"gt:welcome"},{"text":"🚪 خداحافظی روشن/خاموش","callback_data":"gt:goodbye"}],
+        [{"text":"🎞️ تنظیم گیف و متن ورود","callback_data":"gt:welcomehelp"}],
         [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📌 راهنمای پین","callback_data":"gt:pinhelp"}],
         [{"text":"🏷️ تگ اعضای فعال","callback_data":"gt:tag:active"}],
         [{"text":"🏷️ تگ همه اعضای ثبت‌شده","callback_data":"gt:tag:all"}],
@@ -146,12 +210,49 @@ def handle_group_tools_message(bot, message):
     if chat.get("type") not in GROUP_TYPES: return False
     text=str(message.get("text") or "").strip().casefold().replace("ي","ی").replace("ك","ک")
     # Bare «پنل» belongs to the main bot panel; group tools open only via explicit group-panel commands.
-    actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin"}
+    actions={"پنل","پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin",
+             "/setwelcomegif","/unsetwelcomegif","/setwelcometext","/resetwelcometext"}
     if text not in actions: return False
     sender=message.get("from") or message.get("from_user") or {}
     uid=sender.get("id"); chat_id=chat.get("id")
     if uid is None or not _admin(bot,chat_id,uid):
         _send(bot,chat_id,"⛔ فقط مدیران و مالک همین گروه اجازه استفاده از این فرمان را دارند.")
+        return True
+    if text.startswith("/setwelcomegif") or text.startswith("/unsetwelcomegif") or text.startswith("/setwelcometext") or text.startswith("/resetwelcometext"):
+        reply = message.get("reply_to_message") or message.get("reply_to") or {}
+        if text.startswith("/unsetwelcomegif"):
+            settings.pop("welcome_gif", None)
+            set_group_settings(chat_id, settings)
+            _send(bot, chat_id, "✅ گیف خوشامدگویی حذف شد؛ از این پس فقط متن شیک ورود ارسال می‌شود.")
+        elif text.startswith("/resetwelcometext"):
+            settings.pop("welcome_text_template", None)
+            set_group_settings(chat_id, settings)
+            _send(bot, chat_id, "✅ متن خوشامدگویی به قالب حرفه‌ای پیش‌فرض برگشت.")
+        elif text.startswith("/setwelcometext"):
+            template = text[len("/setwelcometext"):].strip()
+            if not template or len(template) > 900:
+                _send(bot, chat_id, "فرمت: <code>/setwelcometext متن خوشامدگویی</code> (حداکثر ۹۰۰ نویسه)")
+            else:
+                settings["welcome_text_template"] = template
+                set_group_settings(chat_id, settings)
+                _send(bot, chat_id, "✅ متن سفارشی خوشامدگویی ذخیره شد. متغیرها: <code>{name}</code>، <code>{username}</code>، <code>{time}</code>، <code>{date}</code>، <code>{weekday}</code>، <code>{month}</code>")
+        else:
+            parts = text.split(maxsplit=1)
+            gif = parts[1].strip() if len(parts) == 2 else ""
+            media = reply.get("animation") or reply.get("document") or {}
+            if not gif and isinstance(media, dict):
+                mime = str(media.get("mime_type") or "").lower()
+                filename = str(media.get("file_name") or "").lower()
+                if "gif" in mime or filename.endswith(".gif") or reply.get("animation"):
+                    gif = str(media.get("file_id") or "")
+            if not gif:
+                _send(bot, chat_id, "برای تنظیم گیف، روی پیام GIF ریپلای کن و <code>/setwelcomegif</code> بفرست؛ یا لینک HTTPS گیف را بعد از فرمان قرار بده.")
+            elif len(gif) > 1000 or ("://" in gif and not gif.startswith("https://")):
+                _send(bot, chat_id, "⚠️ فقط شناسه فایل GIF یا لینک HTTPS معتبر پذیرفته می‌شود.")
+            else:
+                settings["welcome_gif"] = gif
+                set_group_settings(chat_id, settings)
+                _send(bot, chat_id, "✅ گیف ورود ذخیره شد. هنگام ورود عضو جدید، گیف بالای متن خوشامدگویی نمایش داده می‌شود.")
         return True
     if text in ("پنل","پنل گروه","پنل مدیریت گروه","/gpanel"):
         _send(bot,chat_id,"🛡️ <b>پنل مدیریت گروه | MASIH GUARD</b>\nدسترسی فقط برای مدیران و مالک همین گروه.",_keyboard())
@@ -193,6 +294,17 @@ def handle_group_tools_callback(bot, callback):
         settings[key]=not settings.get(key,True); set_group_settings(chat_id,settings)
         label="خوشامدگویی" if action=="welcome" else "خداحافظی"
         _send(bot,chat_id,f"✅ {label} اکنون <b>{'روشن' if settings[key] else 'خاموش'}</b> است.")
+    elif action=="welcomehelp":
+        _send(bot, chat_id,
+              "🎞️ <b>تنظیم خوشامدگویی حرفه‌ای</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+              "برای ثبت GIF: روی پیام GIF ریپلای کن و <code>/setwelcomegif</code> بفرست.\n"
+              "یا لینک HTTPS را وارد کن: <code>/setwelcomegif https://example.com/welcome.gif</code>\n"
+              "حذف GIF: <code>/unsetwelcomegif</code>\n"
+              "تغییر متن: <code>/setwelcometext متن</code>\n"
+              "بازگشت به متن پیش‌فرض: <code>/resetwelcometext</code>\n\n"
+              "متغیرها: <code>{name}</code> نام نمایشی، <code>{username}</code> نام کاربری، "
+              "<code>{time}</code> ساعت، <code>{date}</code> تاریخ شمسی، "
+              "<code>{weekday}</code> روز هفته، <code>{month}</code> ماه")
     elif action=="stats": _send(bot,chat_id,_stats(chat_id))
     elif action=="pinhelp": _send(bot,chat_id,"📌 برای پین: روی پیام ریپلای کن و «پین» بفرست.\nبرای برداشتن سنجاق: «برداشتن پین»")
     elif action.startswith("tag:"):
