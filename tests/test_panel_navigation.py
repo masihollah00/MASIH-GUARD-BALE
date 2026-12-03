@@ -156,6 +156,19 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.sent), 1)
         self.assertIn("سلام", bot.sent[0][0][1])
 
+    def test_failed_panel_edit_does_not_send_duplicate_or_replace_panel(self):
+        bot = FakeBot()
+        bot.fail_edit = True
+        callback = self.callback("home")
+        with patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, callback)
+
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.sent, [])
+        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
+        self.assertEqual(main.PANEL_MESSAGE_SECTIONS["12345"], "home")
+
     def test_panel_text_in_group_publishes_panel_for_command_sender(self):
         bot = FakeBot()
         message = {
