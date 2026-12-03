@@ -188,7 +188,7 @@ def _last_fetch(provider):
     return _parse_time(row["fetched_at"]) if row else None
 
 
-def _provider_snapshot(provider, fetcher, force=False):
+def _provider_snapshot(provider, fetcher, force=False, cache_seconds=CACHE_SECONDS, force_cooldown=FORCE_COOLDOWN_SECONDS):
     now = _now()
     cached = _read_cache(provider)
     times = [_parse_time(x.get("last_updated") or x.get("_cached_at")) for x in cached.values()]
@@ -197,10 +197,10 @@ def _provider_snapshot(provider, fetcher, force=False):
     age = (now - newest).total_seconds() if newest else None
     last_fetch = _last_fetch(provider)
     since_fetch = (now - last_fetch).total_seconds() if last_fetch else None
-    if cached and since_fetch is not None and since_fetch < CACHE_SECONDS and not force:
+    if cached and since_fetch is not None and since_fetch < cache_seconds and not force:
         return {"quotes": cached, "cached": True,
                 "stale": bool(age is None or age > STALE_SECONDS), "age_seconds": int(age or 0)}
-    if force and cached and since_fetch is not None and since_fetch < FORCE_COOLDOWN_SECONDS:
+    if force and cached and since_fetch is not None and since_fetch < force_cooldown:
         return {"quotes": cached, "cached": True, "stale": bool(age is None or age > STALE_SECONDS),
                 "rate_limited": True, "age_seconds": int(age or 0)}
     try:
