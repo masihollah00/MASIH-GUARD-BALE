@@ -30,11 +30,11 @@ class MarketIntentTests(unittest.TestCase):
     @patch("economy_market_service.http.get")
     def test_lira_uses_reference_fx_rate_and_labels_it(self, get):
         response = MagicMock()
-        response.json.return_value = {"date": "2026-12-03", "rates": {"TRY": 42.5}}
+        response.json.return_value = {"result": "success", "time_last_update_utc": "Thu, 03 Dec 2026 00:00:01 +0000", "rates": {"TRY": 42.5}}
         get.return_value = response
         result = market_one("try")
         self.assertIn("42.5000 TRY", result)
-        self.assertIn("Frankfurter / ECB", result)
+        self.assertIn("ExchangeRate-API", result)
         self.assertIn("بازار آزاد ایران", result)
 
     @patch("economy_market_service.http.get")
