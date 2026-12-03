@@ -148,6 +148,7 @@ def _keyboard():
         [{"text":"🎞️ تنظیم گیف و متن ورود","callback_data":"gt:welcomehelp"}],
         [{"text":"📜 تنظیم قوانین گروه","callback_data":"gt:ruleshelp"},{"text":"👁️ پیش‌نمایش خوشامد","callback_data":"gt:preview"}],
         [{"text":"🚪 تنظیم متن خداحافظی","callback_data":"gt:goodbyehelp"},{"text":"📋 نمایش قوانین","callback_data":"gt:rules"}],
+        [{"text":"📜 نمایش قوانین هنگام ورود روشن/خاموش","callback_data":"gt:rules_toggle"}],
         [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📌 راهنمای پین","callback_data":"gt:pinhelp"}],
         [{"text":"🏷️ تگ اعضای فعال","callback_data":"gt:tag:active"}],
         [{"text":"🏷️ تگ همه اعضای ثبت‌شده","callback_data":"gt:tag:all"}],
@@ -356,6 +357,10 @@ def handle_group_tools_callback(bot, callback):
               "<code>{weekday}</code> روز هفته، <code>{month}</code> ماه")
     elif action=="ruleshelp":
         _send(bot, chat_id, "📜 <b>مدیریت قوانین اختصاصی</b>\\n<code>/setrules متن قوانین</code> برای ثبت\\n<code>/clearrules</code> برای حذف. قوانین فقط برای همین گروه ذخیره می‌شوند.")
+    elif action=="rules_toggle":
+        settings["rules_on_join"] = not settings.get("rules_on_join", True)
+        set_group_settings(chat_id, settings)
+        _send(bot, chat_id, "📜 نمایش قوانین هنگام ورود اکنون <b>" + ("روشن" if settings["rules_on_join"] else "خاموش") + "</b> است.")
     elif action=="rules":
         rules_text = str(settings.get("group_rules_text") or "").strip()
         _send(bot, chat_id, "📜 <b>قوانین این گروه</b>\\n" + html.escape(rules_text[:3500]) if rules_text else "ℹ️ هنوز قانونی ثبت نشده است.")
