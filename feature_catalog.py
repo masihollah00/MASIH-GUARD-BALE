@@ -1052,7 +1052,7 @@ def vip_page_text(page):
             current = item["category"]
             lines.append("")
             lines.append("<b>" + current + "</b>")
-        status = "🟢 فعال در این نسخه" if item["id"] in (21, 22) else "🕓 در صف توسعه"
+        status = "🟢 فعال در این نسخه" if item["id"] in (21, 22, 41, 42, 43, 44, 45) else "🕓 در صف توسعه"
         lines.append(f"{status} · <b>{item['id']:03d}.</b> {item['title']}")
     lines += ["", "برای درخواست پیاده‌سازی، از بخش «پشتیبانی» درخواست قابلیت ثبت کن."]
     return "\n".join(lines)
