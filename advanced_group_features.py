@@ -14,7 +14,6 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from config import TIMEZONE
 from database import connect, get_group_settings, set_group_settings
-from moderation_service import is_group_admin
 
 log = logging.getLogger("masih-advanced-groups")
 GROUP_TYPES = ("group", "supergroup")
@@ -187,6 +186,7 @@ def handle_alias_admin_command(bot, message):
     normalized = _normal(raw)
     if not (normalized.startswith("افزودن نام ") or normalized.startswith("حذف نام ") or normalized in ("فهرست نام‌های سفارشی", "فهرست نام های سفارشی")):
         return False
+    from moderation_service import is_group_admin
     chat_id, uid = chat.get("id"), sender.get("id")
     if uid is None or is_group_admin(bot, chat_id, uid) is not True:
         bot.send_message(chat_id, "⛔ فقط مدیر تأییدشده همین گروه می‌تواند نام دستورات را تغییر دهد.")
