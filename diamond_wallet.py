@@ -178,3 +178,47 @@ def list_ledger(db_path, user_id, limit=20):
             (str(user_id), limit),
         ).fetchall()
     return [dict(row) for row in rows]
+
+
+def redeem_group_subscription(db_path, user_id, group_id, months):
+    """Atomically spend virtual diamonds for non-cash group subscription time."""
+    months = int(months)
+    if months < 1 or months > 12:
+        raise ValueError("Subscription months must be between 1 and 12")
+    cost = 400 + 200 * (months - 1)
+    days = 30 * months
+    now_dt = datetime.now(timezone.utc)
+    now = now_dt.isoformat()
+    with _connect(db_path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        _ensure_wallet(db, user_id, now)
+        wallet = db.execute("SELECT balance FROM diamond_wallets WHERE user_id=?", (str(user_id),)).fetchone()
+        if int(wallet["balance"]) < cost:
+            db.rollback()
+            return {"ok": False, "reason": "insufficient", "balance": int(wallet["balance"]), "cost": cost}
+        group = db.execute("SELECT access_until,trial_ends_at FROM groups WHERE chat_id=?", (str(group_id),)).fetchone()
+        if not group:
+            db.rollback()
+            return {"ok": False, "reason": "unknown_group", "balance": int(wallet["balance"]), "cost": cost}
+        base = now_dt
+        for field in ("access_until", "trial_ends_at"):
+            raw = group[field]
+            if raw:
+                try:
+                    current = datetime.fromisoformat(raw)
+                    if current.tzinfo is None:
+                        current = current.replace(tzinfo=timezone.utc)
+                    if current > base:
+                        base = current
+                except ValueError:
+                    pass
+        until = (base + timedelta(days=days)).isoformat()
+        db.execute("UPDATE groups SET access_until=? WHERE chat_id=?", (until, str(group_id)))
+        db.execute(
+            "INSERT INTO diamond_ledger(user_id,amount,reason,actor_id,idempotency_key,created_at) VALUES(?,? ,? ,? ,NULL,?)",
+            (str(user_id), -cost, f"خرید اشتراک {months} ماهه گروه با الماس", "self", now),
+        )
+        db.execute("UPDATE diamond_wallets SET balance=balance-?,updated_at=? WHERE user_id=?", (cost, now, str(user_id)))
+        balance = db.execute("SELECT balance FROM diamond_wallets WHERE user_id=?", (str(user_id),)).fetchone()["balance"]
+        db.commit()
+        return {"ok": True, "cost": cost, "days": days, "balance": int(balance), "access_until": until}
