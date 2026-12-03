@@ -221,6 +221,42 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 # creating an unlimited stack of identical menus.
 PANEL_MESSAGE_IDS = {}
 PANEL_MESSAGE_SECTIONS = {}
+PANEL_MESSAGE_OWNERS = {}
+
+
+def _load_panel_owner(chat_id):
+    key = str(chat_id)
+    if key in PANEL_MESSAGE_OWNERS:
+        return PANEL_MESSAGE_OWNERS.get(key)
+    try:
+        with connect() as db:
+            row = db.execute(
+                "SELECT value FROM settings WHERE key=?",
+                ("panel_owner:" + key,),
+            ).fetchone()
+        owner_id = row["value"] if row else None
+        if owner_id:
+            PANEL_MESSAGE_OWNERS[key] = str(owner_id)
+        return str(owner_id) if owner_id else None
+    except Exception:
+        log.exception("Could not load panel controller")
+        return None
+
+
+def _save_panel_owner(chat_id, owner_id):
+    key = str(chat_id)
+    if owner_id is None:
+        return
+    PANEL_MESSAGE_OWNERS[key] = str(owner_id)
+    try:
+        with connect() as db:
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("panel_owner:" + key, str(owner_id)),
+            )
+    except Exception:
+        log.exception("Could not persist panel controller")
 
 
 def _load_panel_state(chat_id):
@@ -274,18 +310,19 @@ def _clear_panel_state(chat_id):
     key = str(chat_id)
     PANEL_MESSAGE_IDS.pop(key, None)
     PANEL_MESSAGE_SECTIONS.pop(key, None)
+    PANEL_MESSAGE_OWNERS.pop(key, None)
     try:
         with connect() as db:
             db.execute(
-                "DELETE FROM settings WHERE key IN (?,?)",
-                ("panel_message:" + key, "panel_section:" + key),
+                "DELETE FROM settings WHERE key IN (?,?,?)",
+                ("panel_message:" + key, "panel_section:" + key, "panel_owner:" + key),
             )
     except Exception:
         log.exception("Could not clear previous panel state")
 
 
-def send_public_panel(bot, chat_id):
-    """Open a fresh panel at the bottom while keeping only one active panel message."""
+def send_public_panel(bot, chat_id, controller_id=None):
+    """Publish a group-visible panel controlled only by the user who opened it."""
     existing_id, _ = _load_panel_state(chat_id)
     if existing_id:
         try:
@@ -301,6 +338,7 @@ def send_public_panel(bot, chat_id):
                     parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
                 )
                 _save_panel_state(chat_id, existing_id, "home")
+                _save_panel_owner(chat_id, controller_id)
                 return
             except Exception:
                 log.warning("Stored panel could not be deleted or edited; sending one replacement", exc_info=True)
@@ -317,6 +355,7 @@ def send_public_panel(bot, chat_id):
             message_id = result["message"].get("message_id")
     if message_id is not None:
         _save_panel_state(chat_id, message_id, "home")
+        _save_panel_owner(chat_id, controller_id)
     else:
         log.error("Bale sendMessage returned no message_id; panel message state was not saved")
 
@@ -333,8 +372,6 @@ def handle_panel_callback(bot, callback):
     chat = message.get("chat") or {}
     chat_id = chat.get("id") or uid
     message_id = message.get("message_id")
-    if chat_id is not None and message_id is not None and chat.get("type") == "private":
-        _save_panel_state(chat_id, message_id, PANEL_MESSAGE_SECTIONS.get(str(chat_id), ""))
     sender_username = str(actor.get("username") or actor.get("user_name") or "").lstrip("@").casefold()
     is_owner = bool(
         (OWNER_ID and str(uid) == str(OWNER_ID))
@@ -343,10 +380,25 @@ def handle_panel_callback(bot, callback):
     is_operator = is_owner or is_bot_admin(uid)
 
     callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
-    if chat.get("type") != "private":
+    stored_message_id, stored_section = _load_panel_state(chat_id)
+    controller_id = _load_panel_owner(chat_id)
+    if (
+        uid is None
+        or message_id is None
+        or stored_message_id is None
+        or str(stored_message_id) != str(message_id)
+    ):
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "پنل را در گفت‌وگوی خصوصی ربات باز کن.")
+                bot.answer_callback(callback_id, "این پنل قدیمی یا نامعتبر است؛ دوباره فرمان «پنل» را بفرست.", show_alert=True)
+            except Exception:
+                pass
+        return True
+
+    if controller_id is None or str(uid) != str(controller_id):
+        if callback_id:
+            try:
+                bot.answer_callback(callback_id, "فقط کاربری که این پنل را باز کرده اجازه کنترل آن را دارد.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -751,9 +803,7 @@ def handle_message(bot, message):
         return
 
     if lowered in {"ربات", "پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
-        # Do not let a group-wide text command move or create a shared panel.
-        if chat.get("type") == "private":
-            send_public_panel(bot, chat_id)
+        send_public_panel(bot, chat_id, uid)
         return
 
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
@@ -846,8 +896,7 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/panel"):
-        if chat.get("type") == "private":
-            send_public_panel(bot, chat_id)
+        send_public_panel(bot, chat_id, uid)
         return
 
     if text.startswith("/grant_group ") and is_owner:
@@ -1038,11 +1087,13 @@ def main():
                         callback_message = callback.get("message") or {}
                         callback_chat = callback_message.get("chat") or {}
                         callback_actor = callback.get("from") or callback.get("from_user") or {}
+                        # Panel callbacks must be authorized against their opener
+                        # before any unrelated group-entry gate can consume them.
+                        if handle_panel_callback(bot, callback):
+                            continue
                         if callback_chat.get("type") in ("group", "supergroup") and check_member_access(
                             bot, {"chat": callback_chat, "from": callback_actor}
                         ):
-                            continue
-                        if handle_panel_callback(bot, callback):
                             continue
                         if handle_extended_games_callback(bot, callback):
                             continue
