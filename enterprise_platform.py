@@ -381,6 +381,7 @@ def release_flag_get(tenant_id, feature_key):
 
 
 def enterprise_snapshot(tenant_id=None):
+    init_enterprise_db()
     result = {}
     with connect() as db:
         for key, table in (("tenants", "mge_tenants"), ("approvals", "mge_approvals"),
@@ -401,6 +402,7 @@ def enterprise_snapshot(tenant_id=None):
 
 
 def list_incidents(tenant_id=None, limit=10):
+    init_enterprise_db()
     with connect() as db:
         if tenant_id is None:
             rows = db.execute("SELECT * FROM mge_incidents ORDER BY id DESC LIMIT ?",
@@ -412,6 +414,7 @@ def list_incidents(tenant_id=None, limit=10):
 
 
 def list_audit(tenant_id=None, limit=15):
+    init_enterprise_db()
     with connect() as db:
         if tenant_id is None:
             rows = db.execute("SELECT * FROM mge_audit ORDER BY id DESC LIMIT ?",
