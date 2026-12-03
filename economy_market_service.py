@@ -10,10 +10,34 @@ http = requests.Session()
 http.headers["User-Agent"] = "MASIH-GUARD-BALE/1.0"
 PACKAGES = {30: 30000, 60: 60000, 90: 90000}
 DIAMOND_PACKAGES = {30: 400, 60: 600, 90: 800}
-COINS = {"ton":("the-open-network","TON"),"تون":("the-open-network","TON"),
-         "btc":("bitcoin","BTC"),"bitcoin":("bitcoin","BTC"),
-         "بیت کوین":("bitcoin","BTC"),"eth":("ethereum","ETH"),
-         "ethereum":("ethereum","ETH"),"اتریوم":("ethereum","ETH")}
+COINS = {
+    "ton": ("the-open-network", "TON"), "تون": ("the-open-network", "TON"),
+    "btc": ("bitcoin", "BTC"), "bitcoin": ("bitcoin", "BTC"), "بیت کوین": ("bitcoin", "BTC"),
+    "eth": ("ethereum", "ETH"), "ethereum": ("ethereum", "ETH"), "اتریوم": ("ethereum", "ETH"),
+    "trx": ("tron", "TRX"), "ترون": ("tron", "TRX"),
+    "sol": ("solana", "SOL"), "سولانا": ("solana", "SOL"),
+    "xrp": ("ripple", "XRP"), "ریپل": ("ripple", "XRP"),
+    "bnb": ("binancecoin", "BNB"), "بایننس": ("binancecoin", "BNB"),
+}
+FX_CURRENCIES = {
+    "try": ("TRY", "لیر ترکیه"), "لیر": ("TRY", "لیر ترکیه"), "لیر ترکیه": ("TRY", "لیر ترکیه"),
+    "eur": ("EUR", "یورو"), "یورو": ("EUR", "یورو"),
+    "gbp": ("GBP", "پوند انگلیس"), "پوند": ("GBP", "پوند انگلیس"),
+    "aed": ("AED", "درهم امارات"), "درهم": ("AED", "درهم امارات"),
+    "chf": ("CHF", "فرانک سوئیس"), "فرانک": ("CHF", "فرانک سوئیس"),
+    "jpy": ("JPY", "ین ژاپن"), "ین": ("JPY", "ین ژاپن"),
+    "cad": ("CAD", "دلار کانادا"), "دلار کانادا": ("CAD", "دلار کانادا"),
+    "aud": ("AUD", "دلار استرالیا"), "دلار استرالیا": ("AUD", "دلار استرالیا"),
+    "inr": ("INR", "روپیه هند"), "روپیه": ("INR", "روپیه هند"),
+    "sar": ("SAR", "ریال سعودی"), "ریال سعودی": ("SAR", "ریال سعودی"),
+    "qar": ("QAR", "ریال قطر"), "ریال قطر": ("QAR", "ریال قطر"),
+    "kwd": ("KWD", "دینار کویت"), "دینار کویت": ("KWD", "دینار کویت"),
+    "cny": ("CNY", "یوان چین"), "یوان": ("CNY", "یوان چین"),
+    "rub": ("RUB", "روبل روسیه"), "روبل": ("RUB", "روبل روسیه"),
+    "sek": ("SEK", "کرون سوئد"), "کرون": ("SEK", "کرون سوئد"),
+    "nok": ("NOK", "کرون نروژ"), "nzd": ("NZD", "دلار نیوزیلند"),
+    "sgd": ("SGD", "دلار سنگاپور"), "دلار سنگاپور": ("SGD", "دلار سنگاپور"),
+}
 
 def db():
     x=sqlite3.connect(DB_PATH,timeout=30); x.row_factory=sqlite3.Row
@@ -82,32 +106,187 @@ def vip_text():
             "درخواست پولی در پیوی ثبت می‌شود و فقط پس از تأیید مالک فعال می‌شود.\n"
             "خرید با الماس: /buyvip 30 (۴۰۰ الماس)، /buyvip 60 (۶۰۰ الماس)، /buyvip 90 (۸۰۰ الماس).\n"
             "پرداخت آنلاین هنوز متصل نیست.")
+def _market_stamp(value=None):
+    if value:
+        return str(value) + " (آخرین نرخ مرجع منتشرشده)"
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+
+
 def market_one(q):
-    key=q.strip().casefold()
+    key = str(q or "").strip().casefold()
     if key in COINS:
-        coin,symbol=COINS[key]
+        coin, symbol = COINS[key]
         try:
-            r=http.get("https://api.coingecko.com/api/v3/simple/price",params={"ids":coin,"vs_currencies":"usd","include_24hr_change":"true"},timeout=10)
-            r.raise_for_status(); d=r.json()[coin]; p=d["usd"]; ch=d.get("usd_24h_change")
-            change_text=f"{float(ch):+.2f}٪" if ch is not None else "نامشخص"
-            return f"📈 <b>{symbol}</b>\nقیمت: <code>{float(p):,.8f} USD</code>\nتغییر ۲۴ساعت: <b>{change_text}</b>\nمنبع: CoinGecko | {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
+            r = http.get(
+                "https://api.coingecko.com/api/v3/simple/price",
+                params={"ids": coin, "vs_currencies": "usd", "include_24hr_change": "true"},
+                timeout=10,
+            )
+            r.raise_for_status()
+            data = r.json()[coin]
+            price = float(data["usd"])
+            change = data.get("usd_24h_change")
+            change_text = f"{float(change):+.2f}٪" if change is not None else "نامشخص"
+            return (
+                f"📈 <b>{symbol}</b>\nقیمت: <code>{price:,.8f} USD</code>\n"
+                f"تغییر ۲۴ ساعت: <b>{change_text}</b>\n"
+                f"منبع: CoinGecko | {_market_stamp()}"
+            )
         except Exception:
-            return "⚠️ منبع قیمت رمزارز فعلاً پاسخ نمی‌دهد؛ عدد حدسی نمایش داده نمی‌شود."
-    if key in {"gold","طلا","طلای جهانی","xau"}:
+            log.exception("Crypto market lookup failed for %s", symbol)
+            return f"⚠️ قیمت زنده {symbol} فعلاً از منبع دریافت نشد؛ عدد حدسی نمایش داده نمی‌شود."
+
+    if key in {"gold", "طلا", "طلای جهانی", "xau"}:
         try:
-            r=http.get("https://api.gold-api.com/price/XAU",timeout=8); r.raise_for_status(); p=r.json()["price"]
-            return f"🥇 <b>طلای جهانی XAU</b>\nهر اونس تروا: <code>{float(p):,.2f} USD</code>\n{datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
-        except Exception: return "⚠️ قیمت طلا فعلاً از منبع دریافت نشد."
-    if key in {"usd","dollar","دلار","eur","euro","یورو"}:
+            r = http.get("https://api.gold-api.com/price/XAU", timeout=10)
+            r.raise_for_status()
+            data = r.json()
+            price = float(data["price"])
+            stamp = data.get("updatedAt") or data.get("timestamp")
+            return (
+                "🥇 <b>طلای جهانی XAU</b>\n"
+                f"هر اونس تروا: <code>{price:,.2f} USD</code>\n"
+                f"منبع: Gold-API | {_market_stamp(stamp)}\n"
+                "ℹ️ این نرخ طلای جهانی است، نه قیمت هر گرم طلای ۱۸ عیار بازار ایران."
+            )
+        except Exception:
+            log.exception("Gold market lookup failed")
+            return "⚠️ قیمت طلای جهانی فعلاً از منبع دریافت نشد؛ عدد حدسی نمایش داده نمی‌شود."
+
+    if key in {"usd", "dollar", "دلار", "دلار آمریکا"}:
         try:
-            r=http.get("https://api.frankfurter.app/latest",params={"from":"USD","to":"EUR"},timeout=8); r.raise_for_status(); p=r.json()["rates"]["EUR"]
-            return f"💱 <b>نرخ مرجع</b>\n۱ دلار = <code>{float(p):.4f} یورو</code>\n{datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}\nنرخ بازار آزاد ایران از این منبع به‌دست نمی‌آید."
-        except Exception: return "⚠️ نرخ ارز فعلاً دریافت نشد."
-    return "نمادهای موجود: TON، BTC، ETH، طلا، دلار و یورو."
+            r = http.get("https://open.er-api.com/v6/latest/USD", timeout=10)
+            r.raise_for_status()
+            data = r.json()
+            if data.get("result") != "success":
+                raise ValueError("FX provider did not return success")
+            rates = data["rates"]
+            labels = {"TRY": "لیر ترکیه", "EUR": "یورو", "GBP": "پوند", "CHF": "فرانک سوئیس",
+                      "JPY": "ین ژاپن", "CAD": "دلار کانادا", "AUD": "دلار استرالیا",
+                      "AED": "درهم امارات", "SAR": "ریال سعودی", "QAR": "ریال قطر",
+                      "KWD": "دینار کویت", "CNY": "یوان چین", "INR": "روپیه هند",
+                      "RUB": "روبل روسیه", "SGD": "دلار سنگاپور", "NZD": "دلار نیوزیلند"}
+            lines = [f"۱ دلار آمریکا = <b>{float(rates[c]):,.4f} {labels[c]}</b>" for c in labels if c in rates]
+            return (
+                "💱 <b>نرخ مرجع ارزها</b>\n" + "\n".join(lines) +
+                f"\nمنبع: ExchangeRate-API | {_market_stamp(data.get('time_last_update_utc'))}\n"
+                "ℹ️ نرخ مرجع بین‌المللی و به‌روزرسانی دوره‌ای است؛ قیمت بازار آزاد و تومان ایران نیست."
+            )
+        except Exception:
+            log.exception("USD reference rates lookup failed")
+            return "⚠️ نرخ مرجع ارزها فعلاً دریافت نشد؛ عدد حدسی نمایش داده نمی‌شود."
+
+    if key in FX_CURRENCIES:
+        code, label = FX_CURRENCIES[key]
+        try:
+            r = http.get("https://open.er-api.com/v6/latest/USD", timeout=10)
+            r.raise_for_status()
+            data = r.json()
+            if data.get("result") != "success":
+                raise ValueError("FX provider did not return success")
+            rate = float(data["rates"][code])
+            return (
+                f"💱 <b>{label} ({code})</b>\n"
+                f"۱ دلار آمریکا = <code>{rate:,.4f} {code}</code>\n"
+                f"منبع: ExchangeRate-API | {_market_stamp(data.get('time_last_update_utc'))}\n"
+                "ℹ️ این نرخ مرجع جهانی و به‌روزرسانی دوره‌ای است، نه نرخ خریدوفروش بازار آزاد ایران یا قیمت تومانی."
+            )
+        except Exception:
+            log.exception("FX reference lookup failed for %s", code)
+            return f"⚠️ نرخ مرجع {label} فعلاً دریافت نشد؛ عدد حدسی نمایش داده نمی‌شود."
+
+    return (
+        "نمادهای پشتیبانی‌شده: TON، BTC، ETH، TRX، SOL، XRP، BNB، طلا، "
+        "دلار، لیر، یورو، پوند، درهم، فرانک، ین، دلار کانادا و دلار استرالیا."
+    )
+
+
 def market_all():
-    return ("📊 <b>MASIH LIVE MARKET</b>\n━━━━━━━━━━━━━━━━━━━━\n"+
-            "\n".join(market_one(k) for k in ("ton","btc","eth","gold","usd"))+
-            "\n\nقیمت دلار آزاد و طلای ۱۸ عیار ایران نمایش داده نمی‌شود؛ منبع معتبر تومانی لازم است.")
+    crypto_lines = []
+    try:
+        ids = ",".join(sorted({item[0] for item in COINS.values()}))
+        r = http.get(
+            "https://api.coingecko.com/api/v3/simple/price",
+            params={"ids": ids, "vs_currencies": "usd", "include_24hr_change": "true"},
+            timeout=12,
+        )
+        r.raise_for_status()
+        data = r.json()
+        shown = set()
+        for coin, symbol in COINS.values():
+            if symbol in shown:
+                continue
+            shown.add(symbol)
+            item = data.get(coin) or {}
+            if "usd" not in item:
+                continue
+            change = item.get("usd_24h_change")
+            change_text = f"{float(change):+.2f}٪" if change is not None else "نامشخص"
+            crypto_lines.append(
+                f"📈 <b>{symbol}</b>: <code>{float(item['usd']):,.8f} USD</code> | ۲۴ساعت: {change_text}"
+            )
+        if not crypto_lines:
+            crypto_lines.append("⚠️ قیمت رمزارزها از منبع دریافت نشد.")
+    except Exception:
+        log.exception("Batch crypto market lookup failed")
+        crypto_lines.append("⚠️ منبع قیمت رمزارزها موقتاً پاسخ نمی‌دهد.")
+
+    return (
+        "📊 <b>MASIH LIVE MARKET</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+        + "\n".join(crypto_lines)
+        + "\n\n" + market_one("gold")
+        + "\n\n" + market_one("usd")
+        + "\n\nبرای نرخ یک مورد، نامش را بفرست؛ نمونه: «لیر»، «تون»، «طلا» یا «قیمت دلار». "
+        "نرخ ارزها مرجع بین‌المللی و به‌روزرسانی دوره‌ای است؛ قیمت بازار آزاد تومان یا طلای ۱۸ عیار ایران محسوب نمی‌شود."
+    )
+
+
+def _market_intent(text):
+    normalized = str(text or "").replace("ي", "ی").replace("ك", "ک").strip().casefold()
+    normalized = " ".join(normalized.split())
+    if not normalized:
+        return None
+    if normalized.startswith("/market"):
+        parts = normalized.split(maxsplit=1)
+        return ("all", "") if len(parts) == 1 else ("one", parts[1])
+
+    all_phrases = {
+        "ارز", "ارز بفرست", "ارزها", "قیمت", "قیمت ارز", "نرخ ارز", "بازار", "بازار ارز",
+        "قیمت ها", "قیمت‌ها", "لیست ارز", "لیست قیمت", "بازار امروز",
+        "قیمت بازار", "همه قیمت ها", "همه قیمت‌ها", "ارزها رو بفرست",
+    }
+    if normalized in all_phrases:
+        return ("all", "")
+
+    aliases = {
+        "دلار آمریکا": "usd", "دلار": "usd", "usd": "usd", "dollar": "usd",
+        "طلای جهانی": "gold", "طلا": "gold", "gold": "gold", "xau": "gold",
+        "لیر ترکیه": "try", "لیر": "try", "try": "try", "lira": "try",
+        "یورو": "eur", "eur": "eur", "پوند": "gbp", "gbp": "gbp",
+        "درهم": "aed", "aed": "aed", "فرانک": "chf", "chf": "chf",
+        "ین": "jpy", "jpy": "jpy", "دلار کانادا": "cad", "cad": "cad",
+        "دلار استرالیا": "aud", "aud": "aud",
+        "تون": "ton", "ton": "ton", "toncoin": "ton",
+        "بیت کوین": "btc", "بیت‌کوین": "btc", "btc": "btc",
+        "اتریوم": "eth", "eth": "eth", "ترون": "trx", "trx": "trx",
+        "سولانا": "sol", "sol": "sol", "ریپل": "xrp", "xrp": "xrp",
+        "بایننس": "bnb", "bnb": "bnb", "روپیه": "inr", "inr": "inr",
+        "ریال سعودی": "sar", "sar": "sar", "ریال قطر": "qar", "qar": "qar",
+        "دینار کویت": "kwd", "kwd": "kwd", "یوان": "cny", "cny": "cny",
+        "روبل": "rub", "rub": "rub", "کرون": "sek", "sek": "sek",
+        "nzd": "nzd", "sgd": "sgd", "دلار سنگاپور": "sgd",
+    }
+    if normalized in aliases:
+        return ("one", aliases[normalized])
+
+    intent_words = ("قیمت", "نرخ", "بفرست", "ارسال", "بازار", "چنده", "چند", "ارز")
+    if any(word in normalized for word in intent_words):
+        for alias in sorted(aliases, key=len, reverse=True):
+            if alias in normalized:
+                return ("one", aliases[alias])
+    return None
+
+
 def panel_content(section,uid):
     ensure_tables()
     if section=="diamonds":
@@ -265,9 +444,9 @@ def handle_economy_market_message(bot,message):
         lines=[f"{i}. <code>{r['user_id']}</code> — <b>{int(r['diamonds']):,} 💎</b>" for i,r in enumerate(rows,1)]
         send(bot,chat_id,"🏆 <b>برترین دارندگان MASIH DIAMOND</b>\n"+("\n".join(lines) if lines else "هنوز داده‌ای ثبت نشده است."))
         return True
-    if text.startswith("/market"):
-        p=text.split(maxsplit=1); send(bot,chat_id,market_all() if len(p)==1 else market_one(p[1])); return True
-    aliases={"قیمت":None,"قیمت تون":"ton","قیمت طلا":"gold","قیمت دلار":"usd","قیمت ارز":"usd","قیمت بیت کوین":"btc","قیمت اتریوم":"eth"}
-    normalized=text.replace("ي","ی").replace("ك","ک").strip().casefold()
-    if normalized in aliases: send(bot,chat_id,market_all() if aliases[normalized] is None else market_one(aliases[normalized])); return True
+    market_intent = _market_intent(text)
+    if market_intent:
+        kind, query = market_intent
+        send(bot, chat_id, market_all() if kind == "all" else market_one(query))
+        return True
     return False
