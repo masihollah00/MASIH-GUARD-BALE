@@ -1257,9 +1257,14 @@ def handle_message(bot, message):
         send_calendar(bot, chat_id)
         return
 
-    if handle_mafia_message(bot, message):
-        log_action(uid, "mafia_command", text[:100])
-        return
+    try:
+        if handle_mafia_message(bot, message):
+            log_action(uid, "mafia_command", text[:100])
+            return
+    except Exception:
+        # A non-command chat message must not crash the update loop if the
+        # optional game database is temporarily unavailable.
+        log.exception("Mafia message handler failed")
 
     if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
         from games import games_menu, games_keyboard
