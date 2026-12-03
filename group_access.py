@@ -47,6 +47,24 @@ def handle_admin_command(bot,message):
     chat=message.get("chat") or {};sender=message.get("from") or {}
     if chat.get("type") not in ("group","supergroup"):return False
     text=(message.get("text") or "").strip()
+    normalized=text.replace("ي","ی").replace("ك","ک")
+    aliases = (
+        (("تنظیم جوین ", "تنظیم عضویت اجباری "), "/setjoin "),
+        (("لغو جوین", "حذف جوین", "غیرفعال کردن جوین"), "/unsetjoin"),
+        (("وضعیت جوین",), "/joinstatus"),
+        (("تنظیم دعوت ", "شرط دعوت "), "/setadd "),
+        (("لغو دعوت", "حذف شرط دعوت", "غیرفعال کردن دعوت"), "/unsetadd"),
+        (("وضعیت دعوت",), "/addstatus"),
+        (("وضعیت محافظ", "وضعیت محافظ ورود"), "/guardstatus"),
+    )
+    for phrases, replacement in aliases:
+        for phrase in phrases:
+            if normalized.startswith(phrase):
+                text = replacement + normalized[len(phrase):].strip()
+                break
+        else:
+            continue
+        break
     if not text.startswith("/"):return False
     parts=text.split()
     cmd=parts[0].split("@",1)[0].lower()
