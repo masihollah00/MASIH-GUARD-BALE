@@ -125,16 +125,21 @@ def _tag(bot, chat_id, mode):
     settings=get_group_settings(chat_id)
     now=time.time()
     if now-float(settings.get("last_group_tag_at",0) or 0)<60:
-        return "⏳ برای جلوگیری از مزاحمت، بین تگ‌های گروهی باید ۶۰ ثانیه فاصله باشد."
+        return "⏳ برای جلوگیری از مزاحمت، بین نوبت‌های تگ گروهی باید ۶۰ ثانیه فاصله باشد."
     people=_targets(bot,chat_id,mode)
     if not people: return "ℹ️ عضوی برای این دسته در فهرست مشاهده‌شده ربات پیدا نشد."
+    offset=int(settings.get("tag_offset_"+mode,0) or 0)
+    if offset>=len(people): offset=0
+    batch=people[offset:offset+30]
+    next_offset=offset+len(batch)
+    settings["tag_offset_"+mode]=0 if next_offset>=len(people) else next_offset
     settings["last_group_tag_at"]=now
     set_group_settings(chat_id,settings)
-    for start in range(0,min(len(people),30),10):
-        tags=[f'<a href="tg://user?id={html.escape(uid,quote=True)}">{html.escape(name[:48])}</a>' for uid,name in people[start:start+10]]
+    for start in range(0,len(batch),10):
+        tags=[f'<a href="tg://user?id={html.escape(uid,quote=True)}">{html.escape(name[:48])}</a>' for uid,name in batch[start:start+10]]
         _send(bot,chat_id,"🏷️ <b>اشاره به اعضا</b>\n"+ "، ".join(tags))
-    return f"✅ به {min(len(people),30)} عضو از فهرست ثبت‌شده اشاره شد." + (f"\nℹ️ {len(people)-30} عضو دیگر در این نوبت ارسال نشدند." if len(people)>30 else "")
-
+    remaining=max(0,len(people)-next_offset)
+    return f"✅ به {len(batch)} نفر از {len(people)} عضو ثبت‌شده اشاره شد." + (f"\n➡️ برای ادامه تگ {remaining} عضو بعدی، همین گزینه را پس از ۶۰ ثانیه دوباره بزن." if remaining else "")
 
 def handle_group_tools_message(bot, message):
     chat=message.get("chat") or {}
