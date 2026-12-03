@@ -1,5 +1,6 @@
 """Group welcome/leave, pin, stats and permission-checked tag panel."""
 import html
+import logging
 import time
 from datetime import datetime, timezone, timedelta
 from database import connect, get_group_settings, set_group_settings
@@ -7,6 +8,7 @@ from moderation_service import is_group_admin
 from advanced_group_features import record_message_event, alias_list_text, group_vip_active, send_daily_group_report
 
 GROUP_TYPES = ("group", "supergroup")
+log = logging.getLogger("masih-guard-group-tools")
 
 
 def _ensure():
@@ -49,14 +51,33 @@ def record_group_activity(bot, message):
                 (str(chat_id),str(member.get("id")),str(member.get("first_name") or "عضو"),
                  str(member.get("username") or ""),now,now))
         if settings.get("welcome_enabled", True):
-            name=html.escape(str(member.get("first_name") or "دوست جدید"))
-            try: bot.send_message(chat_id,f"👋 به گروه خوش آمدی، <b>{name}</b>!\n『 Masih Hackring 』",parse_mode="HTML")
-            except Exception: pass
+            first = str(member.get("first_name") or "").strip()
+            last = str(member.get("last_name") or "").strip()
+            display_name = html.escape(" ".join(part for part in (first, last) if part) or "دوست جدید")
+            member_id = member.get("id")
+            if member_id is not None:
+                mention = f'<a href="tg://user?id={html.escape(str(member_id), quote=True)}">{display_name}</a>'
+            else:
+                mention = f"<b>{display_name}</b>"
+            try:
+                bot.send_message(
+                    chat_id,
+                    f"👋 خوش آمدی، {mention}!\\nبه جمع ما در 『 Masih Hackring 』 خوش اومدی 🌟",
+                    parse_mode="HTML",
+                )
+            except Exception:
+                log.exception("Could not send welcome message for new member in chat %s", chat_id)
     left=message.get("left_chat_member") or message.get("left_member")
     if left and not left.get("is_bot") and settings.get("goodbye_enabled", True):
-        name=html.escape(str(left.get("first_name") or "یکی از اعضا"))
-        try: bot.send_message(chat_id,f"🚪 <b>{name}</b> از گروه خارج شد.\n『 Masih Hackring 』",parse_mode="HTML")
-        except Exception: pass
+        first = str(left.get("first_name") or "").strip()
+        last = str(left.get("last_name") or "").strip()
+        name = html.escape(" ".join(part for part in (first, last) if part) or "یکی از اعضا")
+        member_id = left.get("id")
+        mention = f'<a href="tg://user?id={html.escape(str(member_id), quote=True)}">{name}</a>' if member_id is not None else f"<b>{name}</b>"
+        try:
+            bot.send_message(chat_id, f"🚪 {mention} از گروه خارج شد.\\n『 Masih Hackring 』", parse_mode="HTML")
+        except Exception:
+            log.exception("Could not send leave message for member in chat %s", chat_id)
 
 
 def _admin(bot, chat_id, uid):
