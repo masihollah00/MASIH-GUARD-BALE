@@ -5,14 +5,20 @@ import requests
 import html
 import os
 import signal
+from datetime import datetime, timedelta, timezone
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
 from config import (
     TOKEN, OWNER_ID, OWNER_USERNAME, POLL_TIMEOUT, TIMEZONE,
-    AI_API_KEY, AI_BASE_URL, AI_MODEL,
+    AI_API_KEY, AI_BASE_URL, AI_MODEL, DB_PATH,
 )
 from fortune_service import create_fortune_card
+from owner_payments import init_owner_payments_db, create_request as create_owner_payment_request, get_request as get_owner_payment_request, decide_request as decide_owner_payment_request, approve_and_extend_group as approve_owner_payment_and_extend, cancel_undelivered_request, PLANS as OWNER_PAYMENT_PLANS
+from diamond_wallet import (
+    init_diamond_db, get_balance as diamond_balance, claim_first_start,
+    claim_daily, reward_referral, send_owner_gift, redeem_group_subscription,
+)
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, grant_group_access, log_action, connect,
@@ -33,6 +39,20 @@ from bot_responder import extract_addressed_text, reply_for_text
 from group_controls import handle_group_control_message
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
+from global_platform import init_platform_db
+from enterprise_platform import (
+    init_enterprise_db, enterprise_snapshot, list_incidents, list_audit, feature_catalog,
+)
+from global_features import (
+    init_global_features_db, record_global_message, global_stats, leaderboard,
+    toggle_ai_memory, ai_memory_enabled, get_ai_context, save_ai_exchange,
+    create_referral_code, redeem_referral, market_snapshot, format_market_message,
+    record_runtime_poll, record_runtime_error, runtime_snapshot,
+)
+from market_service import (
+    init_market_db, market_snapshot, format_market_message, detect_market_query,
+    market_enabled, toggle_market_enabled, allow_market_reply, group_vip_active,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -59,7 +79,8 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
     """Minimal HTTP health endpoint required by Render Web Services."""
 
     def do_GET(self):
-        if self.path not in ("/", "/health", "/healthz"):
+        request_path = self.path.split("?", 1)[0]
+        if request_path not in ("/", "/health", "/healthz"):
             self.send_response(404)
             self.end_headers()
             self.wfile.write(b"not found")
@@ -118,10 +139,14 @@ PUBLIC_PANEL_TEXT = (
 PANEL_INLINE_KEYBOARD = {
     "inline_keyboard": [
         [{"text": "👤 حساب کاربری", "callback_data": "mg:account"}, {"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
+        [{"text": "💎 فروشگاه اشتراک", "callback_data": "mg:plans"}],
         [{"text": "🛡️ مدیریت گروه", "callback_data": "mg:group"}, {"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
         [{"text": "✍️ ۲۰۰ سبک نوشتاری", "callback_data": "mg:fonts"}, {"text": "🎧 مرکز رسانه", "callback_data": "mg:media"}],
         [{"text": "📢 مدیریت کانال", "callback_data": "mg:channel"}, {"text": "🚪 محافظ ورود", "callback_data": "mg:entry"}],
         [{"text": "🔞 محافظ محتوای گروه", "callback_data": "mg:moderation"}, {"text": "🤖 گفت‌وگو با ربات", "callback_data": "mg:assistant"}],
+        [{"text": "🧠 MASIH AI پیشرفته", "callback_data": "mg:ai_global"}],
+        [{"text": "🌐 مرکز هوشمند جهانی", "callback_data": "mg:global_center"}],
+        [{"text": "🏛️ مرکز فرماندهی سازمانی GLOBAL", "callback_data": "mg:enterprise"}],
         [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}, {"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}],
         [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "👑 پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "📋 فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
@@ -191,7 +216,14 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ در گفت‌وگوی خصوصی به پیام‌های متنی پاسخ می‌دهد؛ برای قابلیت‌های اشتراکی /start را اجرا کن.
 ▫️ در گروه با «ربات ...»، اشاره به @Masihgardbot یا ریپلای به پیام ربات آن را صدا بزن.
 ▫️ فرمان‌ها، هویت سازنده، راهنما و قابلیت‌های ثبت‌شده را بدون سرویس هوش مصنوعی پاسخ می‌دهد.
-▫️ دستیار هوش مصنوعی برای پرسش‌های عمومی هنوز فعال نیست و به AI_API_KEY نیاز دارد.
+▫️ پرسش‌های عمومی دستیار از سرویس AI_API_KEY استفاده می‌کنند؛ بدون کلید فقط دانش داخلی پاسخ می‌دهد.
+
+<b>🌐 مرکز هوشمند جهانی</b>
+▫️ آمار فعالیت و رتبه‌بندی اعضا بر پایه داده‌های ثبت‌شده پس از نصب
+▫️ حافظه دستیار با رضایت مدیر/کاربر؛ به‌صورت پیش‌فرض خاموش
+▫️ کد دعوت اختصاصی؛ پاداش ۳۰روزه برای دعوت معتبر کاربر تازه‌وارد
+▫️ قیمت رمزارزهای منتخب از CoinGecko؛ نرخ ارز و طلا هنوز منبع معتبر متصل ندارند
+▫️ فرمان‌های گروه: «حافظه گروه روشن»، «حافظه گروه خاموش»، «حافظه گروه وضعیت» — فقط مدیر گروه
 
 <b>✨ سرگرمی و ابزارها</b>
 ▫️ نوشتن <b>فال</b> — کارت تصویری سرگرمی و الهام
@@ -212,7 +244,7 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>/channel_pin @channel MESSAGE_ID</code> و <code>/channel_unpin @channel</code> — مدیریت سنجاق
 
 <b>🎟️ اشتراک</b>
-▫️ هر گروه یک دوره رایگان مستقل ۳۰روزه دارد.
+▫️ هر گروه فقط یک‌بار ۳ روز فرصت رایگان مستقل دارد.
 ▫️ خروج و ورود اعضا زمان اشتراک گروه را از نو شروع نمی‌کند.
 ▫️ اعتبار شخصی و اعتبار گروه دو سیستم جداگانه‌اند.
 
@@ -581,6 +613,93 @@ def handle_panel_callback(bot, callback):
         except Exception:
             log.debug("Could not acknowledge panel callback", exc_info=True)
 
+    # VIP purchase buttons are real actions, not decorative plan labels.
+    if data.startswith("mg:vipcash:"):
+        raw_months = data.rsplit(":", 1)[-1]
+        if not raw_months.isdigit() or int(raw_months) not in OWNER_PAYMENT_PLANS:
+            bot.send_message(chat_id, "طرح اشتراک معتبر نیست؛ فروشگاه را دوباره باز کن.")
+            return True
+        if chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای خرید اشتراک یک گروه، پنل را داخل همان گروه باز کن و دکمه طرح موردنظر را بزن.")
+            return True
+        if not (is_owner or is_group_admin(bot, chat_id, uid) is True):
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند درخواست اشتراک ثبت کند.")
+            return True
+        if not OWNER_ID:
+            bot.send_message(chat_id, "⚠️ شناسه عددی سازنده در تنظیمات هاست ثبت نشده است؛ درخواست پرداخت فعلاً در دسترس نیست.")
+            return True
+        months = int(raw_months)
+        plan = OWNER_PAYMENT_PLANS[months]
+        request_id = None
+        try:
+            request_id = create_owner_payment_request(DB_PATH, uid, chat_id, months)
+            owner_text = (
+                "💎 <b>MASIH GUARD VIP | درخواست جدید</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━\n"
+                f"🧾 شماره درخواست: <code>#{request_id}</code>\n"
+                f"👤 شناسه درخواست‌دهنده: <code>{html.escape(str(uid))}</code>\n"
+                f"👥 شناسه گروه: <code>{html.escape(str(chat_id))}</code>\n"
+                f"⭐ پلن: <b>{months} ماه / {plan['days']} روز</b>\n"
+                f"💳 مبلغ: <b>{plan['amount_toman']:,} تومان</b>\n\n"
+                "پس از هماهنگی خصوصی و بررسی پرداخت:\n"
+                f"<code>/approve_payment {request_id}</code>\n"
+                f"<code>/reject_payment {request_id}</code>"
+            )
+            bot.send_message(OWNER_ID, owner_text, parse_mode="HTML")
+        except Exception:
+            log.exception("VIP owner notification failed")
+            if request_id is not None:
+                try:
+                    cancel_undelivered_request(DB_PATH, request_id)
+                except Exception:
+                    log.exception("Could not mark undelivered VIP request")
+            bot.send_message(chat_id, "⚠️ ارسال درخواست به پیوی سازنده انجام نشد. از مسیر ارتباط با سازنده در فروشگاه VIP پیام بده.")
+            return True
+
+        log_action(uid, "owner_payment_request_created", f"request={request_id} group={chat_id} months={months} amount={plan['amount_toman']}")
+        try:
+            bot.send_message(
+                chat_id,
+                f"💎 درخواست VIP #{request_id} برای سازنده ارسال شد.\n"
+                f"پلن {months} ماهه | {plan['amount_toman']:,} تومان\n"
+                "هماهنگی و پرداخت فقط در پیوی سازنده انجام می‌شود. فعال‌سازی پس از تأیید دستی مالک است.\n"
+                "درگاه و لینک پرداخت خودکار وجود ندارد."
+            )
+        except Exception:
+            log.exception("Buyer notification failed after owner received VIP request")
+        return True
+
+    if data.startswith("mg:vipdiamond:"):
+        raw_months = data.rsplit(":", 1)[-1]
+        if not raw_months.isdigit() or not 1 <= int(raw_months) <= 12:
+            bot.send_message(chat_id, "مدت اشتراک الماسی معتبر نیست.")
+            return True
+        if chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای خرید با الماس، پنل را داخل گروه موردنظر باز کن.")
+            return True
+        if not (is_owner or is_group_admin(bot, chat_id, uid) is True):
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند اشتراک بخرد.")
+            return True
+        months = int(raw_months)
+        try:
+            result = redeem_group_subscription(DB_PATH, uid, chat_id, months)
+            if not result["ok"]:
+                if result["reason"] == "insufficient":
+                    bot.send_message(chat_id, f"💎 موجودی کافی نیست.\nهزینه: {result['cost']} الماس | موجودی: {result['balance']} الماس")
+                else:
+                    bot.send_message(chat_id, "گروه هنوز ثبت نشده است؛ ابتدا ربات باید در گروه فعال شود.")
+            else:
+                log_action(uid, "diamond_subscription_redeemed", f"group={chat_id} months={months} cost={result['cost']}")
+                bot.send_message(
+                    chat_id,
+                    f"💎 اشتراک با موفقیت تمدید شد.\nپلن: {months} ماه / {result['days']} روز\n"
+                    f"هزینه: {result['cost']} الماس\nموجودی باقی‌مانده: {result['balance']} الماس"
+                )
+        except Exception:
+            log.exception("VIP diamond purchase callback failed")
+            bot.send_message(chat_id, "⚠️ خرید الماسی انجام نشد؛ کمی بعد دوباره تلاش کن.")
+        return True
+
     section = data.split(":", 1)[1]
 
     # Back pops one page from this chat's persisted navigation history.
@@ -685,13 +804,231 @@ def handle_panel_callback(bot, callback):
     if section == "home":
         show(PUBLIC_PANEL_TEXT, PANEL_INLINE_KEYBOARD, "HTML")
     elif section == "assistant":
+        ai_status = "🟢 پاسخ‌گوی هوشمند عمومی آماده اتصال است." if AI_API_KEY else "🟡 پاسخ‌گوی داخلی فعال است؛ برای پاسخ عمومی باید AI_API_KEY در Environment هاست تنظیم شود."
         show(
-            "پاسخ‌گوی داخلی MASIH GUARD\n━━━━━━━━━━━━━━━━━━\n"
-            "این بخش از موتور پاسخ‌گوی خود ربات استفاده می‌کند و برای گفت‌وگوی پایه به کلید هوش مصنوعی نیاز ندارد.\n"
+            "🧠 <b>مرکز دستیار MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
+            + ai_status + "\n"
             "در گفت‌وگوی خصوصی هر پیام متنی را بفرست؛ در گروه با «ربات ...»، @Masihgardbot یا ریپلای به پیام ربات صدایش کن.\n"
-            "فرمان‌ها، راهنمای ربات، قابلیت‌های ثبت‌شده و پرسش‌های متداول پاسخ داده می‌شوند.\n"
-            "دستیار هوش مصنوعی عمومی هنوز فعال نشده است و این بخش ادعای فعال‌بودن آن را ندارد."
+            "دانش داخلی ربات برای راهنما و فرمان‌ها بدون کلید کار می‌کند؛ پرسش‌های عمومی از سرویس AI_API_KEY پاسخ می‌گیرند.\n"
+            "دستیار فقط راهنمایی می‌کند؛ عملیات مدیریتی را موتور ربات و پس از بررسی دسترسی انجام می‌دهد."
+        , PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "ai_global":
+        ai_status = "🟢 سرویس هوش مصنوعی عمومی پیکربندی شده است." if AI_API_KEY else "🟡 موتور داخلی فعال است؛ پاسخ عمومی پیشرفته پس از تنظیم AI_API_KEY فعال می‌شود."
+        show(
+            "𖤐 <b>MASIH AI — GLOBAL INTELLIGENCE</b>\\n"
+            "━━━━━━━━━━━━━━━━━━━━━━━━\\n"
+            + ai_status + "\\n"
+            "این بخش به‌صورت افزوده کنار تمام گزینه‌های قبلی قرار گرفته است؛ منوها و قابلیت‌های قبلی حذف یا جابه‌جا نشده‌اند.\\n\\n"
+            "<b>قابلیت‌های دستیار:</b>\\n"
+            "▫️ گفت‌وگوی فارسی و چندزبانه و پاسخ به پرسش‌های عمومی\\n"
+            "▫️ کمک برنامه‌نویسی، توضیح و اصلاح کد\\n"
+            "▫️ ترجمه، خلاصه‌سازی و بازنویسی متن\\n"
+            "▫️ راهنمای امکانات و فرمان‌های MASIH GUARD\\n"
+            "▫️ راهنمایی تنظیمات گروه و تحلیل گزارش‌ها\\n"
+            "▫️ آماده توسعه اتصال امن به سرویس‌های آمار و اطلاعات\\n\\n"
+            "<b>نحوه صدا زدن:</b> در پیوی پیام بده؛ در گروه با «ربات ...»، منشن ربات یا ریپلای به پیامش.\\n"
+            "<b>امنیت:</b> اجرای فرمان مدیریتی همچنان تابع مجوزهای واقعی ربات است؛ دستیار به‌تنهایی مجوز اضافه نمی‌کند.\\n"
+            "<b>نکته:</b> قیمت‌های مالی فقط پس از اتصال منبع معتبر و تاریخ ساخت حساب فقط در صورت ارائه API رسمی نمایش داده می‌شود."
+        , PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "global_center":
+        rows = [
+            [{"text": "📊 آمار و تحلیل", "callback_data": "mg:global_stats"},
+             {"text": "🏆 رتبه‌بندی اعضا", "callback_data": "mg:global_rank"}],
+            [{"text": "🎁 دعوت دوستان", "callback_data": "mg:global_invite"},
+             {"text": "📊 بازار جهانی و ایران", "callback_data": "mg:global_prices"}],
+            [{"text": "🧠 حافظه هوشمند روشن/خاموش", "callback_data": "mg:global_memory"}],
+        ]
+        if is_operator:
+            rows.append([{"text": "👑 سلامت و فرماندهی مرکزی", "callback_data": "mg:global_runtime"}])
+        rows.append([{"text": "↩️ بازگشت", "callback_data": "mg:back"}])
+        show(
+            "🌐 <b>مرکز هوشمند جهانی MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            "📊 تحلیل فعالیت و رتبه‌بندی بر پایه داده‌های ثبت‌شده\n"
+            "🎁 کد دعوت یک‌بارمصرف؛ پاداش ۳۰روزه برای دعوت معتبر کاربر تازه‌وارد\n"
+            "📊 رمزارزها، TON، طلا و ارز ایران با تغییر ۲۴ساعته و زمان منبع\n"
+            "🧠 حافظه گفتگو با رضایت و به‌صورت پیش‌فرض خاموش\n"
+            "🛡️ امتیاز ریسک فقط هشدار تحلیلی است و جایگزین فیلترهای فعلی نمی‌شود.",
+            {"inline_keyboard": rows}, "HTML",
         )
+    elif section == "global_stats":
+        stats = global_stats(chat_id)
+        show(
+            "📊 <b>آمار هوشمند این گفتگو</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            f"👥 کاربران ثبت‌شده: <b>{stats['users']}</b>\n"
+            f"💬 پیام‌های ثبت‌شده: <b>{stats['messages']}</b>\n"
+            f"🟢 کاربران فعال در ۷ روز: <b>{stats['active']}</b>\n"
+            f"⭐ امتیاز فعالیت: <b>{stats['points']}</b>\n"
+            f"⚠️ پروفایل‌های نیازمند بررسی: <b>{stats['flagged']}</b>\n"
+            "ℹ️ آمار از زمان نصب این افزونه جمع‌آوری می‌شود و معادل فهرست کامل اعضای بله نیست.",
+            PANEL_BACK_KEYBOARD, "HTML",
+        )
+    elif section == "global_rank":
+        rank_rows = leaderboard(chat_id, 10)
+        lines = ["🏆 <b>رتبه‌بندی فعالیت این گفتگو</b>", "━━━━━━━━━━━━━━━━━━━━"]
+        if not rank_rows:
+            lines.append("هنوز داده‌ای برای رتبه‌بندی ثبت نشده است.")
+        for index, row in enumerate(rank_rows, 1):
+            lines.append(
+                f"{index}. شناسه <code>{html.escape(str(row['user_id']))}</code> — "
+                f"⭐ {int(row['points'])} امتیاز | 💬 {int(row['message_count'])} پیام"
+            )
+        lines.append("امتیاز روزانه سقف دارد و پیام‌های تکراری/پرتعداد امتیاز نمی‌گیرند.")
+        show("\n".join(lines), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "global_invite":
+        try:
+            code = create_referral_code(uid)
+            show(
+                "🎁 <b>دعوت دوستان MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+                f"کد اختصاصی شما: <code>{html.escape(code)}</code>\n"
+                f"دوست تازه‌وارد باید در شروع خصوصی ربات بنویسد: <code>/start {html.escape(code)}</code>\n"
+                "پس از تأیید دعوت معتبر، ۳۰ روز اعتبار و ۵۰ الماس به دعوت‌کننده افزوده می‌شود.\n"
+                "هر کاربر فقط یک‌بار قابل ثبت است؛ دعوت خودتان یا حساب‌های قدیمی پذیرفته نمی‌شود.",
+                PANEL_BACK_KEYBOARD, "HTML",
+            )
+        except Exception:
+            log.exception("Referral code creation failed")
+            show("⚠️ ساخت کد دعوت انجام نشد. کمی بعد دوباره تلاش کن.")
+    elif section in ("global_prices", "global_prices_refresh", "market_toggle"):
+        if chat.get("type") not in ("group", "supergroup"):
+            show("🔒 <b>مرکز بازار مخصوص گروه‌های دارای اشتراک VIP است.</b>\nاین بخش را از پنل داخل همان گروه باز کن.")
+            return True
+        if not is_owner and not group_vip_active(chat_id):
+            show("🔒 <b>مرکز بازار VIP است.</b>\nبرای مشاهده قیمت‌ها، تازه‌سازی و پاسخ خودکار بازار، گروه باید اشتراک پولی فعال داشته باشد. از فروشگاه VIP اشتراک تهیه کنید.")
+            return True
+        if section == "market_toggle":
+            if chat.get("type") in ("group", "supergroup") and is_group_admin(bot, chat_id, uid) is not True and not is_owner:
+                show("⛔ فقط مدیر تأییدشده همین گروه می‌تواند پاسخ خودکار بازار را تغییر دهد.")
+                return True
+            enabled = toggle_market_enabled(chat_id)
+            log_action(uid, "market_auto_reply_toggle", f"chat={chat_id} enabled={enabled}")
+        try:
+            snapshot = market_snapshot(force=(section == "global_prices_refresh"))
+            body = format_market_message(snapshot)
+        except Exception:
+            log.exception("Market feed unavailable")
+            body = "⚠️ دریافت قیمت‌ها از منابع بازار فعلاً انجام نشد. داده ساختگی نمایش داده نمی‌شود."
+        enabled = market_enabled(chat_id)
+        keyboard = {"inline_keyboard": [
+            [{"text": "🔄 تازه‌سازی قیمت‌ها", "callback_data": "mg:global_prices_refresh"}],
+            [{"text": ("🟢 پاسخ خودکار بازار: روشن" if enabled else "⚪ پاسخ خودکار بازار: خاموش"),
+              "callback_data": "mg:market_toggle"}],
+            [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+        ]}
+        show(body, keyboard, "HTML")
+    elif section == "global_memory":
+        enabled = toggle_ai_memory(chat_id)
+        show(
+            "🧠 <b>حافظه گفتگو</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            + ("🟢 حافظه روشن شد." if enabled else "⚪ حافظه خاموش شد.")
+            + "\nفقط پیام‌هایی که مستقیماً به دستیار فرستاده می‌شوند ذخیره می‌شوند؛ "
+              "در گروه نیز فقط پیام‌های خطاب‌شده به ربات. این تنظیم با زدن همین دکمه قابل تغییر است.",
+            PANEL_BACK_KEYBOARD, "HTML",
+        )
+    elif section == "global_runtime":
+        if not is_operator:
+            show("⛔ این گزارش فقط برای مالک و مدیران مجاز است.")
+        else:
+            metrics = runtime_snapshot()
+            show(
+                "👑 <b>فرماندهی و سلامت سرویس</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+                f"🚀 شروع سرویس: <code>{html.escape(str(metrics.get('started_at') or 'نامشخص'))}</code>\n"
+                f"🔄 آخرین polling: <code>{html.escape(str(metrics.get('last_poll_at') or 'نامشخص'))}</code>\n"
+                f"📨 به‌روزرسانی‌های پردازش‌شده: <b>{int(metrics.get('updates') or 0)}</b>\n"
+                f"⚠️ خطاهای ثبت‌شده: <b>{int(metrics.get('errors') or 0)}</b>\n"
+                f"جزئیات آخرین خطا: <code>{html.escape(str(metrics.get('last_error') or 'بدون خطای ثبت‌شده')[:240])}</code>\n"
+                "ℹ️ این گزارش سلامت polling را نشان می‌دهد؛ تضمین uptime وابسته به هاست و شبکه است.",
+                PANEL_BACK_KEYBOARD, "HTML",
+            )
+    elif section == "enterprise":
+        if not is_owner:
+            show("⛔ مرکز فرماندهی سراسری فقط در اختیار سازنده اصلی است.")
+        else:
+            metrics = enterprise_snapshot()
+            rows = [
+                [{"text": "📊 نمای کلی سازمانی", "callback_data": "mg:enterprise_overview"}],
+                [{"text": "🚨 رخدادهای عملیاتی", "callback_data": "mg:enterprise_incidents"},
+                 {"text": "🧾 ممیزی و رویدادها", "callback_data": "mg:enterprise_audit"}],
+                [{"text": "🧩 کاتالوگ ۵۰ قابلیت", "callback_data": "mg:enterprise_catalog"}],
+                [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+            ]
+            show(
+                "🏛️ <b>MASIH GUARD | GLOBAL ENTERPRISE COMMAND</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏢 سازمان‌های ثبت‌شده: <b>{metrics['tenants']}</b>\n"
+                f"🚨 رخدادهای باز: <b>{metrics['incidents_open']}</b>\n"
+                f"⏳ درخواست‌های تأیید: <b>{metrics['approvals']}</b>\n"
+                f"📥 وظایف صف: <b>{metrics['queue_pending']}</b>\n"
+                f"📡 رویدادهای ثبت‌شده: <b>{metrics['events']}</b>\n"
+                "این مرکز به دیتابیس سازمانی متصل است؛ داده‌ای که ثبت نشده باشد به‌صورت ساختگی نمایش داده نمی‌شود.",
+                {"inline_keyboard": rows}, "HTML",
+            )
+    elif section == "enterprise_overview":
+        if not is_owner:
+            show("⛔ دسترسی فقط برای سازنده اصلی مجاز است.")
+        else:
+            metrics = enterprise_snapshot()
+            show(
+                "📊 <b>گزارش زنده هسته سازمانی</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏢 سازمان‌ها: <b>{metrics['tenants']}</b>\n"
+                f"🚨 رخدادهای حل‌نشده: <b>{metrics['incidents_open']}</b>\n"
+                f"⏳ تأییدهای در انتظار: <b>{metrics['approvals']}</b>\n"
+                f"📥 وظایف در صف/درحال اجرا: <b>{metrics['queue_pending']}</b>\n"
+                f"📡 رویدادهای ممیزی‌شده: <b>{metrics['events']}</b>\n"
+                f"🧾 رکوردهای ممیزی: <b>{metrics['audit']}</b>\n"
+                "ℹ️ صفر بودن شمارنده به معنی خطا نیست؛ یعنی هنوز داده‌ای برای آن بخش ثبت نشده است.",
+                PANEL_BACK_KEYBOARD, "HTML",
+            )
+    elif section == "enterprise_incidents":
+        if not is_owner:
+            show("⛔ دسترسی فقط برای سازنده اصلی مجاز است.")
+        else:
+            rows = list_incidents(limit=12)
+            lines = ["🚨 <b>مرکز رخدادهای سازمانی</b>", "━━━━━━━━━━━━━━━━━━━━"]
+            if not rows:
+                lines.append("هنوز رخداد عملیاتی ثبت نشده است.")
+            for item in rows:
+                lines.append(
+                    f"#{int(item['id'])} | <b>{html.escape(str(item['severity']))}</b> | "
+                    f"{html.escape(str(item['status']))}\n"
+                    f"{html.escape(str(item['title'])[:100])}\n"
+                    f"<code>{html.escape(str(item['created_at'])[:19])}</code>"
+                )
+            show("\n".join(lines), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "enterprise_audit":
+        if not is_owner:
+            show("⛔ دسترسی فقط برای سازنده اصلی مجاز است.")
+        else:
+            rows = list_audit(limit=12)
+            lines = ["🧾 <b>دفتر ممیزی سازمانی</b>", "━━━━━━━━━━━━━━━━━━━━"]
+            if not rows:
+                lines.append("هنوز رویدادی در هسته سازمانی ثبت نشده است.")
+            for item in rows:
+                lines.append(
+                    f"#{int(item['id'])} | <b>{html.escape(str(item['action_key']))}</b>\n"
+                    f"بازیگر: <code>{html.escape(str(item['actor_id']))}</code>\n"
+                    f"{html.escape(str(item['detail'])[:100])} | {html.escape(str(item['created_at'])[:19])}"
+                )
+            show("\n".join(lines), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "enterprise_catalog":
+        if not is_owner:
+            show("⛔ دسترسی فقط برای سازنده اصلی مجاز است.")
+        else:
+            catalog = feature_catalog()
+            areas = {}
+            for item in catalog:
+                areas[item["area"]] = areas.get(item["area"], 0) + 1
+            labels = {
+                "command": "مرکز فرماندهی",
+                "customers": "مدیریت مشتریان",
+                "intelligence": "تحلیل هوشمند",
+                "infrastructure": "زیرساخت و صف",
+                "integrations": "API و یکپارچه‌سازی",
+                "global_special": "۱۰ قابلیت ویژه GLOBAL",
+            }
+            lines = ["🧩 <b>کاتالوگ ۵۰ قابلیت سازمانی</b>", "━━━━━━━━━━━━━━━━━━━━"]
+            lines.extend(f"▫️ {labels.get(key,key)}: <b>{count}</b> قابلیت" for key,count in areas.items())
+            lines.append("ثبت در کاتالوگ به معنی فعال‌بودن کامل نیست؛ وضعیت هر ماژول باید پس از اتصال سرویس و تست انتها‌به‌انتها تأیید شود.")
+            show("\n".join(lines), PANEL_BACK_KEYBOARD, "HTML")
     elif section == "moderation":
         show(
             "محافظ محتوای گروه\n━━━━━━━━━━━━━━━━━━\n"
@@ -711,12 +1048,43 @@ def handle_panel_callback(bot, callback):
         )
     elif section == "commands":
         show(HELP, PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "plans":
+        vip_keyboard = {"inline_keyboard": [
+            [{"text": "👑 VIP یک‌ماهه | ۳۰٬۰۰۰ تومان", "callback_data": "mg:vipcash:1"}],
+            [{"text": "💠 VIP دوماهه | ۶۰٬۰۰۰ تومان", "callback_data": "mg:vipcash:2"}],
+            [{"text": "💎 VIP سه‌ماهه | ۹۰٬۰۰۰ تومان", "callback_data": "mg:vipcash:3"}],
+            [{"text": "💎 خرید الماسی | ۱ ماه / ۴۰۰", "callback_data": "mg:vipdiamond:1"},
+             {"text": "۳ ماه / ۸۰۰", "callback_data": "mg:vipdiamond:3"}],
+            [{"text": "۱۲ ماه / ۲۶۰۰ الماس", "callback_data": "mg:vipdiamond:12"}],
+            [{"text": "✉️ پیوی سازنده", "url": CREATOR_PROFILE}],
+            [{"text": "↩️ بازگشت به صفحه قبل", "callback_data": "mg:back"}],
+        ]}
+        show(
+            "𖤐 <b>MASIH GUARD | VIP ELITE</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "💎 <b>مرکز اشتراک و ارتقای گروه</b>\n"
+            "پلن موردنظر را انتخاب کن؛ دکمه‌ها مستقیماً درخواست خرید یا تمدید را اجرا می‌کنند.\n\n"
+            "<b>👑 اشتراک نقدی VIP</b>\n"
+            "▪️ ۳۰ روز — ۳۰٬۰۰۰ تومان\n"
+            "▪️ ۶۰ روز — ۶۰٬۰۰۰ تومان\n"
+            "▪️ ۹۰ روز — ۹۰٬۰۰۰ تومان\n"
+            "پرداخت فقط با هماهنگی خصوصی سازنده انجام می‌شود؛ فعال‌سازی پس از بررسی و تأیید دستی مالک است.\n\n"
+            "<b>💠 اشتراک با MASIH DIAMOND</b>\n"
+            "▪️ ۱ ماه: ۴۰۰ الماس | ۳ ماه: ۸۰۰ الماس\n"
+            "▪️ ۱۲ ماه: ۲۶۰۰ الماس\n"
+            "از ۱ تا ۱۲ ماه قابل خرید است؛ هر ماه اضافه ۲۰۰ الماس به هزینه افزوده می‌شود.\n\n"
+            "برای خرید، پنل را داخل گروه موردنظر باز کن و مدیر تأییدشده باش. موجودی الماس در حساب کاربری نمایش داده می‌شود.\n"
+            "『 Masih Hackring 』",
+            vip_keyboard, "HTML",
+        )
     elif section == "account":
         active, until = access_status(uid)
         until_text = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ثبت نشده"
+        diamonds = diamond_balance(DB_PATH, uid)
         body = (
             f"<b>حساب کاربری</b>\nوضعیت: <b>{'فعال' if active else 'غیرفعال/پایان‌یافته'}</b>"
-            f"\nاعتبار تا: <b>{until_text}</b>\nشناسه: <code>{html.escape(str(uid))}</code>"
+            f"\nاعتبار تا: <b>{until_text}</b>\n💎 موجودی MASIH DIAMOND: <b>{diamonds}</b>"
+            f"\nشناسه: <code>{html.escape(str(uid))}</code>\nبرای دریافت جایزه روزانه: /daily"
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "games":
@@ -846,6 +1214,7 @@ def handle_panel_callback(bot, callback):
                 "\n<code>/grant_group GROUP_ID DAYS</code> — تمدید گروه"
             )
             owner_keys = {"inline_keyboard": [
+                [{"text": "💎 مدیریت و ارسال الماس", "callback_data": "mg:owner_diamonds"}],
                 [{"text": "فهرست مدیران", "callback_data": "mg:owner_admins"}],
                 [{"text": "آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
                 [{"text": "راهنمای افزودن و حذف مدیر", "callback_data": "mg:owner_admin_help"}],
@@ -853,6 +1222,17 @@ def handle_panel_callback(bot, callback):
                 [{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}],
             ]}
             show(body, owner_keys, "HTML")
+    elif section == "owner_diamonds":
+        if not is_owner:
+            show("این بخش فقط برای مالک اصلی ربات است.")
+        else:
+            show(
+                "💎 <b>MASIH DIAMOND | مرکز توزیع مالک</b>\n━━━━━━━━━━━━━━━━━━\n"
+                "ارسال هر تعداد الماس دلخواه به یک کاربر:\n"
+                "<code>/diamonds USER_ID AMOUNT [REASON]</code>\n"
+                "نمونه: <code>/diamonds 123456 250 هدیه ویژه</code>\n\n"
+                "هر هدیه در دفترکل ثبت می‌شود. مقدار باید عدد مثبت باشد؛ برداشت نقدی و شرط‌بندی با الماس وجود ندارد."
+            , PANEL_BACK_KEYBOARD, "HTML")
     elif section == "owner_admins":
         if not is_owner:
             show("این عملیات فقط در اختیار مالک اصلی است.")
@@ -867,11 +1247,53 @@ def handle_panel_callback(bot, callback):
         if not is_operator:
             show("این بخش فقط برای مالک و مدیران مجاز است.")
         else:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
             with connect() as db:
                 users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                active_users = db.execute(
+                    "SELECT COUNT(*) FROM users WHERE blocked=0 AND COALESCE(access_until,trial_ends_at)>?",
+                    (now_iso,),
+                ).fetchone()[0]
+                trial_users = db.execute("SELECT COUNT(*) FROM users WHERE trial_used=1").fetchone()[0]
                 groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
+                active_groups = db.execute(
+                    "SELECT COUNT(*) FROM groups WHERE COALESCE(access_until,trial_ends_at)>?",
+                    (now_iso,),
+                ).fetchone()[0]
                 admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
-            show(f"آمار سامانه\nکاربران: {users_count}\nگروه‌ها: {groups_count}\nمدیران: {admins_count}")
+                recent_actions = db.execute(
+                    "SELECT COUNT(*) FROM audit_logs WHERE created_at>=?", (day_ago,)
+                ).fetchone()[0]
+                billing_exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='vip_orders'"
+                ).fetchone() is not None
+                paid_orders = pending_orders = 0
+                if billing_exists:
+                    paid_orders = db.execute(
+                        "SELECT COUNT(*) FROM vip_orders WHERE status='paid'"
+                    ).fetchone()[0]
+                    pending_orders = db.execute(
+                        "SELECT COUNT(*) FROM vip_orders WHERE status='pending'"
+                    ).fetchone()[0]
+            show(
+                "📊 <b>گزارش جامع سامانه</b>\n━━━━━━━━━━━━━━━━━━\n"
+                f"👤 کاربران ثبت‌شده: <b>{users_count}</b>\n"
+                f"🟢 کاربران دارای اعتبار: <b>{active_users}</b>\n"
+                f"🎟️ کاربران دارای سابقه دوره رایگان: <b>{trial_users}</b>\n"
+                f"👥 گروه‌های ثبت‌شده: <b>{groups_count}</b>\n"
+                f"🟢 گروه‌های دارای اعتبار: <b>{active_groups}</b>\n"
+                f"🛡️ مدیران ربات: <b>{admins_count}</b>\n"
+                f"🧾 عملیات ثبت‌شده در ۲۴ ساعت اخیر: <b>{recent_actions}</b>\n"
+                f"💳 پرداخت‌های تأییدشده: <b>{paid_orders}</b>\n"
+                f"⏳ پرداخت‌های در انتظار: <b>{pending_orders}</b>\n\n"
+                "این گزارش از پایگاه داده محاسبه شده و آمار نمایشی نیست.",
+                {"inline_keyboard": [
+                    [{"text": "🔄 به‌روزرسانی آمار", "callback_data": "mg:owner_stats"}],
+                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+                ]},
+                "HTML",
+            )
     elif section == "owner_access":
         if not is_owner:
             show("این بخش فقط برای مالک اصلی است.")
@@ -897,6 +1319,28 @@ def handle_panel_callback(bot, callback):
             )
     return True
 
+def send_admin_welcome(bot, user_id, first_name=""):
+    """Send a private Persian appointment greeting; caller handles delivery fallback."""
+    display_name = html.escape(str(first_name or "").strip()[:80] or "مدیر ارجمند")
+    welcome = (
+        "𖤐 <b>به جمع مدیران MASIH GUARD خوش آمدید</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"جناب/سرکار <b>{display_name}</b>،\n"
+        "با تصمیم مالک اصلی، دسترسی مدیریت ربات برای حساب شما فعال شد.\n\n"
+        "👑 <b>جایگاه:</b> مدیر ربات\n"
+        f"🆔 <b>شناسه کاربری:</b> <code>{html.escape(str(user_id))}</code>\n"
+        "🛡 <b>مسئولیت:</b> استفاده مسئولانه از ابزارهای مدیریتی و رعایت حقوق کاربران\n\n"
+        "برای مشاهده راهنما، ربات را باز کنید و «راهنما» را بفرستید.\n"
+        "『 Masih Hackring 』"
+    )
+    try:
+        bot.send_message(user_id, welcome, parse_mode="HTML")
+        return True
+    except Exception:
+        log.info("Could not deliver private bot-admin welcome to user %s", user_id, exc_info=True)
+        return False
+
+
 def send_calendar(bot, chat_id):
     caption = format_today()
     try:
@@ -906,7 +1350,7 @@ def send_calendar(bot, chat_id):
         bot.send_message(chat_id, caption, parse_mode="HTML")
 
 
-def ask_ai(question):
+def ask_ai(question, chat_id=None, user_id=None):
     offline = local_answer(question)
     if offline:
         return "🧠 <b>دستیار MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + offline
@@ -944,10 +1388,9 @@ def ask_ai(question):
             },
             json={
                 "model": AI_MODEL,
-                "messages": [
-                    {"role": "system", "content": prompt},
-                    {"role": "user", "content": question[:5000]},
-                ],
+                "messages": ([{"role": "system", "content": prompt}]
+                    + (get_ai_context(chat_id, 8) if chat_id is not None else [])
+                    + [{"role": "user", "content": question[:5000]}]),
                 "temperature": 0.6,
                 "max_tokens": 900,
             },
@@ -958,7 +1401,13 @@ def ask_ai(question):
         answer = data["choices"][0]["message"]["content"].strip()
         if not answer:
             raise ValueError("Empty AI response")
-        return "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + answer[:3800]
+        formatted = "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + html.escape(answer[:3800])
+        if chat_id is not None and user_id is not None:
+            try:
+                save_ai_exchange(chat_id, user_id, question, answer)
+            except Exception:
+                log.exception("Could not save opted-in AI conversation memory")
+        return formatted
     except Exception:
         log.exception("AI assistant request failed")
         return "⚠️ دستیار در حال حاضر نتوانست پاسخ بگیرد. کمی بعد دوباره امتحان کنید."
@@ -1034,7 +1483,199 @@ def handle_message(bot, message):
         log_action(uid, "content_moderation", "deleted inappropriate, advertising or duplicate message")
         return
 
+    try:
+        record_global_message(chat_id, uid, text)
+    except Exception:
+        log.exception("Global activity/risk metrics failed; existing message handling continues")
+
+    if chat.get("type") in ("group", "supergroup") and lowered in {
+        "حافظه گروه روشن", "حافظه گروه خاموش", "حافظه گروه وضعیت"
+    }:
+        if is_group_admin(bot, chat_id, uid) is not True:
+            bot.send_message(chat_id, "⛔ فقط مدیر تأییدشده همین گروه می‌تواند تنظیم حافظه را تغییر دهد.")
+        elif lowered == "حافظه گروه وضعیت":
+            bot.send_message(chat_id, "🧠 حافظه گروه: " + ("روشن" if ai_memory_enabled(chat_id) else "خاموش"))
+        else:
+            wanted = lowered.endswith("روشن")
+            current = ai_memory_enabled(chat_id)
+            if current != wanted:
+                toggle_ai_memory(chat_id)
+            bot.send_message(chat_id, "🧠 حافظه گروه اکنون " + ("روشن" if wanted else "خاموش") + " شد. فقط گفتگوهای خطاب‌شده به ربات ذخیره می‌شوند.")
+        return
+
+    if text.startswith("/buydiamonds"):
+        if chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای خرید اشتراک گروه با الماس، فرمان را داخل همان گروه اجرا کن: /buydiamonds 1")
+            return
+        group_admin = is_group_admin(bot, chat_id, uid)
+        if not (is_owner or group_admin is True):
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند اشتراک بخرد.")
+            return
+        parts = text.split()
+        if len(parts) != 2 or not parts[1].isdigit() or not 1 <= int(parts[1]) <= 12:
+            bot.send_message(chat_id, "فرمت: /buydiamonds 1 تا /buydiamonds 12")
+            return
+        try:
+            result = redeem_group_subscription(DB_PATH, uid, chat_id, int(parts[1]))
+            if not result["ok"]:
+                if result["reason"] == "insufficient":
+                    bot.send_message(chat_id, f"💎 الماس کافی نیست. هزینه: {result['cost']}، موجودی: {result['balance']}")
+                else:
+                    bot.send_message(chat_id, "گروه هنوز در سامانه ثبت نشده است؛ ابتدا ربات باید در گروه فعال شود.")
+            else:
+                log_action(uid, "diamond_subscription_redeemed", f"group={chat_id} months={parts[1]} cost={result['cost']}")
+                bot.send_message(chat_id, f"✅ اشتراک گروه با موفقیت {result['days']} روز تمدید شد.\nهزینه: {result['cost']} الماس\nموجودی باقی‌مانده: {result['balance']} الماس")
+        except Exception:
+            log.exception("Diamond subscription redemption failed")
+            bot.send_message(chat_id, "⚠️ خرید با الماس انجام نشد؛ کمی بعد دوباره تلاش کن.")
+        return
+
+    if text.startswith("/buy"):
+        if chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای درخواست اشتراک گروه، فرمان را داخل همان گروه اجرا کن: /buy 1")
+            return
+        group_admin = is_group_admin(bot, chat_id, uid)
+        if not (is_owner or group_admin is True):
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند درخواست اشتراک ثبت کند.")
+            return
+        parts = text.split()
+        if len(parts) != 2 or not parts[1].isdigit() or int(parts[1]) not in OWNER_PAYMENT_PLANS:
+            bot.send_message(chat_id, "طرح‌ها: /buy 1 (۳۰ روز، ۳۰٬۰۰۰ تومان)، /buy 2 (۶۰ روز، ۶۰٬۰۰۰ تومان)، /buy 3 (۹۰ روز، ۹۰٬۰۰۰ تومان)")
+            return
+        if not OWNER_ID:
+            bot.send_message(chat_id, "⚠️ شناسه عددی سازنده در تنظیمات ربات ثبت نشده؛ فعلاً درخواست پرداخت ممکن نیست.")
+            return
+        months = int(parts[1])
+        plan = OWNER_PAYMENT_PLANS[months]
+        request_id = None
+        try:
+            request_id = create_owner_payment_request(DB_PATH, uid, chat_id, months)
+            owner_text = (
+                "💳 <b>درخواست جدید اشتراک MASIH GUARD</b>\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"شماره درخواست: <code>#{request_id}</code>\n"
+                f"کاربر درخواست‌دهنده: <code>{html.escape(str(uid))}</code>\n"
+                f"گروه: <code>{html.escape(str(chat_id))}</code>\n"
+                f"مدت: <b>{months} ماه ({plan['days']} روز)</b>\n"
+                f"مبلغ اعلام‌شده: <b>{plan['amount_toman']:,} تومان</b>\n"
+                "برای تأیید پس از بررسی پرداخت: <code>/approve_payment " + str(request_id) + "</code>\n"
+                "برای رد درخواست: <code>/reject_payment " + str(request_id) + "</code>"
+            )
+            bot.send_message(OWNER_ID, owner_text, parse_mode="HTML")
+        except Exception:
+            log.exception("Could not create or deliver owner payment request")
+            if request_id is not None:
+                try:
+                    cancel_undelivered_request(DB_PATH, request_id)
+                except Exception:
+                    log.exception("Could not mark undelivered owner payment request")
+            bot.send_message(chat_id, "⚠️ درخواست به پیوی سازنده ارسال نشد. از طریق پیوی @masih_Hack هماهنگ کن.")
+            return
+
+        log_action(uid, "owner_payment_request_created", f"request={request_id} group={chat_id} months={months} amount={plan['amount_toman']}")
+        try:
+            bot.send_message(
+                chat_id,
+                f"✅ درخواست اشتراک #{request_id} برای سازنده ارسال شد.\n"
+                f"مدت: {months} ماه | مبلغ: {plan['amount_toman']:,} تومان\n"
+                "هماهنگی و پرداخت فقط در گفت‌وگوی خصوصی با سازنده انجام می‌شود. "
+                "پس از بررسی پرداخت، سازنده اشتراک را دستی فعال می‌کند.\n"
+                "هیچ لینک پرداخت یا درگاه خودکاری در ربات وجود ندارد."
+            )
+        except Exception:
+            log.exception("Buyer notification failed after owner received payment request")
+        return
+
+    if text.startswith("/approve_payment") or text.startswith("/reject_payment"):
+        if chat.get("type") != "private" or str(uid) != str(OWNER_ID):
+            bot.send_message(chat_id, "⛔ این فرمان فقط در پیوی و فقط برای مالک اصلی فعال است.")
+            return
+        parts = text.split(maxsplit=1)
+        if len(parts) != 2 or not parts[1].isdigit():
+            bot.send_message(chat_id, "فرمت: /approve_payment ID یا /reject_payment ID")
+            return
+        request_id = int(parts[1])
+        request = get_owner_payment_request(DB_PATH, request_id)
+        if not request or request["status"] != "pending":
+            bot.send_message(chat_id, "درخواست پیدا نشد یا قبلاً بررسی شده است.")
+            return
+        if text.startswith("/approve_payment"):
+            try:
+                approved = approve_owner_payment_and_extend(DB_PATH, request_id, uid)
+                if not approved:
+                    bot.send_message(chat_id, "این درخواست پیدا نشد یا قبلاً بررسی شده است؛ تمدید دوباره انجام نشد.")
+                    return
+                until = datetime.fromisoformat(approved["access_until"])
+                log_action(uid, "owner_payment_request_approved", f"request={request_id} group={approved['group_id']} days={approved['days']}")
+                bot.send_message(chat_id, f"✅ درخواست #{request_id} تأیید شد؛ اشتراک گروه تا {until.strftime('%Y-%m-%d %H:%M UTC')} فعال شد.")
+                try:
+                    bot.send_message(approved["user_id"], f"✅ پرداخت اشتراک گروه شما توسط سازنده تأیید شد. درخواست #{request_id}؛ مدت {approved['plan_months']} ماه.")
+                except Exception:
+                    log.info("Could not notify buyer about approved subscription request")
+            except Exception:
+                log.exception("Manual subscription activation failed")
+                bot.send_message(chat_id, "⚠️ فعال‌سازی انجام نشد؛ گروه باید ابتدا در ربات ثبت شده باشد.")
+        else:
+            changed = decide_owner_payment_request(DB_PATH, request_id, uid, "rejected", "رد دستی مالک")
+            if changed:
+                log_action(uid, "owner_payment_request_rejected", f"request={request_id}")
+                bot.send_message(chat_id, f"درخواست #{request_id} رد شد.")
+                try:
+                    bot.send_message(request["user_id"], f"درخواست اشتراک #{request_id} تأیید نشد. برای پیگیری با سازنده در پیوی هماهنگ کن.")
+                except Exception:
+                    log.info("Could not notify buyer about rejected subscription request")
+            else:
+                bot.send_message(chat_id, "این درخواست قبلاً بررسی شده است.")
+        return
+
+    if text.startswith("/daily") or lowered in {"الماس روزانه", "جایزه روزانه"}:
+        result = claim_daily(DB_PATH, uid)
+        if result["claimed"]:
+            bot.send_message(chat_id, f"💎 ۵ الماس روزانه دریافت کردی. موجودی فعلی: {result['balance']} الماس")
+        else:
+            hours = result.get("seconds_remaining", 0) // 3600
+            minutes = (result.get("seconds_remaining", 0) % 3600) // 60
+            bot.send_message(chat_id, f"⏳ جایزه روزانه قبلاً دریافت شده؛ حدود {hours} ساعت و {minutes} دقیقه دیگر برگرد. موجودی: {result['balance']} الماس")
+        return
+
+    if text.startswith("/diamonds") and is_owner:
+        parts = text.split(maxsplit=3)
+        if len(parts) < 3 or not parts[1].isdigit() or not parts[2].isdigit():
+            bot.send_message(chat_id, "فرمت: /diamonds USER_ID AMOUNT [REASON]")
+            return
+        reason = parts[3] if len(parts) > 3 else "هدیه مالک"
+        try:
+            result = send_owner_gift(DB_PATH, uid, parts[1], int(parts[2]), reason)
+            log_action(uid, "owner_diamond_gift", f"to={parts[1]} amount={int(parts[2])} reason={reason[:100]}")
+            bot.send_message(chat_id, f"✅ {int(parts[2])} الماس برای کاربر {parts[1]} ثبت شد. موجودی جدید: {result['balance']}")
+            try:
+                bot.send_message(parts[1], f"🎁 مالک ربات برایت {int(parts[2])} الماس هدیه فرستاد. دلیل: {html.escape(reason)}")
+            except Exception:
+                log.info("Diamond gift notification could not be delivered")
+        except Exception as exc:
+            log.exception("Owner diamond gift failed")
+            bot.send_message(chat_id, "⚠️ ارسال الماس انجام نشد؛ مقدار و شناسه را بررسی کن.")
+        return
+
     if text.startswith("/start"):
+        first_start_reward = claim_first_start(DB_PATH, uid)
+        referral_notice = ""
+        start_parts = text.split(maxsplit=1)
+        if len(start_parts) == 2:
+            referral_code = start_parts[1].strip()
+            if referral_code.casefold().startswith("ref_"):
+                referral_code = referral_code[4:]
+            try:
+                referral_result = redeem_referral(uid, referral_code)
+                if referral_result.get("ok"):
+                    diamond_result = reward_referral(DB_PATH, referral_result["referrer_id"], uid)
+                    referral_notice = "\n🎁 دعوت شما ثبت شد؛ ۳۰ روز اعتبار و ۵۰ الماس به دعوت‌کننده افزوده شد."
+                    try:
+                        bot.send_message(referral_result["referrer_id"], f"🎉 دعوت معتبر ثبت شد؛ ۳۰ روز اعتبار و ۵۰ الماس دریافت کردی. موجودی الماس: {diamond_result['balance']}")
+                    except Exception:
+                        log.info("Referral inviter notification could not be delivered")
+            except Exception:
+                log.exception("Referral redemption failed; continuing normal /start flow")
         if is_owner:
             active, until = True, None
         else:
@@ -1044,7 +1685,7 @@ def handle_message(bot, message):
         if not active:
             bot.send_message(
                 chat_id,
-                "⛔ دوره رایگان ۳۰روزه شما قبلاً استفاده شده یا پایان یافته است. "
+                "⛔ دوره رایگان ۳روزه شما قبلاً استفاده شده یا پایان یافته است. "
                 "برای تمدید با مالک ربات تماس بگیرید.",
                 reply_markup=PUBLIC_PANEL_KEYBOARD,
             )
@@ -1057,7 +1698,8 @@ def handle_message(bot, message):
             chat_id,
             f"سلام! به <b>{html.escape(BOT_DISPLAY_NAME)}</b> خوش آمدی.\n"
             + start_access_text
-            + "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن.",
+            + "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن." + referral_notice
+            + ("\n💎 ۵۰ الماس هدیه اولین ورود به حساب شما اضافه شد." if first_start_reward["claimed"] else ""),
             parse_mode="HTML",
             reply_markup=PUBLIC_PANEL_KEYBOARD,
         )
@@ -1132,9 +1774,28 @@ def handle_message(bot, message):
             bot.send_message(chat_id, "مالک اصلی از قبل بالاترین سطح دسترسی را دارد.")
             return
         if command == "/addadmin":
+            if is_bot_admin(target_id):
+                bot.send_message(
+                    chat_id,
+                    f"ℹ️ شناسه <code>{html.escape(target_id)}</code> از قبل در فهرست مدیران ربات ثبت شده است.",
+                    parse_mode="HTML",
+                )
+                return
             add_bot_admin(target_id, uid)
             log_action(uid, "add_bot_admin", target_id)
-            bot.send_message(chat_id, f"✅ مدیر ربات با شناسه <code>{html.escape(target_id)}</code> اضافه شد.", parse_mode="HTML")
+            delivered = send_admin_welcome(
+                bot,
+                target_id,
+                replied_user.get("first_name") or replied_user.get("name") or "",
+            )
+            confirmation = (
+                f"👑 مدیر جدید با شناسه <code>{html.escape(target_id)}</code> با موفقیت منصوب شد."
+            )
+            if delivered:
+                confirmation += "\n✉️ پیام تبریک خصوصی برای مدیر جدید ارسال شد."
+            else:
+                confirmation += "\n⚠️ پیام خصوصی ارسال نشد؛ کاربر باید ابتدا پیوی ربات را باز کند و «شروع» را بزند."
+            bot.send_message(chat_id, confirmation, parse_mode="HTML")
         else:
             removed = remove_bot_admin(target_id)
             log_action(uid, "remove_bot_admin", target_id)
@@ -1257,6 +1918,29 @@ def handle_message(bot, message):
             )
         return
 
+    # Market answers are limited to detected quote requests and throttled per chat.
+    try:
+        market_query = detect_market_query(text)
+        if market_query["requested"] and chat.get("type") in ("group", "supergroup") and market_enabled(chat_id):
+            if not is_owner and not group_vip_active(chat_id):
+                if allow_market_reply(chat_id, cooldown=3600):
+                    bot.send_message(chat_id, "🔒 پاسخ خودکار قیمت‌ها و تابلوی بازار از امکانات VIP است. برای فعال‌سازی، مدیر گروه می‌تواند از فروشگاه VIP اشتراک تهیه کند.")
+                return
+            if not allow_market_reply(chat_id):
+                return
+            market_data = market_snapshot()
+            answer = format_market_message(
+                market_data,
+                selected=(market_query["crypto"] or None),
+                include_gold=market_query["gold"],
+                include_dollar=market_query["dollar"],
+            )
+            bot.send_message(chat_id, answer, parse_mode="HTML")
+            log_action(uid, "market_auto_reply", text[:120])
+            return
+    except Exception:
+        log.exception("Automatic market response failed safely")
+
     if handle_private_font_message(bot, message):
         log_action(uid, "font_variants", text[:100])
         return
@@ -1312,6 +1996,20 @@ def handle_message(bot, message):
                     pass
         return
 
+    # Route ordinary private text and explicitly addressed group messages to the
+    # bot's own assistant. Commands and moderation/game handlers above keep priority.
+    if (active or is_owner) and text and not text.startswith("/"):
+        assistant_question = extract_addressed_text(message, BALE_BOT_USERNAME.lstrip("@"))
+        if assistant_question:
+            try:
+                assistant_reply = ask_ai(assistant_question, chat_id=chat_id, user_id=uid)
+                bot.send_message(chat_id, assistant_reply, parse_mode="HTML")
+                log_action(uid, "assistant_reply", assistant_question[:160])
+            except Exception:
+                log.exception("Assistant routing failed")
+                bot.send_message(chat_id, "⚠️ دستیار فعلاً نتوانست پاسخ را ارسال کند. کمی بعد دوباره امتحان کن.")
+            return
+
     # Unknown ordinary chat messages are intentionally ignored. Only known commands respond.
 
     if text.startswith("/"):
@@ -1326,6 +2024,30 @@ def main():
             "توکن را در کد یا GitHub قرار ندهید."
         )
     init_db()
+    try:
+        init_global_features_db()
+    except Exception:
+        log.exception("Could not initialize additive GLOBAL feature tables")
+    try:
+        init_market_db()
+    except Exception:
+        log.exception("Could not initialize additive market data tables")
+    try:
+        init_platform_db()
+    except Exception:
+        log.exception("Could not initialize additive GLOBAL platform tables")
+    try:
+        init_enterprise_db()
+    except Exception:
+        log.exception("Could not initialize additive enterprise control-plane tables")
+    try:
+        init_owner_payments_db(DB_PATH)
+    except Exception:
+        log.exception("Could not initialize owner private-payment request tables")
+    try:
+        init_diamond_db(DB_PATH)
+    except Exception:
+        log.exception("Could not initialize additive MASIH DIAMOND wallet tables")
     init_mafia_db()
     health_server = start_health_server()
     bot = BaleClient()
@@ -1340,6 +2062,10 @@ def main():
             updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
             HEALTH_STATE["last_poll"] = time.monotonic()
             HEALTH_STATE["last_error"] = ""
+            try:
+                record_runtime_poll(len(updates))
+            except Exception:
+                log.exception("Could not update runtime metrics")
             retry_delay = 2
             for update in updates:
                 if SHUTDOWN_REQUESTED:
@@ -1411,6 +2137,10 @@ def main():
         except Exception as exc:
             safe_error = str(exc).replace(TOKEN, "[REDACTED]") if TOKEN else str(exc)
             HEALTH_STATE["last_error"] = safe_error[:300]
+            try:
+                record_runtime_error(safe_error[:300])
+            except Exception:
+                log.exception("Could not persist runtime error metric")
             if "terminated by other getupdates request" in safe_error.casefold():
                 log.error("Polling conflict: another process is using this Bale token. Stop the duplicate deployment.")
             else:

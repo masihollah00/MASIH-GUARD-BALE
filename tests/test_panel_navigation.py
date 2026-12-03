@@ -48,6 +48,9 @@ class PanelNavigationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         main.init_db()
+        main.init_global_features_db()
+        main.init_owner_payments_db(main.DB_PATH)
+        main.init_diamond_db(main.DB_PATH)
 
     def setUp(self):
         main.PANEL_MESSAGE_IDS.clear()
@@ -261,7 +264,7 @@ class PanelNavigationTests(unittest.TestCase):
         message = {
             "text": "سلام چطوری",
             "chat": {"id": 12345, "type": "private"},
-            "from": {"id": 12345, "username": "masih_Hack"},
+            "from": {"id": 12345, "username": "regular_user"},
         }
         with patch("main.upsert_user"), patch("main.record_new_members"), \
              patch("main.moderate_group_content", return_value=False), \
@@ -449,7 +452,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.sent), 1)
         self.assertIn("فعال است", bot.sent[0][0][1])
 
-    def test_private_ordinary_chat_is_ignored_even_with_access(self):
+    def test_private_ordinary_chat_reaches_assistant_with_access(self):
         bot = FakeBot()
         message = {
             "text": "سلام چطوری",
@@ -465,7 +468,8 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.is_bot_admin", return_value=False), \
              patch("main.log_action"):
             main.handle_message(bot, message)
-        self.assertEqual(bot.sent, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("سلام", bot.sent[0][0][1])
 
     def test_owner_start_does_not_consume_free_trial(self):
         bot = FakeBot()
@@ -508,6 +512,97 @@ class PanelNavigationTests(unittest.TestCase):
 
         self.assertEqual(len(bot.sent), 0)
         self.assertTrue(all(edit[1] == 77 for edit in bot.edits))
+
+    def test_vip_store_has_cash_and_diamond_purchase_buttons(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), \
+             patch("main._load_panel_owner", return_value="12345"), \
+             patch("main.is_bot_admin", return_value=False):
+            self.assertTrue(main.handle_panel_callback(bot, self.callback("plans")))
+        markup = bot.edits[-1][3]["reply_markup"]["inline_keyboard"]
+        callbacks = [button.get("callback_data") for row in markup for button in row]
+        self.assertIn("mg:vipcash:1", callbacks)
+        self.assertIn("mg:vipcash:2", callbacks)
+        self.assertIn("mg:vipcash:3", callbacks)
+        self.assertIn("mg:vipdiamond:1", callbacks)
+        self.assertIn("mg:vipdiamond:3", callbacks)
+        self.assertIn("mg:vipdiamond:12", callbacks)
+        self.assertIn("VIP ELITE", bot.edits[-1][2])
+
+    def test_vip_cash_button_in_private_panel_explains_group_context(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), \
+             patch("main._load_panel_owner", return_value="12345"), \
+             patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, self.callback("vipcash:1"))
+        self.assertTrue(handled)
+        self.assertTrue(any("داخل همان گروه" in item[0][1] for item in bot.sent))
+        self.assertEqual(bot.edits, [])
+
+    def test_vip_cash_button_creates_owner_private_request_for_group_admin(self):
+        bot = FakeBot()
+        with patch("main.OWNER_ID", 987654), \
+             patch("main._load_panel_state", return_value=(77, "home")), \
+             patch("main._load_panel_owner", return_value="12345"), \
+             patch("main.is_bot_admin", return_value=False), \
+             patch("main.is_group_admin", return_value=True), \
+             patch("main.create_owner_payment_request", return_value=4321) as create_request:
+            handled = main.handle_panel_callback(bot, self.callback("vipcash:2", chat_type="group"))
+        self.assertTrue(handled)
+        create_request.assert_called_once_with(main.DB_PATH, 12345, 12345, 2)
+        self.assertEqual(len(bot.sent), 2)
+        self.assertEqual(bot.sent[0][0][0], 987654)
+        self.assertIn("/approve_payment 4321", bot.sent[0][0][1])
+        self.assertIn("60,000", bot.sent[1][0][1])
+
+    def test_market_panel_has_refresh_and_group_toggle_controls(self):
+        bot = FakeBot()
+        snapshot = {
+            "crypto": {"quotes": {"bitcoin": {"price": 100, "change": 1.0}}},
+            "iran": {"quotes": {}},
+            "updated_at": "2026-12-03T10:00:00+00:00",
+        }
+        with patch("main._load_panel_state", return_value=(77, "home")), \
+             patch("main._load_panel_owner", return_value="12345"), \
+             patch("main.is_bot_admin", return_value=False), \
+             patch("main.market_snapshot", return_value=snapshot), \
+             patch("main.group_vip_active", return_value=True), \
+             patch("main.market_enabled", return_value=True):
+            handled = main.handle_panel_callback(bot, self.callback("global_prices", chat_type="group"))
+        self.assertTrue(handled)
+        self.assertIn("بیت‌کوین", bot.edits[-1][2])
+        callbacks = [b.get("callback_data") for row in bot.edits[-1][3]["reply_markup"]["inline_keyboard"] for b in row]
+        self.assertIn("mg:global_prices_refresh", callbacks)
+        self.assertIn("mg:market_toggle", callbacks)
+
+    def test_market_toggle_requires_group_admin_and_changes_setting(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), \
+             patch("main._load_panel_owner", return_value="12345"), \
+             patch("main.is_bot_admin", return_value=False), \
+             patch("main.is_group_admin", return_value=True), \
+             patch("main.toggle_market_enabled", return_value=False) as toggle, \
+             patch("main.group_vip_active", return_value=True), \
+             patch("main.market_enabled", return_value=False), \
+             patch("main.market_snapshot", return_value={"crypto": {"quotes": {}}, "iran": {"quotes": {}}, "updated_at": "now"}):
+            handled = main.handle_panel_callback(bot, self.callback("market_toggle", chat_type="group"))
+        self.assertTrue(handled)
+        toggle.assert_called_once_with(12345)
+        self.assertIn("پاسخ خودکار بازار: خاموش", str(bot.edits[-1][3]["reply_markup"]))
+
+    def test_vip_diamond_button_redeems_subscription_for_group_admin(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), \
+             patch("main._load_panel_owner", return_value="12345"), \
+             patch("main.is_bot_admin", return_value=False), \
+             patch("main.is_group_admin", return_value=True), \
+             patch("main.redeem_group_subscription", return_value={
+                 "ok": True, "days": 90, "cost": 800, "balance": 120,
+             }) as redeem:
+            handled = main.handle_panel_callback(bot, self.callback("vipdiamond:3", chat_type="group"))
+        self.assertTrue(handled)
+        redeem.assert_called_once_with(main.DB_PATH, 12345, 12345, 3)
+        self.assertTrue(any("800" in item[0][1] for item in bot.sent))
 
 
 if __name__ == "__main__":
