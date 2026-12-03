@@ -62,7 +62,7 @@ def record_group_activity(bot, message):
             try:
                 bot.send_message(
                     chat_id,
-                    f"👋 خوش آمدی، {mention}!\\nبه جمع ما در 『 Masih Hackring 』 خوش اومدی 🌟",
+                    f"👋 خوش آمدی، {mention}!\nبه جمع ما در 『 Masih Hackring 』 خوش اومدی 🌟",
                     parse_mode="HTML",
                 )
             except Exception:
@@ -75,7 +75,7 @@ def record_group_activity(bot, message):
         member_id = left.get("id")
         mention = f'<a href="tg://user?id={html.escape(str(member_id), quote=True)}">{name}</a>' if member_id is not None else f"<b>{name}</b>"
         try:
-            bot.send_message(chat_id, f"🚪 {mention} از گروه خارج شد.\\n『 Masih Hackring 』", parse_mode="HTML")
+            bot.send_message(chat_id, f"🚪 {mention} از گروه خارج شد.\n『 Masih Hackring 』", parse_mode="HTML")
         except Exception:
             log.exception("Could not send leave message for member in chat %s", chat_id)
 
