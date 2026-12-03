@@ -6,8 +6,8 @@ from unittest.mock import patch
 
 import database
 from advanced_group_features import (
-    add_alias, alias_limit, create_daily_report_card, get_aliases,
-    group_vip_active, record_message_event, remove_alias,
+    add_alias, alias_limit, create_daily_report_card,
+    group_vip_active, handle_alias_admin_command, record_message_event, remove_alias,
     resolve_custom_alias, _report_metrics,
 )
 
@@ -45,6 +45,23 @@ class AdvancedGroupFeatureTests(unittest.TestCase):
             db.execute("UPDATE groups SET vip_renewals=3 WHERE chat_id=?", ("-100",))
         self.assertEqual(alias_limit("-100"), 8)
         self.assertTrue(add_alias("-100", "mute", "ساکتش‌کن")[0])
+
+    def test_admin_can_add_custom_command_with_multiword_command_name(self):
+        class FakeBot:
+            def __init__(self):
+                self.sent = []
+            def send_message(self, chat_id, text, **kwargs):
+                self.sent.append((chat_id, text, kwargs))
+        bot = FakeBot()
+        message = {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 55},
+            "text": "افزودن نام رفع سکوت آزادش‌کن",
+        }
+        with patch("moderation_service.is_group_admin", return_value=True):
+            self.assertTrue(handle_alias_admin_command(bot, message))
+        self.assertEqual(resolve_custom_alias("-100", "آزادش‌کن"), "unmute")
+        self.assertIn("ذخیره شد", bot.sent[0][1])
 
     def test_alias_remove_keeps_original_command_unaffected(self):
         self.assertTrue(add_alias("-100", "unmute", "آزادش‌کن")[0])
