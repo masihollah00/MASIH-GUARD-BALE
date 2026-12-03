@@ -1043,7 +1043,7 @@ def vip_page_text(page):
     lines = [
         "<b>👑 کاتالوگ توسعه VIP | MASIH GUARD</b>",
         "━━━━━━━━━━━━━━━━━━",
-        "۲۰۰ قابلیت پیشنهادی در ۱۰ بخش؛ موارد این فهرست هنوز فعال نیستند و با برچسب «در صف توسعه» نمایش داده می‌شوند.",
+        "۲۰۰ قابلیت در ۱۰ بخش؛ وضعیت هر مورد جداگانه مشخص شده است. فقط قابلیت‌های متصل و آزموده‌شده فعال اعلام می‌شوند.",
         f"<b>صفحه {page + 1}/20 · قابلیت‌های {start + 1} تا {start + len(entries)}</b>",
     ]
     current = None
@@ -1052,7 +1052,8 @@ def vip_page_text(page):
             current = item["category"]
             lines.append("")
             lines.append("<b>" + current + "</b>")
-        lines.append(f"🕓 <b>{item['id']:03d}.</b> {item['title']} — <i>در صف توسعه</i>")
+        status = "🟢 فعال در این نسخه" if item["id"] in (21, 22) else "🕓 در صف توسعه"
+        lines.append(f"{status} · <b>{item['id']:03d}.</b> {item['title']}")
     lines += ["", "برای درخواست پیاده‌سازی، از بخش «پشتیبانی» درخواست قابلیت ثبت کن."]
     return "\n".join(lines)
 
