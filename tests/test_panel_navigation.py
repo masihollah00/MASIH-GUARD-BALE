@@ -18,6 +18,7 @@ class FakeBot:
     def __init__(self):
         self.edits = []
         self.sent = []
+        self.photos = []
         self.acknowledged = []
         self.callback_answers = []
         self.fail_edit = False
@@ -34,6 +35,9 @@ class FakeBot:
 
     def delete_message(self, chat_id, message_id):
         self.deleted.append((chat_id, message_id))
+
+    def send_photo(self, chat_id, photo, **kwargs):
+        self.photos.append((chat_id, photo, kwargs))
 
     def send_message(self, *args, **kwargs):
         self.sent.append((args, kwargs))
@@ -195,6 +199,40 @@ class PanelNavigationTests(unittest.TestCase):
             rejected = main.reject_non_controller_panel_callback(bot, callback)
         self.assertFalse(rejected)
         self.assertEqual(bot.callback_answers, [])
+
+    def test_every_main_panel_callback_opens_a_working_section(self):
+        callback_data = [
+            button["callback_data"]
+            for row in main.PANEL_INLINE_KEYBOARD["inline_keyboard"]
+            for button in row
+            if "callback_data" in button
+        ]
+        for data in callback_data:
+            with self.subTest(callback=data):
+                bot = FakeBot()
+                with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
+                    handled = main.handle_panel_callback(bot, self.callback(data.split(":", 1)[1]))
+                self.assertTrue(handled)
+                self.assertTrue(bot.edits, f"{data} did not update the panel")
+
+    def test_media_section_exposes_real_queue_controls(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
+            main.handle_panel_callback(bot, self.callback("media", chat_type="group"))
+        keyboard = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
+        callback_values = [button.get("callback_data") for row in keyboard for button in row]
+        self.assertIn("md:play", callback_values)
+        self.assertIn("md:next", callback_values)
+        self.assertIn("md:list", callback_values)
+        self.assertIn("md:stop", callback_values)
+
+    def test_fortune_panel_button_sends_an_image(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False), patch("main.access_status", return_value=(True, None)), patch("main.create_fortune_card", return_value=("/tmp/fortune-test.png", "فال آزمایشی", "متن")), patch("main.os.remove"):
+            handled = main.handle_panel_callback(bot, self.callback("fortune", chat_type="group"))
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.photos), 1)
+        self.assertEqual(bot.photos[0][0], 12345)
 
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
