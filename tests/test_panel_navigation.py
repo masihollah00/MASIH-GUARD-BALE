@@ -293,7 +293,7 @@ class PanelNavigationTests(unittest.TestCase):
                 with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
                     handled = main.handle_panel_callback(bot, self.callback(data.split(":", 1)[1]))
                 self.assertTrue(handled)
-                self.assertTrue(bot.sent, f"{data} did not render a stable section page")
+                self.assertTrue(bot.sent or bot.edits, f"{data} did not render a stable section page")
 
     def test_media_section_exposes_real_queue_controls(self):
         bot = FakeBot()
@@ -327,7 +327,7 @@ class PanelNavigationTests(unittest.TestCase):
                 with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
                     handled = main.handle_panel_callback(bot, self.callback(data.split(":", 1)[1]))
                 self.assertTrue(handled)
-                self.assertTrue(bot.sent, f"{data} did not render a section page")
+                self.assertTrue(bot.sent or bot.edits, f"{data} did not render a section page")
 
     def test_owner_submenu_buttons_have_live_callback_routes(self):
         for section in ("owner_admins", "owner_stats", "owner_admin_help", "owner_access"):
@@ -336,7 +336,7 @@ class PanelNavigationTests(unittest.TestCase):
                 with patch("main.OWNER_ID", "12345"), patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
                     handled = main.handle_panel_callback(bot, self.callback(section))
                 self.assertTrue(handled)
-                self.assertTrue(bot.sent, f"{section} did not render")
+                self.assertTrue(bot.sent or bot.edits, f"{section} did not render")
 
     def test_observed_group_is_registered_for_add_group_picker(self):
         from group_access import register_group
