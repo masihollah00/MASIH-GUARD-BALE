@@ -1054,17 +1054,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
-    # A bare "ربات" is a conversational call; panel commands stay explicit.
-    if lowered in {"ربات", "ربات جونم", "ربات کجایی"}:
-        call_reply = (
-            "جونم مسیح! 😎🔥 چی می‌خوای؟ بگو ببینم چه کاری برات انجام بدم."
-            if is_owner else
-            "جانم! 🤖 بفرمایید، چه کمکی از دستم برمی‌آید؟"
-        )
-        bot.send_message(chat_id, call_reply)
-        return
-
-    if lowered in {"پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
+     if lowered in {"پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
         send_public_panel(bot, chat_id, uid)
         return
 
@@ -1242,26 +1232,11 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
 
-    # In groups, reply only when explicitly addressed to avoid flooding the chat.
-    if chat.get("type") in ("group", "supergroup"):
-        addressed_text = extract_addressed_text(message, BALE_BOT_USERNAME.lstrip("@"))
-        if addressed_text is not None:
-            if not ensure_group_trial(bot, message):
-                return
-            bot.send_message(chat_id, reply_for_text(addressed_text, owner=is_owner), parse_mode="HTML")
-            log_action(uid, "native_bot_reply_group", addressed_text[:150])
-            return
-
-    # Private conversation uses the bot's own offline responder, without an AI provider.
+     # Private conversation uses the bot's own offline responder, without an AI provider.
     active, _ = access_status(uid)
     if not active and not is_owner:
-        # Basic conversation and public help remain available without a trial.
-        # Premium commands and entertainment actions still require activation.
-        if text and not text.startswith("/") and "فال" not in text:
-            bot.send_message(chat_id, reply_for_text(text, owner=is_owner), parse_mode="HTML")
-            log_action(uid, "native_bot_public_reply", text[:150])
-            return
-        if text.startswith("/") or "فال" in text:
+        # Only recognized commands receive a response; ordinary chat stays silent.
+        if text.startswith("/") or lowered == "فال":
             bot.send_message(
                 chat_id,
                 "⛔ برای استفاده از این قابلیت، ابتدا /start را بزنید یا اشتراک را تمدید کنید.",
@@ -1290,7 +1265,7 @@ def handle_message(bot, message):
 
 
     # A standalone fortune request returns a designed Persian image card.
-    if "فال" in text:
+    if lowered in {"فال", "/fortune"}:
         card_path = None
         try:
             card_path, title, fortune = create_fortune_card()
@@ -1318,18 +1293,7 @@ def handle_message(bot, message):
                     pass
         return
 
-    # Native bot conversation: no assistant model, external AI key or API call.
-    if text and not text.startswith("/"):
-        question = text
-        normalized_question = normalize(question)
-        for trigger in ("ربات",):
-            normalized_trigger = normalize(trigger)
-            if normalized_question.startswith(normalized_trigger):
-                question = question[len(trigger):].strip(" ،:؛؟!?-")
-                break
-        bot.send_message(chat_id, reply_for_text(question, owner=is_owner), parse_mode="HTML")
-        log_action(uid, "native_bot_reply_private", question[:300])
-        return
+    # Unknown ordinary chat messages are intentionally ignored. Only known commands respond.
 
     if text.startswith("/"):
         bot.send_message(chat_id, "این فرمان در نسخه فعلی فعال نیست. برای دیدن فرمان‌های موجود /help را بزنید.")
