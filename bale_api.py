@@ -20,7 +20,7 @@ class BaleClient:
         response = self.session.post(
             API_BASE.format(token=self.token, method=method),
             json=payload,
-            timeout=40,
+            timeout=65 if method == "getUpdates" else 40,
         )
         response.raise_for_status()
         data = response.json()
