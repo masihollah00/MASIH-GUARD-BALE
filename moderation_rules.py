@@ -92,7 +92,7 @@ def detect_violation(message, flags):
     if flags.get("caps_spam") and len(letters) >= 20 and sum(c.isupper() for c in letters)/len(letters) > .85: return "caps_spam"
     if flags.get("emoji_spam") and len(EMOJI_RE.findall(raw)) >= 18: return "emoji_spam"
     if flags.get("forward") and any(message.get(k) for k in ("forward_origin","forward_from","forward_from_chat","forward_sender_name")): return "forward"
-    if flags.get("files") and any(str(message.get(k,{}).get("file_name","")).casefold().endswith(DANGEROUS_SUFFIXES) for k in ("document","audio","video")): return "files"
+    if flags.get("files") and any(str(((message.get(k) or {}).get("file_name") or "")).casefold().endswith(DANGEROUS_SUFFIXES) for k in ("document","audio","video")): return "files"
     if flags.get("gambling") and any(x in text for x in GAMBLING_WORDS): return "gambling"
     if flags.get("crypto") and any(x in text for x in CRYPTO_WORDS): return "crypto"
     if flags.get("giveaway") and any(x in text for x in GIVEAWAY_WORDS): return "giveaway"
