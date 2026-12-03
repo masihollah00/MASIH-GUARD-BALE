@@ -86,6 +86,23 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.edits[0][1], 77)
         self.assertEqual(bot.edits[0][2], main.PUBLIC_PANEL_TEXT)
 
+    def test_add_group_button_opens_empty_group_picker_in_same_message(self):
+        bot = FakeBot()
+        db = __import__("unittest").mock.MagicMock()
+        db.__enter__.return_value = db
+        db.execute.return_value.fetchall.return_value = []
+        with patch("main.connect", return_value=db), patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, self.callback("add_group"))
+
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.sent, [])
+        self.assertIn("هنوز گروهی", bot.edits[0][2])
+        self.assertEqual(
+            bot.edits[0][3]["reply_markup"]["inline_keyboard"][0][0]["url"],
+            main.BALE_PROFILE_URL,
+        )
+
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
 
