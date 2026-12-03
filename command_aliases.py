@@ -11,6 +11,11 @@ def _norm(value):
 # Each entry maps a natural Persian phrase to the existing internal handler command.
 # The internal command remains unchanged, so old features and stored data are preserved.
 ALIASES = [
+    ("راهنما", "/help"),
+    ("آیدی من", "/myid"),
+    ("وضعیت حساب", "/status"),
+    ("پینگ", "/ping"),
+    ("آمار سامانه", "/owner_stats"),
     ("نمایش درخواست‌های ویژه", "/viporders"),
     ("فهرست درخواست‌های ویژه", "/viporders"),
     ("رد درخواست ویژه ", "/vipreject "),
@@ -130,8 +135,8 @@ def translate_persian_command(text):
         key = _norm(phrase)
         if phrase.endswith(" "):
             if normalized == key or normalized.startswith(key + " "):
-                tail = raw[len(phrase):].translate(_TRANSLATION).strip()
-                return command + tail
+                tail = normalized[len(key):].strip().translate(_TRANSLATION)
+                return command + (" " + tail if tail else "")
         elif normalized == key:
             return command
     return raw
