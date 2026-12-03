@@ -197,8 +197,9 @@ def _provider_snapshot(provider, fetcher, force=False):
     age = (now - newest).total_seconds() if newest else None
     last_fetch = _last_fetch(provider)
     since_fetch = (now - last_fetch).total_seconds() if last_fetch else None
-    if cached and age is not None and age < CACHE_SECONDS and not force:
-        return {"quotes": cached, "cached": True, "stale": False, "age_seconds": int(age)}
+    if cached and since_fetch is not None and since_fetch < CACHE_SECONDS and not force:
+        return {"quotes": cached, "cached": True,
+                "stale": bool(age is None or age > STALE_SECONDS), "age_seconds": int(age or 0)}
     if force and cached and since_fetch is not None and since_fetch < FORCE_COOLDOWN_SECONDS:
         return {"quotes": cached, "cached": True, "stale": bool(age is None or age > STALE_SECONDS),
                 "rate_limited": True, "age_seconds": int(age or 0)}
