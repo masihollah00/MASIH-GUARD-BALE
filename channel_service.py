@@ -1,5 +1,6 @@
 """Channel post moderation and owner-only channel operations for Bale."""
 import logging
+import html
 from moderation_service import _ADULT_TERMS, _BAD_LANGUAGE, _AD_TERMS, _URL_RE, _norm
 
 log=logging.getLogger("masih-channel")
@@ -29,39 +30,82 @@ def handle_channel_post(bot,post):
         log.exception("Cannot remove channel post; check bot administrator delete permission")
     return True
 
-def owner_channel_command(bot,chat_id,text):
-    """Run a small set of explicit channel operations from the owner's private chat."""
-    parts=text.strip().split(maxsplit=2)
-    command=parts[0].split("@",1)[0].lower()
-    if command=="/channel_info" and len(parts)>=2:
-        info=bot.get_chat(parts[1])
-        title=info.get("title") or info.get("first_name") or parts[1]
-        username=info.get("username") or "ندارد"
-        kind=info.get("type") or "نامشخص"
-        cid=info.get("id") or parts[1]
-        bot.send_message(chat_id,f"📢 <b>اطلاعات کانال</b>\nنام: {title}\nشناسه: <code>{cid}</code>\nشناسه کاربری: @{username if username!='ندارد' else username}\nنوع: {kind}",parse_mode="HTML")
+def owner_channel_command(bot, chat_id, text):
+    """Run explicit channel operations from the owner's private chat."""
+    parts = text.strip().split(maxsplit=2)
+    if not parts:
+        return False
+    command = parts[0].split("@", 1)[0].lower()
+
+    if command == "/channel_info":
+        if len(parts) < 2:
+            bot.send_message(chat_id, "فرمت: /channel_info @channel")
+            return True
+        info = bot.get_chat(parts[1])
+        title = info.get("title") or info.get("first_name") or parts[1]
+        username = info.get("username") or "ندارد"
+        kind = info.get("type") or "نامشخص"
+        cid = info.get("id") or parts[1]
+        bot.send_message(
+            chat_id,
+            f"📢 <b>اطلاعات کانال</b>\\n"
+            f"نام: {html.escape(str(title))}\\n"
+            f"شناسه: <code>{html.escape(str(cid))}</code>\\n"
+            f"شناسه کاربری: {html.escape('@' + str(username) if username != 'ندارد' else username)}\\n"
+            f"نوع: {html.escape(str(kind))}",
+            parse_mode="HTML",
+        )
         return True
-    if command=="/channel_post" and len(parts)>=3 and "|" in parts[2]:
-        target,body=parts[2].split("|",1)
-        target=target.strip();body=body.strip()
-        if not body:bot.send_message(chat_id,"متن پست خالی است.");return True
-        sent=bot.send_message(target,body)
-        mid=(sent or {}).get("message_id","ثبت شد")
-        bot.send_message(chat_id,f"✅ ارسال پست به {target} انجام شد. شناسه پیام: {mid}")
+
+    if command == "/channel_post":
+        if len(parts) < 3:
+            bot.send_message(chat_id, "فرمت: /channel_post @channel | متن پست")
+            return True
+        target = parts[1].strip()
+        payload = parts[2].strip()
+        # With split(maxsplit=2), the documented syntax leaves the pipe at
+        # the beginning of parts[2]. Never try to derive the destination from it.
+        body = payload.split("|", 1)[1].strip() if "|" in payload else payload
+        if not target or not body:
+            bot.send_message(chat_id, "فرمت: /channel_post @channel | متن پست")
+            return True
+        sent = bot.send_message(target, body)
+        mid = (sent or {}).get("message_id", "ثبت شد")
+        bot.send_message(chat_id, f"✅ ارسال پست به {target} انجام شد. شناسه پیام: {mid}")
         return True
-    if command=="/channel_delete" and len(parts)>=3:
-        target,mid=parts[1],parts[2]
-        if not mid.isdigit():bot.send_message(chat_id,"شناسه پیام باید عددی باشد.");return True
-        bot.delete_message(target,int(mid));bot.send_message(chat_id,"✅ درخواست حذف پست به بله ارسال شد.")
+
+    if command == "/channel_delete":
+        if len(parts) < 3:
+            bot.send_message(chat_id, "فرمت: /channel_delete @channel MESSAGE_ID")
+            return True
+        target, mid = parts[1], parts[2]
+        if not mid.isdigit():
+            bot.send_message(chat_id, "شناسه پیام باید عددی باشد.")
+            return True
+        bot.delete_message(target, int(mid))
+        bot.send_message(chat_id, "✅ درخواست حذف پست به بله ارسال شد.")
         return True
-    if command=="/channel_pin" and len(parts)>=3:
-        target,mid=parts[1],parts[2]
-        if not mid.isdigit():bot.send_message(chat_id,"شناسه پیام باید عددی باشد.");return True
-        bot.pin_chat_message(target,int(mid),disable_notification=True)
-        bot.send_message(chat_id,"✅ درخواست سنجاق پست انجام شد.")
+
+    if command == "/channel_pin":
+        if len(parts) < 3:
+            bot.send_message(chat_id, "فرمت: /channel_pin @channel MESSAGE_ID")
+            return True
+        target, mid = parts[1], parts[2]
+        if not mid.isdigit():
+            bot.send_message(chat_id, "شناسه پیام باید عددی باشد.")
+            return True
+        bot.pin_chat_message(target, int(mid), disable_notification=True)
+        bot.send_message(chat_id, "✅ درخواست سنجاق پست انجام شد.")
         return True
-    if command=="/channel_unpin" and len(parts)>=2:
-        target=parts[1];mid=int(parts[2]) if len(parts)>=3 and parts[2].isdigit() else None
-        bot.unpin_chat_message(target,mid);bot.send_message(chat_id,"✅ درخواست برداشتن سنجاق انجام شد.")
+
+    if command == "/channel_unpin":
+        if len(parts) < 2:
+            bot.send_message(chat_id, "فرمت: /channel_unpin @channel [MESSAGE_ID]")
+            return True
+        target = parts[1]
+        mid = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else None
+        bot.unpin_chat_message(target, mid)
+        bot.send_message(chat_id, "✅ درخواست برداشتن سنجاق انجام شد.")
         return True
+
     return False
