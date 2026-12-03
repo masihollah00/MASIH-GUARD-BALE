@@ -216,11 +216,38 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 💬 <b>ربات بهتر از این دیدید؟ بگید؛ همین ربات رو بهتون می‌دم!</b>"""
 
 
+# Keep one main panel message per chat during the running process.
+# Repeated taps on the persistent "پنل" button reuse this message instead of
+# creating an unlimited stack of identical menus.
+PANEL_MESSAGE_IDS = {}
+PANEL_MESSAGE_SECTIONS = {}
+
+
 def send_public_panel(bot, chat_id):
-    bot.send_message(
+    key = str(chat_id)
+    existing_id = PANEL_MESSAGE_IDS.get(key)
+    if existing_id:
+        if PANEL_MESSAGE_SECTIONS.get(key) == "home":
+            return
+        try:
+            bot.edit_message_text(
+                chat_id, existing_id, PUBLIC_PANEL_TEXT,
+                parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
+            )
+            PANEL_MESSAGE_SECTIONS[key] = "home"
+            return
+        except Exception:
+            log.warning("Stored panel message is no longer editable; creating one replacement", exc_info=True)
+            PANEL_MESSAGE_IDS.pop(key, None)
+            PANEL_MESSAGE_SECTIONS.pop(key, None)
+
+    result = bot.send_message(
         chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML",
         reply_markup=PANEL_INLINE_KEYBOARD,
     )
+    if isinstance(result, dict) and result.get("message_id") is not None:
+        PANEL_MESSAGE_IDS[key] = result["message_id"]
+        PANEL_MESSAGE_SECTIONS[key] = "home"
 
 
 def handle_panel_callback(bot, callback):
@@ -235,6 +262,8 @@ def handle_panel_callback(bot, callback):
     chat = message.get("chat") or {}
     chat_id = chat.get("id") or uid
     message_id = message.get("message_id")
+    if chat_id is not None and message_id is not None:
+        PANEL_MESSAGE_IDS[str(chat_id)] = message_id
     sender_username = str(actor.get("username") or actor.get("user_name") or "").lstrip("@").casefold()
     is_owner = bool(
         (OWNER_ID and str(uid) == str(OWNER_ID))
@@ -258,6 +287,8 @@ def handle_panel_callback(bot, callback):
             kwargs["parse_mode"] = parse_mode
         try:
             bot.edit_message_text(chat_id, message_id, body, **kwargs)
+            PANEL_MESSAGE_IDS[str(chat_id)] = message_id
+            PANEL_MESSAGE_SECTIONS[str(chat_id)] = section
         except Exception:
             log.exception("Could not update existing panel message")
 
