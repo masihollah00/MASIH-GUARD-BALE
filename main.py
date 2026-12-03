@@ -252,7 +252,7 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/help"):
-        bot.send_message(chat_id, HELP, parse_mode="HTML")
+        bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=ADD_BOT_KEYBOARD)
         return
 
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
