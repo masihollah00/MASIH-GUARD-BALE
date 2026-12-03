@@ -297,8 +297,7 @@ def send_public_panel(bot, chat_id):
         reply_markup=PANEL_INLINE_KEYBOARD,
     )
     if isinstance(result, dict) and result.get("message_id") is not None:
-        PANEL_MESSAGE_IDS[key] = result["message_id"]
-        PANEL_MESSAGE_SECTIONS[key] = "home"
+        _save_panel_state(chat_id, result["message_id"], "home")
 
 
 def handle_panel_callback(bot, callback):
