@@ -1333,6 +1333,12 @@ def main():
                     "other"
                 )
                 log.info("Received update_id=%s kind=%s", next_offset - 1, HEALTH_STATE["last_update_kind"])
+                # Advance the polling cursor for every update before any handler
+                # can continue to the next loop iteration. Otherwise callback
+                # branches using "continue" replay the same callback forever.
+                offset = next_offset
+                set_poll_offset(offset)
+                HEALTH_STATE["updates"] += 1
                 callback = update.get("callback_query")
                 if callback:
                     try:
@@ -1369,10 +1375,8 @@ def main():
                         handle_message(bot, message)
                     except Exception:
                         log.exception("Message handler failed")
-                # Acknowledge only after all handlers have had their chance.
-                offset = next_offset
-                set_poll_offset(offset)
-                HEALTH_STATE["updates"] += 1
+                # The update cursor was advanced before dispatch so callback
+                # "continue" branches cannot cause the same update to replay.
             try:
                 mafia_tick(bot)
             except Exception:
