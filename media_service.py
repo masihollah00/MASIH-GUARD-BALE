@@ -45,6 +45,15 @@ def handle_message(bot,message):
             media=doc;kind="audio" if mime.startswith("audio/") else "video"
             title=doc.get("file_name") or ("فایل صوتی" if kind=="audio" else "فایل ویدئویی")
     if not media:return False
+    if kind=="video":
+        try:
+            from vision_moderation import inspect_message
+            screened=inspect_message(bot,message)
+        except Exception:
+            screened=None
+        if screened is not False:
+            _say(bot,chat_id,"⛔ پخش ویدئو تا زمانی که بررسی تصویری امن و فعال نباشد انجام نمی‌شود. مالک باید AI_API_KEY و مدل بینایی را در Render تنظیم کند.")
+            return True
     file_id=media.get("file_id")
     if not file_id:return False
     with _db() as db:
