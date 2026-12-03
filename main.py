@@ -522,6 +522,34 @@ def handle_panel_callback(bot, callback):
 
     section = data.split(":", 1)[1]
 
+    # A dedicated, idempotent Back route. It always edits the one stored root
+    # message (never the callback's possibly stale/legacy detail message).
+    if section in ("home", "back"):
+        if stored_message_id is None:
+            log.error("Back pressed but no root panel message is stored")
+            return True
+        try:
+            bot.edit_message_text(
+                chat_id,
+                stored_message_id,
+                PUBLIC_PANEL_TEXT,
+                parse_mode="HTML",
+                reply_markup=PANEL_INLINE_KEYBOARD,
+            )
+        except Exception as exc:
+            error_text = str(exc).casefold()
+            if "message is not modified" not in error_text:
+                log.warning("Could not restore root panel on Back; no replacement sent", exc_info=True)
+                return True
+        _save_panel_state(chat_id, stored_message_id, "home")
+        if auxiliary_message_id is not None and str(auxiliary_message_id) != str(stored_message_id):
+            try:
+                bot.delete_message(chat_id, auxiliary_message_id)
+            except Exception:
+                log.debug("Could not remove legacy auxiliary panel page after Back", exc_info=True)
+            _clear_panel_aux_message(chat_id)
+        return True
+
     def show(body, keyboard=None, parse_mode=None):
         # All panel navigation happens in the original root message.
         # This avoids a second message, scrolling/jumping, and send/delete flicker.
