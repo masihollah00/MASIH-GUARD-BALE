@@ -49,7 +49,7 @@ class PanelNavigationTests(unittest.TestCase):
     def setUpClass(cls):
         main.init_db()
         main.init_global_features_db()
-        main.init_billing_db(main.DB_PATH)
+        main.init_owner_payments_db(main.DB_PATH)
         main.init_diamond_db(main.DB_PATH)
 
     def setUp(self):
