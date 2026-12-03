@@ -102,15 +102,6 @@ CREATOR_ID = "@masih_Hack"
 CREATOR_PROFILE = "https://ble.ir/masih_Hack"
 CREATOR_WEBSITE = "https://masihollah00.github.io/neon-portfolio/"
 BALE_BOT_USERNAME = "@Masihgardbot"
-# Opens the bot's public Bale profile. Adding it and granting permissions
-# must still be completed manually in Bale; this is not an automatic add API.
-BALE_PROFILE_URL = "https://ble.ir/Masihgardbot"
-ADD_BOT_KEYBOARD = {
-    "inline_keyboard": [
-        [{"text": "➕ افزودن به گروه", "url": BALE_PROFILE_URL}],
-        [{"text": "📢 افزودن به کانال", "url": BALE_PROFILE_URL}],
-    ]
-}
 PUBLIC_PANEL_KEYBOARD = {
     "keyboard": [[{"text": "پنل"}]],
     "resize_keyboard": True,
@@ -132,7 +123,6 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "بازی مافیا", "callback_data": "mg:mafia"}, {"text": "فال تصویری", "callback_data": "mg:fortune"}],
         [{"text": "تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
-        [{"text": "افزودن ربات به گروه", "callback_data": "mg:add_group"}, {"text": "افزودن ربات به کانال", "callback_data": "mg:add_channel"}],
         [{"text": "وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
@@ -150,7 +140,6 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>/status</code> — وضعیت اعتبار شخصی
 ▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات
 ▫️ <code>/myid</code> — نمایش شناسه عددی حساب برای تنظیم امن مالکیت
-▫️ دکمه‌های افزودن به گروه و کانال، صفحه رسمی ربات را باز می‌کنند؛ مرحله افزودن و اعطای دسترسی باید در خود بله تأیید شود.
 
 <b>🛡 امنیت و پاک‌سازی خودکار گروه</b>
 ▫️ حذف پیام‌های دارای اشاره به محتوای بزرگسال و نامناسب
@@ -479,38 +468,16 @@ def handle_panel_callback(bot, callback):
             )
 
     section = data.split(":", 1)[1]
-    if section == "add_channel":
-        show(
-            "📢 <b>افزودن MASIH GUARD به کانال بله</b>\n"
-            "۱) دکمه «بازکردن صفحه بازو» را بزن.\n"
-            "۲) کانال خودت را باز کن و وارد مدیریت کانال شو.\n"
-            "۳) بخش مدیران / افزودن مدیر را باز کن و <code>@Masihgardbot</code> را انتخاب کن.\n"
-            "۴) مجوز «ارسال پیام» را فعال کن؛ برای سنجاق یا حذف پست، مجوز مربوط را هم بده.\n"
-            "۵) پس از افزودن، یک پست آزمایشی یا فرمان مدیریتی را اجرا کن.\n\n"
-            "⚠️ لینک بله فقط صفحه بازو را باز می‌کند؛ افزودن نهایی و تأیید مجوزها باید داخل خود بله انجام شود.",
-            {"inline_keyboard": [
-                [{"text": "📢 بازکردن صفحه بازو", "url": BALE_PROFILE_URL}],
-                [{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}],
-            ]}, "HTML",
-        )
-        return True
-    if section == "add_group":
-        if not message_id:
-            return True
+    if section == "groups":
         with connect() as db:
             rows = db.execute(
                 "SELECT chat_id,title FROM groups ORDER BY title COLLATE NOCASE LIMIT 30"
             ).fetchall()
         if not rows:
-            keyboard = {"inline_keyboard": [
-                [{"text": "➕ بازکردن صفحه بازو برای افزودن", "url": BALE_PROFILE_URL}],
-                [{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}],
-            ]}
             show(
-                "📂 هنوز گروهی در فهرست ربات ثبت نشده است.\n"
-                "صفحه بازو را باز کن و از منوی آن «افزودن به گروه» را بزن. اگر این گزینه را نمی‌بینی، در @BotFather تنظیم «عضویت بازو در گروه» را فعال کن.\n"
-                "پس از افزودن، در گروه یک پیام یا فرمان برای ربات بفرست؛ نام گروه خودکار در این فهرست ثبت می‌شود.",
-                keyboard,
+                "📂 هنوز گروهی در فهرست ثبت‌شده ربات وجود ندارد.\n"
+                "پس از حضور ربات در گروه و دریافت نخستین پیام، گروه به‌صورت خودکار ثبت می‌شود.",
+                PANEL_BACK_KEYBOARD,
             )
         else:
             rows_keyboard = [
@@ -518,13 +485,10 @@ def handle_panel_callback(bot, callback):
                   "callback_data": "mg:pickgroup:" + str(row["chat_id"])}]
                 for row in rows
             ]
-            rows_keyboard.append([{"text": "➕ افزودن گروه جدید", "url": BALE_PROFILE_URL}])
-            rows_keyboard.append([{"text": "📢 راهنمای افزودن به کانال", "callback_data": "mg:add_channel"}])
             rows_keyboard.append([{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}])
             show(
-                "📂 <b>فهرست گروه‌های شناخته‌شده</b>\n"
-                "گروهی را انتخاب کن. فهرست از این پس با اولین پیام دریافتی ربات در هر گروه به‌روزرسانی می‌شود؛ "
-                "ربات نمی‌تواند فهرست خصوصی همه گروه‌های حساب تو را از بله دریافت کند.",
+                "📂 <b>فهرست گروه‌های ثبت‌شده</b>\n"
+                "یک گروه را برای مشاهده جزئیات انتخاب کن.",
                 {"inline_keyboard": rows_keyboard}, "HTML",
             )
         return True
@@ -537,7 +501,7 @@ def handle_panel_callback(bot, callback):
             ).fetchone()
         if not row:
             show("این گروه دیگر در فهرست ثبت‌شده وجود ندارد.", {
-                "inline_keyboard": [[{"text": "🔄 تازه‌سازی فهرست", "callback_data": "mg:add_group"}],
+                "inline_keyboard": [[{"text": "🔄 تازه‌سازی فهرست", "callback_data": "mg:groups"}],
                                     [{"text": "↩️ بازگشت", "callback_data": "mg:home"}]]
             })
         else:
@@ -547,7 +511,7 @@ def handle_panel_callback(bot, callback):
                 "برای اجرای فرمان‌های مدیریتی، وارد همین گروه شو و فرمان موردنظر را آنجا بفرست. "
                 "ربات باید در گروه حضور داشته باشد و مجوز لازم را داشته باشد.",
                 {"inline_keyboard": [
-                    [{"text": "📂 بازگشت به فهرست گروه‌ها", "callback_data": "mg:add_group"}],
+                    [{"text": "📂 بازگشت به فهرست گروه‌ها", "callback_data": "mg:groups"}],
                     [{"text": "➕ افزودن گروه جدید", "url": BALE_PROFILE_URL}],
                     [{"text": "↩️ پنل اصلی", "callback_data": "mg:home"}],
                 ]}, "HTML",
