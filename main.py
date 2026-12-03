@@ -4,6 +4,7 @@ import time
 import requests
 import html
 import os
+import signal
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
@@ -36,7 +37,21 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(message)s",
 )
 log = logging.getLogger("masih-guard-bale")
-HEALTH_STATE = {"last_poll": time.monotonic(), "last_error": "", "updates": 0}
+HEALTH_STATE = {
+    "last_poll": time.monotonic(),
+    "last_error": "",
+    "updates": 0,
+    "last_update_id": None,
+    "last_update_kind": "",
+}
+SHUTDOWN_REQUESTED = False
+
+
+def request_shutdown(signum, _frame):
+    global SHUTDOWN_REQUESTED
+    SHUTDOWN_REQUESTED = True
+    log.warning("Shutdown signal received (%s); finishing current update", signum)
+
 
 class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"]).BaseHTTPRequestHandler):
     """Minimal HTTP health endpoint required by Render Web Services."""
@@ -1175,16 +1190,28 @@ def main():
     bot = BaleClient()
     offset = get_poll_offset()
     HEALTH_STATE["last_poll"] = time.monotonic()
+    signal.signal(signal.SIGTERM, request_shutdown)
+    signal.signal(signal.SIGINT, request_shutdown)
     log.info("MASIH GUARD BALE polling started (saved offset=%s)", offset)
     retry_delay = 2
-    while True:
+    while not SHUTDOWN_REQUESTED:
         try:
             updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
             HEALTH_STATE["last_poll"] = time.monotonic()
             HEALTH_STATE["last_error"] = ""
             retry_delay = 2
             for update in updates:
+                if SHUTDOWN_REQUESTED:
+                    break
                 next_offset = int(update.get("update_id", 0)) + 1
+                HEALTH_STATE["last_update_id"] = next_offset - 1
+                HEALTH_STATE["last_update_kind"] = (
+                    "callback_query" if update.get("callback_query") else
+                    "channel_post" if (update.get("channel_post") or update.get("edited_channel_post")) else
+                    "message" if (update.get("message") or update.get("edited_message")) else
+                    "other"
+                )
+                log.info("Received update_id=%s kind=%s", next_offset - 1, HEALTH_STATE["last_update_kind"])
                 callback = update.get("callback_query")
                 if callback:
                     try:
@@ -1230,12 +1257,28 @@ def main():
             except Exception:
                 log.exception("Mafia phase scheduler failed")
         except KeyboardInterrupt:
-            break
+            SHUTDOWN_REQUESTED = True
         except Exception as exc:
-            HEALTH_STATE["last_error"] = str(exc)[:300]
-            log.exception("Polling error: %s; retrying in %s seconds", exc, retry_delay)
-            time.sleep(retry_delay)
+            safe_error = str(exc).replace(TOKEN, "[REDACTED]") if TOKEN else str(exc)
+            HEALTH_STATE["last_error"] = safe_error[:300]
+            if "terminated by other getupdates request" in safe_error.casefold():
+                log.error("Polling conflict: another process is using this Bale token. Stop the duplicate deployment.")
+            else:
+                log.error("Polling error: %s; retrying in %s seconds", safe_error[:300], retry_delay)
+            if not SHUTDOWN_REQUESTED:
+                time.sleep(retry_delay)
             retry_delay = min(60, retry_delay * 2)
+    try:
+        if hasattr(bot, "close"):
+            bot.close()
+    except Exception:
+        log.warning("Could not close Bale API session cleanly")
+    try:
+        health_server.shutdown()
+        health_server.server_close()
+    except Exception:
+        pass
+    log.info("MASIH GUARD BALE stopped cleanly")
 
 
 if __name__ == "__main__":
