@@ -19,11 +19,13 @@ class FakeBot:
         self.edits = []
         self.sent = []
         self.acknowledged = []
+        self.callback_answers = []
         self.fail_edit = False
         self.deleted = []
 
     def answer_callback(self, callback_id, *args, **kwargs):
         self.acknowledged.append(callback_id)
+        self.callback_answers.append((callback_id, args, kwargs))
 
     def edit_message_text(self, chat_id, message_id, text, **kwargs):
         self.edits.append((chat_id, message_id, text, kwargs))
@@ -39,14 +41,17 @@ class FakeBot:
 
 
 class PanelNavigationTests(unittest.TestCase):
-    def callback(self, section):
+    def callback(self, section, chat_type="private", user_id=12345):
+        main.PANEL_MESSAGE_IDS["12345"] = 77
+        main.PANEL_MESSAGE_SECTIONS["12345"] = "home"
+        main.PANEL_MESSAGE_OWNERS["12345"] = "12345"
         return {
             "id": "callback-1",
             "data": "mg:" + section,
-            "from": {"id": 12345, "username": "regular_user"},
+            "from": {"id": user_id, "username": "regular_user"},
             "message": {
                 "message_id": 77,
-                "chat": {"id": 12345, "type": "private"},
+                "chat": {"id": 12345, "type": chat_type},
             },
         }
 
@@ -77,15 +82,17 @@ class PanelNavigationTests(unittest.TestCase):
     def test_panel_button_reopens_at_bottom_without_stacking_panels(self):
         main.PANEL_MESSAGE_IDS.clear()
         main.PANEL_MESSAGE_SECTIONS.clear()
+        main.PANEL_MESSAGE_OWNERS.clear()
         bot = FakeBot()
 
-        main.send_public_panel(bot, 12345)
+        main.send_public_panel(bot, 12345, 12345)
         first_id = main.PANEL_MESSAGE_IDS["12345"]
-        main.send_public_panel(bot, 12345)
+        main.send_public_panel(bot, 12345, 12345)
 
         self.assertEqual(len(bot.sent), 2)
         self.assertEqual(bot.deleted, [(12345, first_id)])
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 79)
+        self.assertEqual(main.PANEL_MESSAGE_OWNERS["12345"], "12345")
 
     def test_add_group_button_opens_empty_group_picker_in_same_message(self):
         bot = FakeBot()
@@ -133,21 +140,34 @@ class PanelNavigationTests(unittest.TestCase):
 
         self.assertEqual(bot.sent, [])
 
-    def test_panel_text_in_group_is_silent(self):
+    def test_panel_text_in_group_publishes_panel_for_command_sender(self):
         bot = FakeBot()
         message = {
             "text": "پنل",
             "chat": {"id": -100, "type": "group"},
             "from": {"id": 12345, "username": "regular_user"},
         }
-        with patch("main.upsert_user"), patch("main.record_new_members"), \
-             patch("main.moderate_group_content", return_value=False), \
-             patch("main.handle_group_message", return_value=False), \
-             patch("main.send_public_panel") as panel:
+        with patch("main.upsert_user"), patch("main.record_new_members"), patch("main.moderate_group_content", return_value=False), patch("main.send_public_panel") as panel:
             main.handle_message(bot, message)
+        panel.assert_called_once_with(bot, -100, 12345)
 
-        panel.assert_not_called()
+    def test_group_panel_controller_can_navigate(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, self.callback("assistant", chat_type="group"))
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.edits), 1)
+        self.assertIn("دستیار فارسی", bot.edits[0][2])
+
+    def test_other_group_member_cannot_control_panel(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"):
+            handled = main.handle_panel_callback(bot, self.callback("home", chat_type="group", user_id=98765))
+        self.assertTrue(handled)
+        self.assertEqual(bot.edits, [])
         self.assertEqual(bot.sent, [])
+        self.assertIn("فقط کاربری", bot.callback_answers[-1][1][0])
+        self.assertTrue(bot.callback_answers[-1][2].get("show_alert"))
 
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
