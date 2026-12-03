@@ -28,6 +28,7 @@ from games import handle_callback as handle_games_callback, start_game as handle
 from extended_games import handle_callback as handle_extended_games_callback, handle_message as handle_extended_games_message, menu as extended_games_menu, keyboard as extended_games_keyboard
 from media_service import handle_callback as handle_media_callback, handle_message as handle_media_message
 from channel_service import handle_channel_post, owner_channel_command
+from bot_responder import extract_addressed_text, reply_for_text
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 
 logging.basicConfig(
@@ -828,6 +829,8 @@ def handle_message(bot, message):
 
     text = (message.get("text") or "").strip()
     lowered = normalize(text)
+    sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
+    is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
     # Persian-first aliases for common account and utility commands.
     if lowered in {"راهنما", "راهنمای ربات", "دستورها", "دستورات"}:
         text = "/help"
@@ -862,9 +865,12 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/start"):
-        active, until = access_status(uid)
-        if not active:
-            active, until = start_trial_once(uid)
+        if is_owner:
+            active, until = True, None
+        else:
+            active, until = access_status(uid)
+            if not active:
+                active, until = start_trial_once(uid)
         if not active:
             bot.send_message(
                 chat_id,
@@ -876,7 +882,7 @@ def handle_message(bot, message):
         bot.send_message(
             chat_id,
             f"سلام! به <b>{html.escape(BOT_DISPLAY_NAME)}</b> خوش آمدی.\n"
-            f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n"
+            (f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n" if until else "دسترسی مالک اصلی: <b>فعال</b>\n\n")
             "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن.",
             parse_mode="HTML",
             reply_markup=PUBLIC_PANEL_KEYBOARD,
@@ -892,8 +898,6 @@ def handle_message(bot, message):
         send_public_panel(bot, chat_id, uid)
         return
 
-    sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
-    is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
     is_operator = is_owner or is_bot_admin(uid)
 
     # Persian natural-language aliases for owner-only channel tools.
@@ -985,6 +989,10 @@ def handle_message(bot, message):
         send_public_panel(bot, chat_id, uid)
         return
 
+    if text.startswith("/ping"):
+        bot.send_message(chat_id, "🟢 MASIH GUARD فعال است و پیام را دریافت می‌کند.")
+        return
+
     if text.startswith("/grant_group ") and is_owner:
         parts = text.split()
         if len(parts) == 3 and parts[1].lstrip("-").isdigit() and parts[2].isdigit():
@@ -1064,10 +1072,19 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
 
-    # Unknown ordinary messages are ignored. The old blanket access gate
-    # replied to every chat message and was the main source of unwanted spam.
+    # In groups, reply only when explicitly addressed to avoid flooding the chat.
+    if chat.get("type") in ("group", "supergroup"):
+        addressed_text = extract_addressed_text(message, BALE_BOT_USERNAME.lstrip("@"))
+        if addressed_text is not None:
+            if not ensure_group_trial(bot, message):
+                return
+            bot.send_message(chat_id, reply_for_text(addressed_text), parse_mode="HTML")
+            log_action(uid, "native_bot_reply_group", addressed_text[:150])
+            return
+
+    # Private conversation uses the bot's own offline responder, without an AI provider.
     active, _ = access_status(uid)
-    if not active:
+    if not active and not is_owner:
         if text.startswith("/") or "فال" in text or "هوش" in lowered or "دستیار" in lowered:
             bot.send_message(
                 chat_id,
@@ -1081,10 +1098,6 @@ def handle_message(bot, message):
 
     if text.startswith("/calendar") or text.startswith("/date"):
         send_calendar(bot, chat_id)
-        return
-
-    if text.startswith("/ping"):
-        bot.send_message(chat_id, "🟢 ربات فعال است.")
         return
 
     if handle_mafia_message(bot, message):
@@ -1129,16 +1142,17 @@ def handle_message(bot, message):
                     pass
         return
 
-    # Mentioning either keyword invokes the assistant, even without a slash command.
-    if "هوش" in lowered or "دستیار" in lowered:
+    # Native bot conversation: no assistant model, external AI key or API call.
+    if text and not text.startswith("/"):
         question = text
-        for trigger in ("هوش مصنوعی", "هوش", "دستیار"):
-            question = question.replace(trigger, "", 1)
-        question = question.strip(" ،:؛؟!?")
-        if not question:
-            question = "خودت را معرفی کن و بگو چه کمک‌هایی می‌توانی ارائه بدهی."
-        bot.send_message(chat_id, ask_ai(question), parse_mode="HTML")
-        log_action(uid, "ai_assistant", question[:300])
+        normalized_question = normalize(question)
+        for trigger in ("هوش مصنوعی", "هوش", "دستیار", "ربات"):
+            normalized_trigger = normalize(trigger)
+            if normalized_question.startswith(normalized_trigger):
+                question = question[len(trigger):].strip(" ،:؛؟!?-")
+                break
+        bot.send_message(chat_id, reply_for_text(question), parse_mode="HTML")
+        log_action(uid, "native_bot_reply_private", question[:300])
         return
 
     if text.startswith("/"):
