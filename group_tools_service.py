@@ -111,11 +111,14 @@ def record_group_activity(bot, message):
         if settings.get("welcome_enabled", True):
             try:
                 _send_welcome(bot, chat_id, member, settings)
-                rules_text = str(settings.get("group_rules_text") or "").strip()
-                if rules_text and settings.get("rules_on_join", True):
-                    bot.send_message(chat_id, "📜 <b>قوانین گروه</b>\\n━━━━━━━━━━━━━━━━━━━━\\n" + html.escape(rules_text[:3500]), parse_mode="HTML")
             except Exception:
-                logging.getLogger("masih-guard-bale").exception("Formatted welcome/rules message failed")
+                logging.getLogger("masih-guard-bale").exception("Formatted welcome message failed")
+        rules_text = str(settings.get("group_rules_text") or "").strip()
+        if rules_text and settings.get("rules_on_join", True):
+            try:
+                bot.send_message(chat_id, "📜 <b>قوانین گروه</b>\\n━━━━━━━━━━━━━━━━━━━━\\n" + html.escape(rules_text[:3500]), parse_mode="HTML")
+            except Exception:
+                logging.getLogger("masih-guard-bale").exception("Group rules message failed")
     left=message.get("left_chat_member") or message.get("left_member")
     if left and not left.get("is_bot") and settings.get("goodbye_enabled", True):
         name=html.escape(str(left.get("first_name") or "یکی از اعضا"))
