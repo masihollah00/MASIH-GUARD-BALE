@@ -71,6 +71,14 @@ class NativeBotResponderTests(unittest.TestCase):
         self.assertIn("@masih_Hack", answer)
         self.assertIn("/grant USER_ID DAYS", answer)
 
+    def test_owner_reply_ends_with_requested_suffix(self):
+        answer = reply_for_text("سلام", owner=True)
+        self.assertTrue(answer.rstrip().endswith("سازنده جون"))
+
+    def test_non_owner_reply_does_not_get_owner_suffix(self):
+        answer = reply_for_text("سلام", owner=False)
+        self.assertFalse(answer.rstrip().endswith("سازنده جون"))
+
     def test_unknown_question_gets_transparent_offline_fallback(self):
         answer = reply_for_text("یک موضوع خارج از اطلاعات ربات")
         self.assertIn("موتور پاسخ‌گوی داخلی", answer)
