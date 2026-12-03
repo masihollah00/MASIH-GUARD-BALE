@@ -218,9 +218,19 @@ def handle_economy_market_message(bot,message):
         with db() as x:
             row=x.execute("SELECT * FROM mg_vip_orders WHERE id=? AND status='pending'",(int(p[1]),)).fetchone()
             if not row: send(bot,chat_id,"درخواست پیدا نشد یا قبلاً تعیین تکلیف شده."); return True
-            x.execute("UPDATE mg_vip_orders SET status='approved',approved_at=?,approved_by=? WHERE id=? AND status='pending'",(now(),str(uid),int(p[1])))
             target,days=str(row["user_id"]),int(row["days"])
-        until=grant_access(target,days)
+        try:
+            until=grant_access(target,days)
+        except Exception:
+            log.exception("VIP order activation failed")
+            send(bot,chat_id,"⚠️ فعال‌سازی اشتراک انجام نشد؛ سفارش در حالت انتظار باقی ماند.")
+            return True
+        with db() as x:
+            cur=x.execute("UPDATE mg_vip_orders SET status='approved',approved_at=?,approved_by=? WHERE id=? AND status='pending'",(now(),str(uid),int(p[1])))
+            if cur.rowcount != 1:
+                log.error("VIP order #%s changed after access grant; manual review required", p[1])
+                send(bot,chat_id,"⚠️ وضعیت سفارش هم‌زمان تغییر کرد؛ دسترسی را بررسی کن.")
+                return True
         send(bot,chat_id,f"✅ سفارش #{p[1]} تأیید شد؛ {days} روز برای <code>{target}</code> فعال شد تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}.")
         try: send(bot,target,f"🎉 اشتراک VIP شما برای {days} روز فعال شد.")
         except Exception: log.exception("VIP user notify failed")
