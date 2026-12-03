@@ -19,6 +19,8 @@ REQUEST_TIMEOUT = (5, 20)
 API_BASE = "https://payment.zarinpal.com/pg/v4/payment"
 SANDBOX_BASE = "https://sandbox.zarinpal.com/pg/v4/payment"
 
+CASH_PLANS = {1: {"days": 30, "amount_toman": 30000}, 2: {"days": 60, "amount_toman": 60000}, 3: {"days": 90, "amount_toman": 90000}}
+
 
 class BillingError(RuntimeError):
     pass
@@ -82,7 +84,8 @@ def create_payment(db_path, *, user_id, group_id, plan_key, days, amount_toman,
         raise BillingError("A public HTTPS callback URL is required")
     days = int(days)
     amount_toman = int(amount_toman)
-    if days not in (30, 60, 90) or amount_toman < 1000:
+    expected = {30: 30000, 60: 60000, 90: 90000}
+    if days not in expected or amount_toman != expected[days]:
         raise BillingError("Invalid plan duration or amount")
     amount_rial = amount_toman * 10
     order_id = uuid.uuid4().hex
