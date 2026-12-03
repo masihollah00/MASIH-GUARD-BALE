@@ -5,14 +5,16 @@ import requests
 import html
 import os
 import signal
+from datetime import datetime, timezone
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
 from config import (
     TOKEN, OWNER_ID, OWNER_USERNAME, POLL_TIMEOUT, TIMEZONE,
-    AI_API_KEY, AI_BASE_URL, AI_MODEL,
+    AI_API_KEY, AI_BASE_URL, AI_MODEL, DB_PATH,
 )
 from fortune_service import create_fortune_card
+from vip_billing import init_billing_db
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, grant_group_access, log_action, connect,
@@ -867,11 +869,51 @@ def handle_panel_callback(bot, callback):
         if not is_operator:
             show("این بخش فقط برای مالک و مدیران مجاز است.")
         else:
+            now_iso = datetime.now(timezone.utc).isoformat()
+            day_ago = (datetime.now(timezone.utc) - __import__("datetime").timedelta(days=1)).isoformat()
             with connect() as db:
                 users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                active_users = db.execute(
+                    "SELECT COUNT(*) FROM users WHERE blocked=0 AND COALESCE(access_until,trial_ends_at)>?",
+                    (now_iso,),
+                ).fetchone()[0]
+                trial_users = db.execute("SELECT COUNT(*) FROM users WHERE trial_used=1").fetchone()[0]
                 groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
+                active_groups = db.execute(
+                    "SELECT COUNT(*) FROM groups WHERE COALESCE(access_until,trial_ends_at)>?",
+                    (now_iso,),
+                ).fetchone()[0]
                 admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
-            show(f"آمار سامانه\nکاربران: {users_count}\nگروه‌ها: {groups_count}\nمدیران: {admins_count}")
+                recent_actions = db.execute(
+                    "SELECT COUNT(*) FROM audit_logs WHERE created_at>=?", (day_ago,)
+                ).fetchone()[0]
+                billing_exists = db.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='vip_orders'"
+                ).fetchone() is not None
+                paid_orders = pending_orders = 0
+                if billing_exists:
+                    paid_orders = db.execute(
+                        "SELECT COUNT(*) FROM vip_orders WHERE status='paid'"
+                    ).fetchone()[0]
+                    pending_orders = db.execute(
+                        "SELECT COUNT(*) FROM vip_orders WHERE status='pending'"
+                    ).fetchone()[0]
+            show(
+                "📊 <b>گزارش جامع سامانه</b>\n━━━━━━━━━━━━━━━━━━\n"
+                f"👤 کاربران ثبت‌شده: <b>{users_count}</b>\n"
+                f"🟢 کاربران دارای اعتبار: <b>{active_users}</b>\n"
+                f"🎟️ کاربران دارای سابقه دوره رایگان: <b>{trial_users}</b>\n"
+                f"👥 گروه‌های ثبت‌شده: <b>{groups_count}</b>\n"
+                f"🟢 گروه‌های دارای اعتبار: <b>{active_groups}</b>\n"
+                f"🛡️ مدیران ربات: <b>{admins_count}</b>\n"
+                f"🧾 عملیات ثبت‌شده در ۲۴ ساعت اخیر: <b>{recent_actions}</b>\n"
+                f"💳 پرداخت‌های تأییدشده: <b>{paid_orders}</b>\n"
+                f"⏳ پرداخت‌های در انتظار: <b>{pending_orders}</b>\n\n"
+                "این گزارش از پایگاه داده محاسبه شده و آمار نمایشی نیست."
+            , {"inline_keyboard": [
+                [{"text": "🔄 به‌روزرسانی آمار", "callback_data": "mg:owner_stats"}],
+                [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+            ]}, "HTML")
     elif section == "owner_access":
         if not is_owner:
             show("این بخش فقط برای مالک اصلی است.")
@@ -1326,6 +1368,12 @@ def main():
             "توکن را در کد یا GitHub قرار ندهید."
         )
     init_db()
+    try:
+        init_billing_db(DB_PATH)
+    except Exception:
+        # Billing storage is additive; a billing migration issue must be visible
+        # but must not silently erase or block the existing moderation database.
+        log.exception("Could not initialize VIP billing tables")
     init_mafia_db()
     health_server = start_health_server()
     bot = BaleClient()
