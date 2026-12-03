@@ -127,7 +127,7 @@ def handle_economy_market_message(bot,message):
         payload=text.split(maxsplit=1)[1] if len(text.split(maxsplit=1))>1 else ""
         try:
             first,ref,b=start_reward(uid,payload)
-            if first: send(bot,chat_id,f"🎉 ۵۰ الماس شروع به حسابت اضافه شد. موجودی: <b>{b:,} 💎</b>")
+            # Keep the existing /start greeting as the first response; the reward is visible via /diamonds.
             if ref:
                 try: send(bot,ref,f"🎊 دعوت موفق! ۵۰ الماس دریافت کردی. کاربر جدید: <code>{uid}</code>")
                 except Exception: log.info("referrer notification failed")
