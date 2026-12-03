@@ -1104,25 +1104,6 @@ def handle_message(bot, message):
     lowered = normalize(text)
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
     is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
-    # Persian-first aliases for common account and utility commands.
-    if lowered in {"راهنما", "راهنمای ربات", "دستورها", "دستورات"}:
-        text = "/help"
-    elif lowered in {"شناسه من", "شناسه کاربری", "آیدی من"}:
-        text = "/myid"
-    elif lowered in {"وضعیت من", "وضعیت حساب", "اعتبار من"}:
-        text = "/status"
-    elif lowered in {"تقویم", "تاریخ امروز", "تاریخ"}:
-        text = "/calendar"
-    elif lowered in {"پینگ", "ربات فعالی", "بررسی ربات"}:
-        text = "/ping"
-    elif lowered in {"آمار ربات", "آمار سامانه"}:
-        text = "/owner_stats"
-    elif lowered.startswith("تمدید کاربر"):
-        parts = text.split(maxsplit=2)
-        text = "/grant " + (parts[2] if len(parts) > 2 else "")
-    elif lowered.startswith("تمدید گروه"):
-        parts = text.split(maxsplit=2)
-        text = "/grant_group " + (parts[2] if len(parts) > 2 else "")
     from command_aliases import translate_persian_command, persian_help_text
     text = translate_persian_command(text)
     message["text"] = text

@@ -2,7 +2,7 @@ name: Python syntax check
 
 on:
   push:
-    branches: [main, 'feature/**']
+    branches: [main, 'feature/**', 'audit/**']
   pull_request:
     branches: [main]
 

@@ -67,6 +67,12 @@ class MiniAppServiceTests(unittest.TestCase):
             'function openSupport()',
             'function closeSheet()',
             'function closeFeature()',
+            'document.querySelectorAll("#allGames .game").forEach',
+            'document.querySelectorAll("#featuredGames .game").forEach',
+            'document.getElementById("launchButton").addEventListener("click"',
+            'document.getElementById("favoriteButton").addEventListener("click"',
+            'document.getElementById("copyAllCommands").addEventListener("click"',
+            'root.querySelectorAll(".command-card").forEach',
         ):
             self.assertIn(marker, html)
         self.assertIn("یک مرکز فرماندهی برای گروه‌های بله", html)

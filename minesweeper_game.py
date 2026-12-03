@@ -58,6 +58,23 @@ def start_game(bot,message):
     bot.send_message(chat_id,"💣 <b>میدان مین | چالش فکری</b>\nصفحه ۵×۵ و ۵ مین. فقط سازنده می‌تواند خانه‌ها را باز کند؛ اولین انتخاب همیشه امن است.\nبدون شرط‌بندی، گروگذاری یا کسر امتیاز.",parse_mode="HTML",reply_markup={"inline_keyboard":_board(gid,d)})
     return True
 
+def _update_board(bot, callback, game, text, data, finished=False, parse_mode=None):
+    """Update the existing game message so each move stays on one board."""
+    message = callback.get("message") or {}
+    message_id = message.get("message_id")
+    kwargs = {"reply_markup": {"inline_keyboard": _board(game["id"], data, finished)}}
+    if parse_mode:
+        kwargs["parse_mode"] = parse_mode
+    if message_id is not None:
+        try:
+            bot.edit_message_text(game["chat"], message_id, text, **kwargs)
+            return
+        except Exception:
+            # Some Bale clients/messages may not be editable; preserve playability.
+            pass
+    bot.send_message(game["chat"], text, **kwargs)
+
+
 def handle_callback(bot,callback):
     raw=str(callback.get("data") or "")
     if not raw.startswith(PREFIX+":"): return False
@@ -83,7 +100,7 @@ def handle_callback(bot,callback):
         if p[1]=="end":
             _save(game["id"],game["chat"],uid,"ended",d)
             if cbid: bot.answer_callback(cbid,"بازی پایان یافت.")
-            bot.send_message(game["chat"],"بازی پایان یافت؛ امتیازی کسر نشد.",reply_markup={"inline_keyboard":_board(game["id"],d,True)})
+            _update_board(bot, callback, game, "بازی پایان یافت؛ امتیازی کسر نشد.", d, finished=True)
             return True
         if p[1]!="open" or len(p)!=5: raise ValueError()
         r,c=int(p[3]),int(p[4])
@@ -97,7 +114,7 @@ def handle_callback(bot,callback):
         if i in d["mines"]:
             _save(game["id"],game["chat"],uid,"lost",d)
             if cbid: bot.answer_callback(cbid,"مین پیدا شد؛ امتیازی کم نمی‌شود.")
-            bot.send_message(game["chat"],"💥 این مرحله تمام شد؛ هیچ امتیازی کم نشد. دوباره تلاش کن.",reply_markup={"inline_keyboard":_board(game["id"],d,True)})
+            _update_board(bot, callback, game, "💥 این مرحله تمام شد؛ هیچ امتیازی کم نشد. دوباره تلاش کن.", d, finished=True)
             return True
         d["safe"]+=1
         if d["safe"]==20:
@@ -107,11 +124,11 @@ def handle_callback(bot,callback):
                 ON CONFLICT(user_id) DO UPDATE SET wins=wins+1,best_seconds=CASE WHEN best_seconds IS NULL OR excluded.best_seconds<best_seconds THEN excluded.best_seconds ELSE best_seconds END""",(uid,elapsed))
             _save(game["id"],game["chat"],uid,"won",d)
             if cbid: bot.answer_callback(cbid,"آفرین! مرحله کامل شد.")
-            bot.send_message(game["chat"],f"🏆 <b>مرحله کامل شد!</b>\nزمان: {int(elapsed)} ثانیه؛ رکوردت ثبت شد.",parse_mode="HTML",reply_markup={"inline_keyboard":_board(game["id"],d,True)})
+            _update_board(bot, callback, game, f"🏆 <b>مرحله کامل شد!</b>\nزمان: {int(elapsed)} ثانیه؛ رکوردت ثبت شد.", d, finished=True, parse_mode="HTML")
             return True
         _save(game["id"],game["chat"],uid,"active",d)
         if cbid: bot.answer_callback(cbid,"خانه امن بود.")
-        bot.send_message(game["chat"],f"💣 خانه امن: {d['safe']} از ۲۰",reply_markup={"inline_keyboard":_board(game["id"],d)})
+        _update_board(bot, callback, game, f"💣 خانه امن: {d['safe']} از ۲۰", d)
         return True
     except (ValueError,IndexError,TypeError):
         if cbid: bot.answer_callback(cbid,"درخواست نامعتبر است.")
