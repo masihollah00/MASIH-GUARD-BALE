@@ -24,6 +24,12 @@ def _db():
 def _now():
     return datetime.now(timezone.utc).isoformat()
 
+def _ensure_support_tables():
+    with _db() as db:
+        names = {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('mg_support_drafts','mg_support_tickets')").fetchall()}
+    if names != {'mg_support_drafts', 'mg_support_tickets'}:
+        init_support()
+
 def init_support():
     with _db() as db:
         db.executescript("""
@@ -152,6 +158,7 @@ def handle_support_message(bot, message):
     text = (message.get("text") or "").strip()
     if uid is None or chat_id is None or not text:
         return False
+    _ensure_support_tables()
     is_owner = _is_owner(actor)
 
     if text in {"/support", "پشتیبانی", "مرکز پشتیبانی"}:
