@@ -211,8 +211,8 @@ def handle_panel_callback(bot, callback):
         text = (f"👤 <b>حساب کاربری</b>\nوضعیت: <b>{'فعال' if active else 'غیرفعال/پایان‌یافته'}</b>\nاعتبار تا: <b>{until_text}</b>\nشناسه: <code>{html.escape(str(uid))}</code>")
         bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "games":
-        from games import games_menu
-        bot.send_message(chat_id, games_menu(), parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        from games import games_menu, games_keyboard
+        bot.send_message(chat_id, games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": games_keyboard()})
     elif section == "group":
         text = ("🛡 <b>ابزار مدیریت گروه</b>\nروی پیام عضو ریپلای کن و یکی از فرمان‌ها را بفرست:\n• <code>سکوت 10</code> — محدودیت ۱۰ دقیقه‌ای\n• <code>رفع سکوت</code> — برداشتن محدودیت\n• <code>بن</code> — مسدودسازی عضو\n• <code>اخراج</code> — خروج عضو\n• <code>لینک</code> — لینک دعوت\n\nاین عملیات فقط برای مدیر تأییدشده همان گروه و با مجوزهای لازم ربات اجرا می‌شود.")
         bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
@@ -498,9 +498,10 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
             if games_requested:
-                from games import games_menu
-                bot.send_message(chat_id, games_menu(), parse_mode="HTML")
-                log_action(uid, "open_games_menu", "group game catalogue")
+                from games import games_menu, games_keyboard
+                bot.send_message(chat_id, games_menu(), parse_mode="HTML",
+                                 reply_markup={"inline_keyboard": games_keyboard()})
+                log_action(uid, "open_games_menu", "interactive group game panel")
                 return
 
     active, _ = access_status(uid)
@@ -528,9 +529,10 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
-        from games import games_menu
-        bot.send_message(chat_id, games_menu(), parse_mode="HTML")
-        log_action(uid, "open_games_menu", "text game catalog")
+        from games import games_menu, games_keyboard
+        bot.send_message(chat_id, games_menu(), parse_mode="HTML",
+                         reply_markup={"inline_keyboard": games_keyboard()})
+        log_action(uid, "open_games_menu", "interactive game panel")
         return
 
 
