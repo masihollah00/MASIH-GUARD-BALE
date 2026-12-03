@@ -5,6 +5,7 @@ import requests
 import html
 import os
 import signal
+from urllib.parse import urlparse, parse_qs
 from datetime import datetime, timedelta, timezone
 
 from bale_api import BaleClient
@@ -14,7 +15,7 @@ from config import (
     AI_API_KEY, AI_BASE_URL, AI_MODEL, DB_PATH,
 )
 from fortune_service import create_fortune_card
-from vip_billing import init_billing_db
+from vip_billing import init_billing_db, create_payment, verify_and_activate, BillingError, CASH_PLANS
 from diamond_wallet import (
     init_diamond_db, get_balance as diamond_balance, claim_first_start,
     claim_daily, reward_referral, send_owner_gift,
@@ -75,7 +76,34 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
     """Minimal HTTP health endpoint required by Render Web Services."""
 
     def do_GET(self):
-        if self.path not in ("/", "/health", "/healthz"):
+        parsed = urlparse(self.path)
+        if parsed.path == "/zarinpal/callback":
+            params = parse_qs(parsed.query)
+            order_id = (params.get("order_id") or [""])[0]
+            authority = (params.get("Authority") or [""])[0]
+            status = (params.get("Status") or [""])[0]
+            try:
+                if status != "OK" or not order_id or not authority:
+                    raise BillingError("پرداخت لغو شد یا اطلاعات بازگشت ناقص است.")
+                result = verify_and_activate(
+                    DB_PATH, order_id=order_id, authority=authority,
+                    sandbox=os.getenv("ZARINPAL_SANDBOX", "").strip().lower() in ("1", "true", "yes"),
+                )
+                if not result.get("paid"):
+                    raise BillingError(result.get("message") or "پرداخت تأیید نشد.")
+                page = "<html lang='fa' dir='rtl'><meta charset='utf-8'><title>MASIH GUARD</title><body><h2>پرداخت با موفقیت تأیید شد.</h2><p>اشتراک گروه فعال شد. می‌توانید به بله بازگردید.</p></body></html>"
+                self.send_response(200)
+            except Exception as exc:
+                log.exception("Zarinpal callback verification failed")
+                page = "<html lang='fa' dir='rtl'><meta charset='utf-8'><title>MASIH GUARD</title><body><h2>تأیید پرداخت انجام نشد.</h2><p>از پنل ربات وضعیت سفارش را پیگیری کنید.</p></body></html>"
+                self.send_response(400)
+            body = page.encode("utf-8")
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if parsed.path not in ("/", "/health", "/healthz"):
             self.send_response(404)
             self.end_headers()
             self.wfile.write(b"not found")
@@ -1341,6 +1369,41 @@ def handle_message(bot, message):
             if current != wanted:
                 toggle_ai_memory(chat_id)
             bot.send_message(chat_id, "🧠 حافظه گروه اکنون " + ("روشن" if wanted else "خاموش") + " شد. فقط گفتگوهای خطاب‌شده به ربات ذخیره می‌شوند.")
+        return
+
+    if text.startswith("/buy"):
+        if chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای خرید اشتراک گروه، فرمان را داخل همان گروه اجرا کن: /buy 1")
+            return
+        group_admin = is_group_admin(bot, chat_id, uid)
+        if not (is_owner or group_admin is True):
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند اشتراک بخرد.")
+            return
+        parts = text.split()
+        if len(parts) != 2 or not parts[1].isdigit() or int(parts[1]) not in CASH_PLANS:
+            bot.send_message(chat_id, "طرح‌های خرید: /buy 1 (۳۰ روز، ۳۰٬۰۰۰ تومان)، /buy 2 (۶۰ روز، ۶۰٬۰۰۰ تومان)، /buy 3 (۹۰ روز، ۹۰٬۰۰۰ تومان)")
+            return
+        plan_number = int(parts[1])
+        plan = CASH_PLANS[plan_number]
+        callback_url = (os.getenv("ZARINPAL_CALLBACK_URL") or
+                        (os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/") + "/zarinpal/callback")).strip()
+        try:
+            payment = create_payment(
+                DB_PATH, user_id=uid, group_id=chat_id,
+                plan_key=f"group_{plan['days']}d", days=plan["days"],
+                amount_toman=plan["amount_toman"], callback_url=callback_url,
+                description=f"اشتراک {plan['days']} روزه گروه MASIH GUARD",
+                sandbox=os.getenv("ZARINPAL_SANDBOX", "").strip().lower() in ("1", "true", "yes"),
+            )
+            bot.send_message(
+                chat_id,
+                f"💳 فاکتور اشتراک {plan['days']} روزه\nمبلغ: {plan['amount_toman']:,} تومان\nپس از پرداخت، اشتراک فقط با تأیید سمت سرور فعال می‌شود.",
+                reply_markup={"inline_keyboard": [[{"text": "پرداخت امن زرین‌پال", "url": payment["payment_url"]}]]},
+            )
+            log_action(uid, "vip_payment_created", f"group={chat_id} days={plan['days']} amount={plan['amount_toman']}")
+        except Exception:
+            log.exception("Could not create Zarinpal payment")
+            bot.send_message(chat_id, "⚠️ ساخت فاکتور انجام نشد. تنظیمات پذیرنده و نشانی HTTPS بازگشت زرین‌پال را در هاست بررسی کن.")
         return
 
     if text.startswith("/daily") or lowered in {"الماس روزانه", "جایزه روزانه"}:
