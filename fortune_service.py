@@ -219,21 +219,31 @@ FORTUNES = [
 
 
 def _shape(text):
-    if arabic_reshaper and get_display:
-        return get_display(arabic_reshaper.reshape(text))
-    return text
+    """Shape and reorder Persian/Arabic text before drawing it with Pillow."""
+    if arabic_reshaper is None or get_display is None:
+        raise RuntimeError(
+            "Persian text rendering requires arabic-reshaper and python-bidi"
+        )
+    return get_display(arabic_reshaper.reshape(str(text)))
 
 
 def _font(size, bold=False):
+    # Noto Naskh Arabic has better Persian letterforms than the generic
+    # DejaVu fallback. Keep several Linux font paths for Render compatibility.
     candidates = [
-        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
         "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Bold.ttf" if bold else "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
-        "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if bold else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf" if bold else "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
     ]
     for candidate in candidates:
-        if Path(candidate).exists():
-            return ImageFont.truetype(candidate, size=size)
-    return ImageFont.load_default()
+        if Path(candidate).is_file():
+            try:
+                return ImageFont.truetype(candidate, size=size)
+            except OSError:
+                continue
+    raise RuntimeError(
+        "No Persian-capable TrueType font found; install Noto Naskh Arabic or DejaVu Sans"
+    )
 
 
 def _wrap(draw, text, font, max_width):
