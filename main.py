@@ -35,6 +35,7 @@ from bot_responder import extract_addressed_text, reply_for_text
 from group_controls import handle_group_control_message
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
+from global_platform import init_platform_db
 from global_features import (
     init_global_features_db, record_global_message, global_stats, leaderboard,
     toggle_ai_memory, ai_memory_enabled, get_ai_context, save_ai_exchange,
@@ -1556,6 +1557,10 @@ def main():
         init_global_features_db()
     except Exception:
         log.exception("Could not initialize additive GLOBAL feature tables")
+    try:
+        init_platform_db()
+    except Exception:
+        log.exception("Could not initialize additive GLOBAL platform tables")
     try:
         init_billing_db(DB_PATH)
     except Exception:
