@@ -469,21 +469,14 @@ def handle_panel_callback(bot, callback):
             if "message is not modified" in error_text or "message_not_modified" in error_text:
                 _save_panel_state(chat_id, message_id, section)
                 return
-            log.warning("Panel edit failed; trying a replacement panel message", exc_info=True)
-            try:
-                replacement = bot.send_message(chat_id, body, **kwargs)
-                replacement_id = None
-                if isinstance(replacement, dict):
-                    replacement_id = replacement.get("message_id")
-                    if replacement_id is None and isinstance(replacement.get("message"), dict):
-                        replacement_id = replacement["message"].get("message_id")
-                if replacement_id is not None:
-                    _save_panel_state(chat_id, replacement_id, section)
-                    _save_panel_owner(chat_id, uid)
-                else:
-                    log.error("Replacement panel response did not contain message_id")
-            except Exception:
-                log.exception("Could not send replacement panel message")
+            # Never create a replacement panel on navigation failure.
+            # Sending a second message makes the chat jump to the bottom and
+            # leaves the old inline keyboard active. Keep the current panel
+            # message/state intact so the user can retry the same button.
+            log.error(
+                "Panel edit failed; keeping the existing panel message in place",
+                exc_info=True,
+            )
 
     section = data.split(":", 1)[1]
     if section == "add_channel":
