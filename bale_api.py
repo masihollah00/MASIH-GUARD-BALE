@@ -29,7 +29,7 @@ class BaleClient:
         return data.get("result", data.get("data"))
 
     def get_updates(self, offset=None, timeout=25):
-        payload = {"timeout": timeout, "allowed_updates": ["message", "callback_query"]}
+        payload = {"timeout": timeout, "allowed_updates": ["message", "edited_message", "callback_query", "channel_post", "edited_channel_post", "my_chat_member", "chat_member"]}
         if offset is not None:
             payload["offset"] = offset
         return self.call("getUpdates", **payload) or []
@@ -59,6 +59,46 @@ class BaleClient:
 
     def get_chat(self, chat_id):
         return self.call("getChat", chat_id=chat_id)
+
+    def get_file(self, file_id):
+        return self.call("getFile", file_id=file_id)
+
+    def download_file(self, file_id, max_bytes=20 * 1024 * 1024):
+        info = self.get_file(file_id)
+        path = (info or {}).get("file_path")
+        size = int((info or {}).get("file_size") or 0)
+        if not path:
+            raise BaleAPIError("Bale did not return a file_path")
+        if size and size > max_bytes:
+            raise BaleAPIError("File exceeds the configured download limit")
+        url = f"https://tapi.bale.ai/file/bot{self.token}/{path}"
+        response = self.session.get(url, timeout=60, stream=True)
+        response.raise_for_status()
+        chunks = []
+        total = 0
+        for chunk in response.iter_content(64 * 1024):
+            if not chunk:
+                continue
+            total += len(chunk)
+            if total > max_bytes:
+                raise BaleAPIError("Downloaded file exceeds the configured limit")
+            chunks.append(chunk)
+        return b"".join(chunks), info
+
+    def send_audio(self, chat_id, audio, caption="", **kwargs):
+        return self.call("sendAudio", chat_id=chat_id, audio=audio, caption=caption, **kwargs)
+
+    def send_video(self, chat_id, video, caption="", **kwargs):
+        return self.call("sendVideo", chat_id=chat_id, video=video, caption=caption, **kwargs)
+
+    def pin_chat_message(self, chat_id, message_id, **kwargs):
+        return self.call("pinChatMessage", chat_id=chat_id, message_id=message_id, **kwargs)
+
+    def unpin_chat_message(self, chat_id, message_id=None):
+        payload = {"chat_id": chat_id}
+        if message_id is not None:
+            payload["message_id"] = message_id
+        return self.call("unpinChatMessage", **payload)
 
     def get_chat_member(self, chat_id, user_id):
         return self.call("getChatMember", chat_id=chat_id, user_id=user_id)
