@@ -239,7 +239,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.sent, [])
         self.assertIn("هنوز گروهی", bot.edits[0][2])
         markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
-        self.assertEqual(markup[0][0]["callback_data"], "mg:home")
+        self.assertEqual(markup[0][0]["callback_data"], "mg:back")
 
     def test_existing_panel_is_edited_instead_of_deleted_and_reposted(self):
         main.PANEL_MESSAGE_IDS.clear()
