@@ -451,7 +451,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.sent), 1)
         self.assertIn("فعال است", bot.sent[0][0][1])
 
-    def test_private_ordinary_chat_is_ignored_even_with_access(self):
+    def test_private_ordinary_chat_gets_assistant_reply_with_access(self):
         bot = FakeBot()
         message = {
             "text": "سلام چطوری",
@@ -467,7 +467,8 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.is_bot_admin", return_value=False), \
              patch("main.log_action"):
             main.handle_message(bot, message)
-        self.assertEqual(bot.sent, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("سلام", bot.sent[0][0][1])
 
     def test_owner_start_does_not_consume_free_trial(self):
         bot = FakeBot()
