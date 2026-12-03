@@ -565,7 +565,7 @@ class PanelNavigationTests(unittest.TestCase):
         with patch("main._load_panel_state", return_value=(77, "home")), \
              patch("main._load_panel_owner", return_value="12345"), \
              patch("main.is_bot_admin", return_value=False), \
-             patch("main.market_snapshot", return_value=snapshot),
+             patch("main.market_snapshot", return_value=snapshot), \
              patch("main.group_vip_active", return_value=True), \
              patch("main.market_enabled", return_value=True):
             handled = main.handle_panel_callback(bot, self.callback("global_prices", chat_type="group"))
