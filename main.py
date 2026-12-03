@@ -49,6 +49,10 @@ from global_features import (
     create_referral_code, redeem_referral, market_snapshot, format_market_message,
     record_runtime_poll, record_runtime_error, runtime_snapshot,
 )
+from market_service import (
+    init_market_db, market_snapshot, format_market_message, detect_market_query,
+    market_enabled, toggle_market_enabled, allow_market_reply,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -831,7 +835,7 @@ def handle_panel_callback(bot, callback):
             [{"text": "📊 آمار و تحلیل", "callback_data": "mg:global_stats"},
              {"text": "🏆 رتبه‌بندی اعضا", "callback_data": "mg:global_rank"}],
             [{"text": "🎁 دعوت دوستان", "callback_data": "mg:global_invite"},
-             {"text": "📈 قیمت رمزارزها", "callback_data": "mg:global_prices"}],
+             {"text": "📊 بازار جهانی و ایران", "callback_data": "mg:global_prices"}],
             [{"text": "🧠 حافظه هوشمند روشن/خاموش", "callback_data": "mg:global_memory"}],
         ]
         if is_operator:
@@ -841,7 +845,7 @@ def handle_panel_callback(bot, callback):
             "🌐 <b>مرکز هوشمند جهانی MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\n"
             "📊 تحلیل فعالیت و رتبه‌بندی بر پایه داده‌های ثبت‌شده\n"
             "🎁 کد دعوت یک‌بارمصرف؛ پاداش ۳۰روزه برای دعوت معتبر کاربر تازه‌وارد\n"
-            "📈 قیمت رمزارزها با زمان به‌روزرسانی و منبع مشخص\n"
+            "📊 رمزارزها، TON، طلا و ارز ایران با تغییر ۲۴ساعته و زمان منبع\n"
             "🧠 حافظه گفتگو با رضایت و به‌صورت پیش‌فرض خاموش\n"
             "🛡️ امتیاز ریسک فقط هشدار تحلیلی است و جایگزین فیلترهای فعلی نمی‌شود.",
             {"inline_keyboard": rows}, "HTML",
@@ -884,17 +888,27 @@ def handle_panel_callback(bot, callback):
         except Exception:
             log.exception("Referral code creation failed")
             show("⚠️ ساخت کد دعوت انجام نشد. کمی بعد دوباره تلاش کن.")
-    elif section == "global_prices":
+    elif section in ("global_prices", "global_prices_refresh", "market_toggle"):
+        if section == "market_toggle":
+            if chat.get("type") in ("group", "supergroup") and is_group_admin(bot, chat_id, uid) is not True and not is_owner:
+                show("⛔ فقط مدیر تأییدشده همین گروه می‌تواند پاسخ خودکار بازار را تغییر دهد.")
+                return True
+            enabled = toggle_market_enabled(chat_id)
+            log_action(uid, "market_auto_reply_toggle", f"chat={chat_id} enabled={enabled}")
         try:
-            snapshot = market_snapshot()
-            show(format_market_message(snapshot), PANEL_BACK_KEYBOARD, "HTML")
+            snapshot = market_snapshot(force=(section == "global_prices_refresh"))
+            body = format_market_message(snapshot)
         except Exception:
             log.exception("Market feed unavailable")
-            show(
-                "⚠️ منبع قیمت رمزارزها موقتاً در دسترس نیست و داده معتبر تازه‌ای برای نمایش وجود ندارد.\n"
-                "قیمت ساختگی نمایش داده نمی‌شود.",
-                PANEL_BACK_KEYBOARD, "HTML",
-            )
+            body = "⚠️ دریافت قیمت‌ها از منابع بازار فعلاً انجام نشد. داده ساختگی نمایش داده نمی‌شود."
+        enabled = market_enabled(chat_id)
+        keyboard = {"inline_keyboard": [
+            [{"text": "🔄 تازه‌سازی قیمت‌ها", "callback_data": "mg:global_prices_refresh"}],
+            [{"text": ("🟢 پاسخ خودکار بازار: روشن" if enabled else "⚪ پاسخ خودکار بازار: خاموش"),
+              "callback_data": "mg:market_toggle"}],
+            [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+        ]}
+        show(body, keyboard, "HTML")
     elif section == "global_memory":
         enabled = toggle_ai_memory(chat_id)
         show(
@@ -1898,6 +1912,23 @@ def handle_message(bot, message):
             )
         return
 
+    # Market answers are limited to detected quote requests and throttled per chat.
+    try:
+        market_query = detect_market_query(text)
+        if market_query["requested"] and market_enabled(chat_id) and allow_market_reply(chat_id):
+            market_data = market_snapshot()
+            answer = format_market_message(
+                market_data,
+                selected=(market_query["crypto"] or None),
+                include_gold=market_query["gold"],
+                include_dollar=market_query["dollar"],
+            )
+            bot.send_message(chat_id, answer, parse_mode="HTML")
+            log_action(uid, "market_auto_reply", text[:120])
+            return
+    except Exception:
+        log.exception("Automatic market response failed safely")
+
     if handle_private_font_message(bot, message):
         log_action(uid, "font_variants", text[:100])
         return
@@ -1985,6 +2016,10 @@ def main():
         init_global_features_db()
     except Exception:
         log.exception("Could not initialize additive GLOBAL feature tables")
+    try:
+        init_market_db()
+    except Exception:
+        log.exception("Could not initialize additive market data tables")
     try:
         init_platform_db()
     except Exception:
