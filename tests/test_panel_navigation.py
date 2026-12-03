@@ -286,6 +286,29 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.sent, [])
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
 
+    def test_bare_bot_call_gets_personalized_reply_not_panel(self):
+        bot = FakeBot()
+        message = {
+            "text": "ربات",
+            "chat": {"id": 12345, "type": "private"},
+            "from": {"id": 12345, "username": "regular_user"},
+        }
+        with patch("main.upsert_user"), patch("main.record_new_members"), patch("main.moderate_group_content", return_value=False):
+            main.handle_message(bot, message)
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("جونم مسیح", bot.sent[0][0][1])
+        self.assertIn("😎", bot.sent[0][0][1])
+
+    def test_panel_keyboard_uses_telegram_style_emoji_labels(self):
+        labels = [
+            button.get("text", "")
+            for row in main.PANEL_INLINE_KEYBOARD["inline_keyboard"]
+            for button in row
+        ]
+        self.assertTrue(all(label and not label[0].isalnum() for label in labels))
+        self.assertTrue(any("🎮" in label for label in labels))
+        self.assertTrue(any("👑" in label for label in labels))
+
     def test_panel_text_in_group_publishes_panel_for_command_sender(self):
         bot = FakeBot()
         message = {
