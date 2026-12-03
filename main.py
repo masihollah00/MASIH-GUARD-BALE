@@ -115,17 +115,17 @@ PUBLIC_PANEL_TEXT = (
 )
 PANEL_INLINE_KEYBOARD = {
     "inline_keyboard": [
-        [{"text": "حساب کاربری", "callback_data": "mg:account"}, {"text": "مرکز بازی‌ها", "callback_data": "mg:games"}],
-        [{"text": "مدیریت گروه", "callback_data": "mg:group"}, {"text": "ابزارهای کاربردی", "callback_data": "mg:tools"}],
-        [{"text": "۲۰۰ سبک نوشتاری", "callback_data": "mg:fonts"}, {"text": "مرکز رسانه", "callback_data": "mg:media"}],
-        [{"text": "مدیریت کانال", "callback_data": "mg:channel"}, {"text": "محافظ ورود", "callback_data": "mg:entry"}],
-        [{"text": "محافظ محتوای گروه", "callback_data": "mg:moderation"}, {"text": "گفت‌وگو با ربات", "callback_data": "mg:assistant"}],
-        [{"text": "بازی مافیا", "callback_data": "mg:mafia"}, {"text": "فال تصویری", "callback_data": "mg:fortune"}],
-        [{"text": "تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "راهنمای کامل", "callback_data": "mg:help"}],
-        [{"text": "پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
-        [{"text": "فهرست گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
-        [{"text": "وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
-        [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
+        [{"text": "👤 حساب کاربری", "callback_data": "mg:account"}, {"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
+        [{"text": "🛡️ مدیریت گروه", "callback_data": "mg:group"}, {"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
+        [{"text": "✍️ ۲۰۰ سبک نوشتاری", "callback_data": "mg:fonts"}, {"text": "🎧 مرکز رسانه", "callback_data": "mg:media"}],
+        [{"text": "📢 مدیریت کانال", "callback_data": "mg:channel"}, {"text": "🚪 محافظ ورود", "callback_data": "mg:entry"}],
+        [{"text": "🔞 محافظ محتوای گروه", "callback_data": "mg:moderation"}, {"text": "🤖 گفت‌وگو با ربات", "callback_data": "mg:assistant"}],
+        [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}, {"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}],
+        [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
+        [{"text": "👑 پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "📋 فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
+        [{"text": "👥 گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
+        [{"text": "🌐 وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
+        [{"text": "✉️ ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
 }
 PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}]]}
@@ -1027,7 +1027,12 @@ def handle_message(bot, message):
         bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
-    if lowered in {"ربات", "پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
+    # A bare "ربات" is a conversational call; panel commands stay explicit.
+    if lowered in {"ربات", "ربات جونم", "ربات کجایی"}:
+        bot.send_message(chat_id, "جونم مسیح! 😎🔥 چی می‌خوای؟ بگو ببینم چه کاری برات انجام بدم.")
+        return
+
+    if lowered in {"پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
         send_public_panel(bot, chat_id, uid)
         return
 
