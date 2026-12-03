@@ -85,16 +85,16 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
         self.assertEqual(bot.acknowledged, ["callback-1"])
 
-    def test_home_returns_to_same_message(self):
+    def test_home_keeps_root_panel_untouched(self):
         bot = FakeBot()
         with patch("main.is_bot_admin", return_value=False):
             handled = main.handle_panel_callback(bot, self.callback("home"))
 
         self.assertTrue(handled)
-        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.edits, [])
         self.assertEqual(bot.sent, [])
-        self.assertEqual(bot.edits[0][2], main.PUBLIC_PANEL_TEXT)
-        self.assertEqual(bot.edits[0][3]["reply_markup"], main.PANEL_INLINE_KEYBOARD)
+        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
+        self.assertEqual(main.PANEL_MESSAGE_SECTIONS["12345"], "home")
 
 
     def test_panel_button_reopens_at_bottom_without_stacking_panels(self):
@@ -132,6 +132,27 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertNotIn("12345", main.PANEL_AUX_MESSAGE_IDS)
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
         self.assertEqual(len(bot.edits), 0)
+
+
+    def test_submenu_to_submenu_edits_same_auxiliary_message_without_send_delete(self):
+        bot = FakeBot()
+        with patch("main.is_bot_admin", return_value=False):
+            main.handle_panel_callback(bot, self.callback("assistant"))
+        aux_id = main.PANEL_AUX_MESSAGE_IDS["12345"]
+        first_message_count = len(bot.sent)
+
+        next_callback = self.callback("commands")
+        next_callback["message"]["message_id"] = aux_id
+        with patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, next_callback)
+
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.sent), first_message_count)
+        self.assertEqual(bot.deleted, [])
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.edits[0][1], aux_id)
+        self.assertEqual(bot.edits[0][2], main.HELP)
+        self.assertEqual(main.PANEL_AUX_MESSAGE_IDS["12345"], aux_id)
 
     def test_old_auxiliary_page_cannot_control_current_panel(self):
         bot = FakeBot()
