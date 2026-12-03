@@ -512,7 +512,6 @@ def handle_panel_callback(bot, callback):
                 "ربات باید در گروه حضور داشته باشد و مجوز لازم را داشته باشد.",
                 {"inline_keyboard": [
                     [{"text": "📂 بازگشت به فهرست گروه‌ها", "callback_data": "mg:groups"}],
-                    [{"text": "➕ افزودن گروه جدید", "url": BALE_PROFILE_URL}],
                     [{"text": "↩️ پنل اصلی", "callback_data": "mg:home"}],
                 ]}, "HTML",
             )
