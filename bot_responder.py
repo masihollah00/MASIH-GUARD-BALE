@@ -32,7 +32,6 @@ def extract_addressed_text(message, bot_username="Masihgardbot"):
     replied_to_bot = (
         str(reply_sender.get("username") or reply_sender.get("user_name") or "")
         .lstrip("@").casefold() == bot_username.lstrip("@").casefold()
-        or bool(reply_sender.get("is_bot") and reply_sender.get("username"))
     )
 
     mention = "@" + bot_username.lstrip("@")
