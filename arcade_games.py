@@ -7,6 +7,7 @@ import random
 import sqlite3
 import time
 import uuid
+from contextlib import contextmanager
 
 from config import DB_PATH
 
@@ -26,8 +27,21 @@ def _db():
     return db
 
 
+@contextmanager
+def _conn():
+    db = _db()
+    try:
+        yield db
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    finally:
+        db.close()
+
+
 def _save(gid, chat, uid, name, kind, status, data):
-    with _db() as db:
+    with _conn() as db:
         db.execute("""INSERT INTO mg_arcade_games VALUES(?,?,?,?,?,?,?,?)
         ON CONFLICT(game_id) DO UPDATE SET status=excluded.status,
         data=excluded.data,updated=excluded.updated""",
@@ -189,7 +203,7 @@ def handle_callback(bot, callback):
             _finish(bot, game, data["points"] + 15, "🎉 همه خانه‌های امن پیدا شدند؛ ۱۵ امتیاز جایزه تکمیل!")
             return True
         _save(gid, chat_id, uid, game["user_name"], "bomb", "active", data)
-        rows = [[_btn("💣" if i == data["bomb"] else ("✅" if i in data["opened"] else "❔"),
+        rows = [[_btn("✅" if i in data["opened"] else "❔",
                       f"arc:pick:{gid}:{i}") for i in range(r * 3, r * 3 + 3)] for r in range(3)]
         _send(bot, chat_id, f"✅ خانه امن بود! +۵ امتیاز\n⭐ امتیاز این دور: <b>{data['points']}</b>", rows)
         return True
