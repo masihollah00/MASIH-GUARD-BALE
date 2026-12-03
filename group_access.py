@@ -32,12 +32,16 @@ def _save_config(chat_id,config):
             VALUES(?,?,?,?,?) ON CONFLICT(chat_id) DO UPDATE SET settings_json=excluded.settings_json""",
             (str(chat_id),"","",json.dumps(config,ensure_ascii=False),""))
 
-def _is_admin(bot,chat_id,uid):
+def _is_admin(bot, chat_id, uid):
     try:
-        member=bot.get_chat_member(chat_id,uid) or {}
-        status=str(member.get("status") or member.get("role") or "").casefold().split(".")[-1]
-        return status in ("creator","owner","administrator","admin")
-    except Exception:return None
+        member = bot.get_chat_member(chat_id, uid) or {}
+        status = member.get("status") or member.get("role") or ""
+        if isinstance(status, dict):
+            status = status.get("status") or status.get("name") or status.get("role") or ""
+        normalized = str(status).casefold().split(".")[-1]
+        return normalized in ("creator", "owner", "administrator", "admin")
+    except Exception:
+        return None
 
 def _reply(bot,chat_id,text,keyboard=None):
     kwargs={"parse_mode":"HTML"}
