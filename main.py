@@ -270,34 +270,55 @@ def _save_panel_state(chat_id, message_id, section):
         log.exception("Could not persist panel state")
 
 
-def send_public_panel(bot, chat_id):
+def _clear_panel_state(chat_id):
     key = str(chat_id)
-    existing_id, existing_section = _load_panel_state(chat_id)
-    if existing_id:
-        if existing_section == "home":
-            return
-        try:
-            bot.edit_message_text(
-                chat_id, existing_id, PUBLIC_PANEL_TEXT,
-                parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
+    PANEL_MESSAGE_IDS.pop(key, None)
+    PANEL_MESSAGE_SECTIONS.pop(key, None)
+    try:
+        with connect() as db:
+            db.execute(
+                "DELETE FROM settings WHERE key IN (?,?)",
+                ("panel_message:" + key, "panel_section:" + key),
             )
-            _save_panel_state(chat_id, existing_id, "home")
-            return
-        except Exception as exc:
-            # Never create a second panel just because an edit failed.
-            error_text = str(exc).casefold()
-            if "message is not modified" in error_text or "message_not_modified" in error_text:
+    except Exception:
+        log.exception("Could not clear previous panel state")
+
+
+def send_public_panel(bot, chat_id):
+    """Open a fresh panel at the bottom while keeping only one active panel message."""
+    existing_id, _ = _load_panel_state(chat_id)
+    if existing_id:
+        try:
+            bot.delete_message(chat_id, existing_id)
+            _clear_panel_state(chat_id)
+        except Exception:
+            # The stored message may already be gone or deletion may be unsupported.
+            # Try editing it first; if that also fails, send one replacement so
+            # the explicit panel command never silently does nothing.
+            try:
+                bot.edit_message_text(
+                    chat_id, existing_id, PUBLIC_PANEL_TEXT,
+                    parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
+                )
                 _save_panel_state(chat_id, existing_id, "home")
                 return
-            log.warning("Could not reuse existing panel; refusing to send a duplicate", exc_info=True)
-            return
+            except Exception:
+                log.warning("Stored panel could not be deleted or edited; sending one replacement", exc_info=True)
+                _clear_panel_state(chat_id)
 
     result = bot.send_message(
         chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML",
         reply_markup=PANEL_INLINE_KEYBOARD,
     )
-    if isinstance(result, dict) and result.get("message_id") is not None:
-        _save_panel_state(chat_id, result["message_id"], "home")
+    message_id = None
+    if isinstance(result, dict):
+        message_id = result.get("message_id")
+        if message_id is None and isinstance(result.get("message"), dict):
+            message_id = result["message"].get("message_id")
+    if message_id is not None:
+        _save_panel_state(chat_id, message_id, "home")
+    else:
+        log.error("Bale sendMessage returned no message_id; panel message state was not saved")
 
 
 def handle_panel_callback(bot, callback):
