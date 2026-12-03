@@ -18,16 +18,30 @@ class BaleClient:
         self.session.headers.update({"User-Agent": "MASIH-GUARD-BALE/1.1"})
 
     def call(self, method, **payload):
-        response = self.session.post(
-            API_BASE.format(token=self.token, method=method),
-            json=payload,
-            timeout=65 if method == "getUpdates" else 40,
-        )
-        response.raise_for_status()
-        data = response.json()
+        try:
+            response = self.session.post(
+                API_BASE.format(token=self.token, method=method),
+                json=payload,
+                timeout=65 if method == "getUpdates" else 40,
+            )
+            response.raise_for_status()
+            data = response.json()
+        except requests.RequestException as exc:
+            # Do not expose the token-bearing API URL in Render logs.
+            raise BaleAPIError(
+                f"{method} network/HTTP request failed ({type(exc).__name__})"
+            ) from None
+        except ValueError:
+            raise BaleAPIError(f"{method} returned invalid JSON") from None
+        if not isinstance(data, dict):
+            raise BaleAPIError(f"{method} returned an unexpected response")
         if not data.get("ok", data.get("success", False)):
             raise BaleAPIError(str(data.get("description") or data))
         return data.get("result", data.get("data"))
+
+    def close(self):
+        """Close the reusable HTTP session during graceful service shutdown."""
+        self.session.close()
 
     def get_updates(self, offset=None, timeout=25):
         payload = {"timeout": timeout, "allowed_updates": ["message", "edited_message", "callback_query", "channel_post", "edited_channel_post"]}
@@ -60,8 +74,17 @@ class BaleClient:
                     files={"photo": (Path(photo).name, image_file, mimetypes.guess_type(str(photo))[0] or "application/octet-stream")},
                     timeout=60,
                 )
-            response.raise_for_status()
-            result = response.json()
+            try:
+                response.raise_for_status()
+                result = response.json()
+            except requests.RequestException as exc:
+                raise BaleAPIError(
+                    f"sendPhoto network/HTTP request failed ({type(exc).__name__})"
+                ) from None
+            except ValueError:
+                raise BaleAPIError("sendPhoto returned invalid JSON") from None
+            if not isinstance(result, dict):
+                raise BaleAPIError("sendPhoto returned an unexpected response")
             if not result.get("ok", result.get("success", False)):
                 raise BaleAPIError(str(result.get("description") or result))
             return result.get("result", result.get("data"))
