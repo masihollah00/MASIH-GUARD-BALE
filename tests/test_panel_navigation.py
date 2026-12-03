@@ -48,6 +48,7 @@ class PanelNavigationTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         main.init_db()
+        main.init_global_features_db()
 
     def setUp(self):
         main.PANEL_MESSAGE_IDS.clear()
