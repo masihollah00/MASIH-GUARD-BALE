@@ -68,6 +68,32 @@ class GroupToolsAccessTests(unittest.TestCase):
         callback={"data":"mg:home","message":{"chat":{"id":1,"type":"private"}}}
         self.assertFalse(handle_group_tools_callback(self.bot,callback))
 
+    @patch("group_tools_service._ensure")
+    @patch("group_tools_service.record_message_event")
+    @patch("group_tools_service.get_group_settings", return_value={"welcome_enabled": True})
+    @patch("group_tools_service.connect")
+    def test_welcome_mentions_member_by_clickable_id_and_full_name(self, _connect, _settings, _event, _ensure):
+        from group_tools_service import record_group_activity
+        member = {"id": 987, "first_name": "Ali", "last_name": "Test"}
+        record_group_activity(self.bot, {"chat": {"id": -100, "type": "supergroup"}, "new_chat_members": [member]})
+        sent = self.bot.sent[-1]
+        self.assertIn('href="tg://user?id=987"', sent[1])
+        self.assertIn("Ali Test", sent[1])
+        self.assertEqual(sent[2]["parse_mode"], "HTML")
+
+    @patch("group_tools_service._ensure")
+    @patch("group_tools_service.record_message_event")
+    @patch("group_tools_service.get_group_settings", return_value={"welcome_enabled": True})
+    @patch("group_tools_service.connect")
+    @patch("group_tools_service.log.exception")
+    def test_welcome_send_failure_is_logged(self, log_error, _connect, _settings, _event, _ensure):
+        from group_tools_service import record_group_activity
+        def fail(*args, **kwargs):
+            raise RuntimeError("send failed")
+        self.bot.send_message = fail
+        record_group_activity(self.bot, {"chat": {"id": -100, "type": "supergroup"}, "new_chat_members": [{"id": 987, "first_name": "Ali"}]})
+        log_error.assert_called_once()
+
 
 if __name__=="__main__":
     unittest.main()
