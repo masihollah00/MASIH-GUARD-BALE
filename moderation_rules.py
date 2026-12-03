@@ -1,0 +1,103 @@
+"""Configurable Persian group moderation rules for MASIH GUARD BALE."""
+import re
+import unicodedata
+
+URL_RE = re.compile(r"(?:https?://|www\\.|t\\.me/|telegram\\.me/|bale\\.ai/|ble\\.ir/)", re.I)
+SHORT_URL_RE = re.compile(r"(?:bit\\.ly|tinyurl\\.com|t\\.co|cutt\\.ly|is\\.gd|rb\\.gy|shorturl\\.at)/", re.I)
+INVITE_RE = re.compile(r"(?:joinchat|\\+)[A-Za-z0-9_-]{5,}|(?:t\\.me|ble\\.ir|bale\\.ai)/(?:joinchat/)?\\S+", re.I)
+EMAIL_RE = re.compile(r"\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b")
+PHONE_RE = re.compile(r"(?<!\\w)(?:\\+?\\d[\\d\\s().-]{8,14}\\d)(?!\\w)")
+MENTION_RE = re.compile(r"(?<!\\w)@[A-Za-z0-9_]{3,}")
+HASHTAG_RE = re.compile(r"(?<!\\w)#[\\wآ-ی]{2,}")
+EMOJI_RE = re.compile("[\\U0001F300-\\U0001FAFF\\U00002600-\\U000027BF]")
+URL_DOMAIN_RE = re.compile(r"(?:https?://)?(?:www\\.)?([a-z0-9.-]+\\.[a-z]{2,})", re.I)
+
+RULES = {
+    "link": {"label":"لینک","aliases":("لینک","لینگ","لینک خارجی","لینک‌ها","لینک ها")},
+    "ads": {"label":"تبلیغات","aliases":("تبلیغات","تبلیغ","تبلیغاتی","ادز")},
+    "profanity": {"label":"فحش و توهین","aliases":("فحش","توهین","فحاشی","بددهنی")},
+    "adult": {"label":"محتوای بزرگسال","aliases":("پورن","محتوای پورن","محتوای بزرگسال","مستهجن","ضد پورن")},
+    "duplicate": {"label":"پیام تکراری","aliases":("تکراری","پیام تکراری","تکرار")},
+    "flood": {"label":"ارسال انبوه و فلود","aliases":("فلود","ارسال انبوه","اسپم","پیام انبوه")},
+    "invite": {"label":"لینک دعوت و جوین","aliases":("لینک دعوت","دعوت گروه","جوین لینک")},
+    "shortlink": {"label":"لینک کوتاه‌شده","aliases":("لینک کوتاه","لینک کوتاه شده","shortlink")},
+    "scam": {"label":"کلاهبرداری","aliases":("کلاهبرداری","اسکم","فریب مالی")},
+    "phishing": {"label":"فیشینگ و سرقت حساب","aliases":("فیشینگ","سرقت حساب","دزدیدن اکانت")},
+    "fake_support": {"label":"پشتیبانی جعلی","aliases":("پشتیبانی جعلی","ادمین جعلی","ساپورت جعلی")},
+    "referral": {"label":"لینک ارجاع و زیرمجموعه‌گیری","aliases":("رفرال","زیرمجموعه","لینک دعوت تبلیغاتی")},
+    "phone_spam": {"label":"ارسال شماره تماس انبوه","aliases":("شماره تماس","شماره تلفن","شماره انبوه")},
+    "email_spam": {"label":"ارسال ایمیل","aliases":("ایمیل","ایمیل تبلیغاتی")},
+    "mention_spam": {"label":"منشن انبوه","aliases":("منشن","تگ انبوه","تگ کردن")},
+    "hashtag_spam": {"label":"هشتگ انبوه","aliases":("هشتگ","هشتگ انبوه")},
+    "repeat_chars": {"label":"کشیدن و تکرار حروف","aliases":("حروف تکراری","کشیدن حروف","اسپم حروف")},
+    "caps_spam": {"label":"حروف بزرگ انبوه","aliases":("حروف بزرگ","کپس","caps")},
+    "emoji_spam": {"label":"ایموجی انبوه","aliases":("ایموجی انبوه","شکلک انبوه")},
+    "forward": {"label":"پیام فورواردی","aliases":("فوروارد","پیام فورواردی")},
+    "commands": {"label":"ارسال فرمان انبوه","aliases":("فرمان انبوه","دستور انبوه","اسپم دستور")},
+    "files": {"label":"فایل مشکوک اجرایی","aliases":("فایل مشکوک","فایل اجرایی","فایل خطرناک")},
+    "gambling": {"label":"تبلیغ قمار و شرط‌بندی","aliases":("قمار","شرط بندی","شرط‌بندی")},
+    "crypto": {"label":"کلاهبرداری رمزارزی","aliases":("اسکم ارز دیجیتال","کلاهبرداری رمزارز","کریپتو")},
+    "giveaway": {"label":"جایزه و قرعه‌کشی جعلی","aliases":("جایزه جعلی","قرعه کشی جعلی","گیواوی")},
+    "fake_identity": {"label":"جعل هویت و درخواست رمز","aliases":("جعل هویت","درخواست رمز","سرقت رمز")},
+}
+DEFAULTS = {key: True for key in RULES}
+
+BAD_WORDS = ("احمق","بی شعور","بی‌شعور","عوضی","کثافت","حرومزاده","بی ادب","بی‌ادب","گمشو","خفه شو","گوه","کسکش")
+ADULT_WORDS = ("پورن","porn","xxx","سکسی","سکس","فیلم مستهجن","عکس مستهجن","محتوای بزرگسال","۱۸+","18+","نود","برهنه","لخت","فیلم غیراخلاقی")
+AD_WORDS = ("تبلیغ","تبليغ","فروش ویژه","فروش فوری","تبلیغات رایگان","سابسکرایب کنید","فالو کنید","کسب درآمد تضمینی","درآمد میلیونی","کانال من","پیج من","ثبت سفارش","پورسانت ویژه")
+SCAM_WORDS = ("سود تضمینی","پولدار شو","برداشت فوری","سرمایه گذاری تضمینی","واریز کن تا برداشت","درآمد تضمینی","بدون ریسک واریز","دو برابر شدن پول")
+PHISH_WORDS = ("رمز یکبار مصرف","کد ورودت رو بفرست","کد تاییدت را بفرست","کد تأییدت را بفرست","رمز عبورت را بفرست","بازیابی اکانت با لینک","ورود امن حساب")
+SUPPORT_WORDS = ("پشتیبانی رسمی هستم","ادمین رسمی هستم","کد ورود را برای من","کد تایید را ارسال کن","کد تأیید را ارسال کن")
+REFERRAL_WORDS = ("زیرمجموعه گیری","زیرمجموعه‌گیری","با لینک من ثبت نام","با لینک من ثبت‌نام","referral","invite friends")
+GAMBLING_WORDS = ("شرط بندی","شرط‌بندی","کازینو","casino","پیش بینی پولی","برد قطعی شرط")
+CRYPTO_WORDS = ("سود قطعی ارز","سیگنال تضمینی","دو برابر ارز","کیف پول رایگان","ایردراپ تضمینی")
+GIVEAWAY_WORDS = ("برنده شدی","جایزه نقدی فوری","برای دریافت جایزه واریز","قرعه کشی برنده شدی","قرعه‌کشی برنده شدی")
+FAKE_ID_WORDS = ("رمزت رو بفرست","کد ورودت رو بده","من پشتیبانی هستم رمز","کد تایید را بده")
+DANGEROUS_SUFFIXES = (".apk", ".exe", ".scr", ".bat", ".cmd", ".com", ".js", ".vbs", ".msi")
+
+def normalize(value):
+    value = str(value or "").translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789"))
+    return value.replace("ي","ی").replace("ك","ک").casefold().strip()
+
+def enabled_flags(settings):
+    saved = settings.get("moderation_filters") if isinstance(settings, dict) else None
+    saved = saved if isinstance(saved, dict) else {}
+    result = dict(DEFAULTS)
+    result.update({k: bool(v) for k,v in saved.items() if k in RULES})
+    # Backward compatibility with the earlier anti-link setting.
+    old = settings.get("locks") if isinstance(settings, dict) else {}
+    if isinstance(old, dict) and "link" in old and "link" not in saved:
+        result["link"] = bool(old["link"])
+    return result
+
+def detect_violation(message, flags):
+    raw = str(message.get("text") or message.get("caption") or "")
+    text = normalize(raw)
+    if flags.get("adult") and any(x in text for x in ADULT_WORDS): return "adult"
+    if flags.get("profanity") and any(x in text for x in BAD_WORDS): return "profanity"
+    if flags.get("link") and (URL_RE.search(text) or any((e or {}).get("type") in ("url","text_link") for field in ("entities","caption_entities") for e in (message.get(field) or []))): return "link"
+    if flags.get("invite") and INVITE_RE.search(text): return "invite"
+    if flags.get("shortlink") and SHORT_URL_RE.search(text): return "shortlink"
+    if flags.get("ads") and any(x in text for x in AD_WORDS): return "ads"
+    if flags.get("scam") and any(x in text for x in SCAM_WORDS): return "scam"
+    if flags.get("phishing") and any(x in text for x in PHISH_WORDS): return "phishing"
+    if flags.get("fake_support") and any(x in text for x in SUPPORT_WORDS): return "fake_support"
+    if flags.get("referral") and any(x in text for x in REFERRAL_WORDS): return "referral"
+    if flags.get("phone_spam") and len(PHONE_RE.findall(text)) >= 3: return "phone_spam"
+    if flags.get("email_spam") and len(EMAIL_RE.findall(text)) >= 2: return "email_spam"
+    if flags.get("mention_spam") and len(MENTION_RE.findall(text)) >= 5: return "mention_spam"
+    if flags.get("hashtag_spam") and len(HASHTAG_RE.findall(text)) >= 8: return "hashtag_spam"
+    if flags.get("repeat_chars") and re.search(r"(.)\\1{9,}", text): return "repeat_chars"
+    letters = [c for c in raw if c.isalpha()]
+    if flags.get("caps_spam") and len(letters) >= 20 and sum(c.isupper() for c in letters)/len(letters) > .85: return "caps_spam"
+    if flags.get("emoji_spam") and len(EMOJI_RE.findall(raw)) >= 18: return "emoji_spam"
+    if flags.get("forward") and any(message.get(k) for k in ("forward_origin","forward_from","forward_from_chat","forward_sender_name")): return "forward"
+    if flags.get("files") and any(str(message.get(k,{}).get("file_name","")).casefold().endswith(DANGEROUS_SUFFIXES) for k in ("document","audio","video")): return "files"
+    if flags.get("gambling") and any(x in text for x in GAMBLING_WORDS): return "gambling"
+    if flags.get("crypto") and any(x in text for x in CRYPTO_WORDS): return "crypto"
+    if flags.get("giveaway") and any(x in text for x in GIVEAWAY_WORDS): return "giveaway"
+    if flags.get("fake_identity") and any(x in text for x in FAKE_ID_WORDS): return "fake_identity"
+    return None
+
+def label(key):
+    return RULES.get(key, {}).get("label", key)
