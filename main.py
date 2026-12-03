@@ -223,7 +223,8 @@ def handle_panel_callback(bot, callback):
             card_path = None
             try:
                 card_path, title, fortune = create_fortune_card()
-                bot.send_photo(chat_id, card_path, caption=f"🔮 <b>فال سرگرمی | {html.escape(title)}</b>\n『 Masih Hackring 』", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+                bot.send_photo(chat_id, card_path, caption=f"🔮 <b>فال سرگرمی | {html.escape(title)}</b>\n『 Masih Hackring 』", parse_mode="HTML")
+                bot.send_message(chat_id, "برای بازگشت:", reply_markup=PANEL_BACK_KEYBOARD)
             except Exception:
                 log.exception("Panel fortune generation failed")
                 bot.send_message(chat_id, "🔮 فال امروز: با آرامش یک قدم کوچک و سنجیده بردار. این پیام فقط برای سرگرمی است.", reply_markup=PANEL_BACK_KEYBOARD)
