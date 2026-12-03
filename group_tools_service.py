@@ -203,7 +203,7 @@ def handle_group_tools_callback(bot, callback):
             _send(bot,chat_id,"👑 گزارش تصویری روزانه در سطح VIP فعال است. این گروه هنوز اشتراک VIP فعال ندارد.")
         else:
             try:
-                send_daily_group_report(bot,chat_id)
+                send_daily_group_report(bot,chat_id,mark_sent=False)
             except Exception:
                 _send(bot,chat_id,"⚠️ گزارش ساخته یا ارسال نشد؛ خطای سرویس ثبت شده است و آمار ساختگی ارسال نمی‌شود.")
     elif action=="pinhelp": _send(bot,chat_id,"📌 برای پین: روی پیام ریپلای کن و «پین» بفرست.\nبرای برداشتن سنجاق: «برداشتن پین»")
