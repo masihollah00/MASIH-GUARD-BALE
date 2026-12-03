@@ -581,7 +581,7 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main._load_panel_owner", return_value="12345"), \
              patch("main.is_bot_admin", return_value=False), \
              patch("main.is_group_admin", return_value=True), \
-             patch("main.toggle_market_enabled", return_value=False) as toggle,
+             patch("main.toggle_market_enabled", return_value=False) as toggle, \
              patch("main.group_vip_active", return_value=True), \
              patch("main.market_enabled", return_value=False), \
              patch("main.market_snapshot", return_value={"crypto": {"quotes": {}}, "iran": {"quotes": {}}, "updated_at": "now"}):
