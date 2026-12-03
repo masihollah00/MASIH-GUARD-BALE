@@ -229,7 +229,7 @@ def moderate_group_content(bot, message):
         recent_commands = [stamp for stamp in _COMMAND_FLOOD.get(cache_key, []) if now - stamp <= 10]
         recent_commands.append(now)
         _COMMAND_FLOOD[cache_key] = recent_commands
-        if len(recent_commands) > 5:
+        if len(recent_commands) > 8:
             reason = "commands"
 
     if len(_DUPLICATES) > 4000: _DUPLICATES.clear()
