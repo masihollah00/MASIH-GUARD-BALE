@@ -166,126 +166,75 @@ def _remove_message(bot, chat_id, message):
 
 
 def moderate_group_content(bot, message):
-    """Apply configured per-group locks, then the built-in content filters."""
+    """Apply configurable per-group anti-abuse filters before command handling."""
     chat = message.get("chat") or {}
     if not _is_group(chat):
         return False
 
-    # Group administrators are exempt from member content locks.
     sender = message.get("from") or message.get("from_user") or {}
-    actor_is_admin = _admin(bot, chat.get("id"), sender.get("id")) is True
-    if not actor_is_admin:
-        from database import get_group_settings
-        from group_controls import locked_content_reason
-        settings = get_group_settings(chat.get("id"))
-        locks = settings.get("locks") if isinstance(settings.get("locks"), dict) else {}
-        lock_reason = locked_content_reason(message, locks)
-        if lock_reason:
-            deleted = _remove_message(bot, chat.get("id"), message)
-            labels = {
-                "all_lock": "قفل کلی گروه",
-                "link": "قفل لینک",
-                "photo": "قفل عکس",
-                "video": "قفل ویدئو",
-                "animation": "قفل گیف",
-                "sticker": "قفل استیکر",
-                "voice": "قفل ویس",
-                "audio": "قفل صوت و موسیقی",
-                "document": "قفل فایل",
-                "forward": "قفل فوروارد",
-                "contact": "قفل مخاطب",
-                "location": "قفل موقعیت مکانی",
-                "poll": "قفل نظرسنجی",
-                "text": "قفل پیام متنی",
-            }
-            status = "حذف شد." if deleted else "شناسایی شد؛ برای حذف پیام، مجوز حذف لازم است."
-            _say(bot, chat.get("id"), f"🛡️ پیام به دلیل <b>{labels.get(lock_reason, 'محدودیت گروه')}</b> {status}")
-            return True
-    """Delete profanity, adult-content references, advertisements and repeated text."""
-    chat = message.get("chat") or {}
-    if not _is_group(chat):
+    # Do not moderate group admins; if role lookup fails, filters still protect members.
+    if _admin(bot, chat.get("id"), sender.get("id")) is True:
         return False
-    # Inspect attached photos/videos when the vision service is configured.
-    if message.get("photo") or message.get("video") or message.get("animation"):
+
+    from database import get_group_settings
+    from moderation_rules import enabled_flags, detect_violation, label
+    settings = get_group_settings(chat.get("id"))
+    flags = enabled_flags(settings)
+
+    # Optional visual inspection requires the configured vision provider.
+    if flags.get("adult") and (message.get("photo") or message.get("video") or message.get("animation")):
         try:
             from vision_moderation import inspect_message
-            unsafe_media = inspect_message(bot, message)
-            if unsafe_media:
-                deleted = _remove_message(bot, chat.get("id"), message)
-                _say(bot, chat.get("id"),
-                     "🛡 محتوای تصویری نامناسب شناسایی شد و " + ("حذف شد." if deleted else "برای حذف به مجوز ربات نیاز دارد."))
-                return True
+            if inspect_message(bot, message):
+                reason = "adult"
+            else:
+                reason = None
         except Exception:
-            # Text moderation must continue even if optional image analysis is unavailable.
             import logging
             logging.getLogger("masih-moderation").exception("Image/video moderation unavailable")
-    # Do not interfere with slash commands such as /mafia and moderation commands.
-    raw_text = (message.get("text") or message.get("caption") or "").strip()
-    # Commands skip keyword matching, but still pass through the flood limiter.
-    normalized = "" if raw_text.startswith("/") else _norm(raw_text)
-    reason = None
+            reason = None
+    else:
+        reason = None
 
-    if normalized and any(term in normalized for term in _ADULT_TERMS):
-        reason = "adult_content"
-    elif normalized and any(term in normalized for term in _BAD_LANGUAGE):
-        reason = "profanity"
-    elif normalized and (any(term in normalized for term in _AD_TERMS) or (
-        _URL_RE.search(normalized) and (
-            __import__("database").get_group_settings(chat.get("id")).get("locks", {}).get("link", True)
-        )
-    )):
-        reason = "advertising"
+    raw_text = (message.get("text") or message.get("caption") or "").strip()
+    normalized = "" if raw_text.startswith("/") else _norm(raw_text)
+    if reason is None:
+        reason = detect_violation(message, flags)
 
     now = time.monotonic()
-    sender = message.get("from") or message.get("from_user") or {}
     sender_id = str(sender.get("id") or "unknown")
     cache_key = f"{chat.get('id')}:{sender_id}"
-    key_text = re.sub(r"\s+", " ", normalized)
-    if reason is None and key_text and len(key_text) >= 5:
+    key_text = re.sub(r"\\s+", " ", normalized)
+
+    if reason is None and flags.get("duplicate") and key_text and len(key_text) >= 5:
         previous = _DUPLICATES.get(cache_key)
-        # Only repeated identical messages by the same sender are duplicates.
         if previous and previous[0] == key_text and now - previous[1] <= 20:
             reason = "duplicate"
         _DUPLICATES[cache_key] = (key_text, now)
 
-    if reason is None:
-        # Conservative flood threshold: rapid bursts only; normal conversations are untouched.
+    if reason is None and flags.get("flood"):
         recent = [stamp for stamp in _FLOOD.get(cache_key, []) if now - stamp <= 6]
         recent.append(now)
         _FLOOD[cache_key] = recent
         if len(recent) > 8:
             reason = "flood"
 
-    # Bound process-local anti-spam caches.
-    if len(_DUPLICATES) > 4000:
-        _DUPLICATES.clear()
-    if len(_FLOOD) > 4000:
-        _FLOOD.clear()
-
+    if len(_DUPLICATES) > 4000: _DUPLICATES.clear()
+    if len(_FLOOD) > 4000: _FLOOD.clear()
     if reason is None:
         return False
 
     deleted = _remove_message(bot, chat.get("id"), message)
-    labels = {
-        "adult_content": "محتوای نامناسب",
-        "profanity": "توهین و الفاظ نامناسب",
-        "advertising": "تبلیغات و لینک غیرمجاز",
-        "duplicate": "پیام تکراری",
-        "flood": "ارسال پشت‌سرهم پیام‌ها",
-    }
-    # Avoid flooding the group with a warning for every message in a spam burst.
+    now = time.monotonic()
     notice_key = str(chat.get("id"))
-    last_notice = _MOD_NOTICE.get(notice_key, 0)
-    if now - last_notice >= 8:
+    if now - _MOD_NOTICE.get(notice_key, 0) >= 8:
         try:
             status = "حذف شد" if deleted else "شناسایی شد؛ برای حذف، دسترسی حذف پیام لازم است"
-            _say(bot, chat.get("id"), f"🛡 پیام به دلیل {labels[reason]} {status}.")
+            _say(bot, chat.get("id"), f"🛡️ پیام به دلیل <b>{html.escape(label(reason))}</b> {status}.")
             _MOD_NOTICE[notice_key] = now
         except Exception:
             pass
-    # Stop further command/assistant processing even if Bale refused deletion.
     return True
-
 
 def handle_group_message(bot, message):
     chat = message.get("chat") or {}
