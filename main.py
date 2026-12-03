@@ -65,8 +65,10 @@ def start_health_server():
 
 
 BRAND = "『 Masih Hackring 』"
+BOT_DISPLAY_NAME = "مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈"
 CREATOR_ID = "@masih_Hack"
-CREATOR_PROFILE = "https://t.me/masih_Hack"
+# Bale-native profile URL so the button opens the creator's private chat/profile.
+CREATOR_PROFILE = "https://ble.ir/masih_Hack"
 CREATOR_WEBSITE = "https://masihollah00.github.io/neon-portfolio/"
 BALE_BOT_USERNAME = "@Masihgardbot"
 # Opens the bot's public Bale profile. Adding it and granting permissions
@@ -84,7 +86,7 @@ PUBLIC_PANEL_KEYBOARD = {
     "one_time_keyboard": False,
 }
 PUBLIC_PANEL_TEXT = (
-    "🛡 <b>MASIH GUARD | مرکز فرماندهی</b>\n"
+    "🛡 <b>مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈</b>\n"
     "━━━━━━━━━━━━━━━━━━━━\n"
     "به مرکز خدمات ربات خوش آمدی. از دکمه‌های زیر بخش موردنظرت را انتخاب کن.\n"
     "『 Masih Hackring 』"
@@ -95,8 +97,9 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "🛡 ابزار گروه", "callback_data": "mg:group"}, {"text": "🧰 ابزارها", "callback_data": "mg:tools"}],
         [{"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}, {"text": "📅 تقویم", "callback_data": "mg:calendar"}],
         [{"text": "📚 راهنما", "callback_data": "mg:help"}, {"text": "👑 پنل مالک", "callback_data": "mg:owner"}],
-        [{"text": "➕ افزودن به گروه", "url": BALE_PROFILE_URL}],
-        [{"text": "🌐 سایت سازنده", "url": "https://masihollah00.github.io/neon-portfolio/"}],
+        [{"text": "➕ افزودن به گروه", "url": BALE_PROFILE_URL}, {"text": "📢 افزودن به کانال", "url": BALE_PROFILE_URL}],
+        [{"text": "🌐 ورود به سایت سازنده", "url": CREATOR_WEBSITE}],
+        [{"text": "💬 پیوی سازنده", "url": CREATOR_PROFILE}],
     ]
 }
 PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "🔙 بازگشت به پنل", "callback_data": "mg:home"}]]}
@@ -342,7 +345,7 @@ def handle_message(bot, message):
             return
         bot.send_message(
             chat_id,
-            f"سلام! به <b>MASIH GUARD BALE</b> خوش آمدی.\n"
+            f"سلام! به <b>{html.escape(BOT_DISPLAY_NAME)}</b> خوش آمدی.\n"
             f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n{HELP}",
             parse_mode="HTML",
             reply_markup=ADD_BOT_KEYBOARD,
