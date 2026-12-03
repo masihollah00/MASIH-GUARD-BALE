@@ -443,6 +443,7 @@ def send_public_panel(bot, chat_id, controller_id=None):
             )
             _save_panel_state(chat_id, existing_id, "home")
             _save_panel_owner(chat_id, controller_id)
+            _clear_panel_history(chat_id)
             if old_aux_id is not None and str(old_aux_id) != str(existing_id):
                 try:
                     bot.delete_message(chat_id, old_aux_id)
@@ -484,6 +485,7 @@ def send_public_panel(bot, chat_id, controller_id=None):
     if message_id is not None:
         _save_panel_state(chat_id, message_id, "home")
         _save_panel_owner(chat_id, controller_id)
+        _clear_panel_history(chat_id)
         _clear_panel_aux_message(chat_id)
     else:
         log.error("Bale sendMessage returned no message_id; panel message state was not saved")
