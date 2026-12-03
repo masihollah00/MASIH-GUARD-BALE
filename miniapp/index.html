@@ -58,6 +58,7 @@ button{font:inherit;color:inherit;border:0;cursor:pointer}.top{padding:calc(18px
 <div class="toast" id="toast" role="status" aria-live="polite"></div><div class="feature-sheet" id="featureSheet" onclick="if(event.target===this)closeFeature()"><div class="sheet-card"><button class="sheet-close" onclick="closeFeature()">بستن ✕</button><h3 id="featureTitle">خدمات</h3><p id="featureDescription"></p><div class="action-row" id="featureActions"></div><div class="action-row" style="margin-top:9px"><button onclick="closeFeature()">بازگشت</button></div><p class="mini-note">فرمان‌ها و تغییر تنظیمات از طریق خود ربات انجام می‌شود؛ این صفحه مسیر دسترسی و راهنما را فراهم می‌کند.</p></div></div><div class="sheet" id="gameSheet" onclick="if(event.target===this)closeSheet()"><div class="sheet-card"><button class="sheet-close" onclick="closeSheet()">بستن ✕</button><h3 id="sheetTitle">بازی</h3><p id="sheetDescription"></p><button class="secondary" id="favoriteButton" style="width:100%;margin:8px 0">☆ افزودن به علاقه‌مندی‌ها</button><button class="primary" id="launchButton" style="width:100%">ارسال درخواست اجرا به ربات</button></div></div>
 <script>
 const games=[
+{id:"mines",name:"میدان مین",emoji:"💣",desc:"چالش فکری ۵×۵ برای پیدا کردن خانه‌های امن؛ بدون شرط‌بندی و بدون کسر امتیاز.",players:"تک‌نفره",c1:"#26334b",c2:"#b36b57"},
 {id:"tic",name:"دوز دونفره",emoji:"⭕",desc:"رقابت دونفره روی صفحه ۳×۳؛ نوبت‌ها با دکمه‌های واقعی ربات ثبت می‌شوند.",players:"۲ نفر",c1:"#252b65",c2:"#8c4b9b"},
 {id:"number",name:"حدس عدد",emoji:"🔢",desc:"عدد مخفی را پیدا کن؛ تلاش‌ها در گروه ثبت می‌شوند.",players:"۱ تا ۲۰ نفر",c1:"#124c65",c2:"#287d83"},
 {id:"word",name:"حدس واژه",emoji:"🔤",desc:"با سرنخ‌ها واژه را حدس بزن و امتیاز بگیر.",players:"گروهی",c1:"#3a285f",c2:"#92548d"},
@@ -183,7 +184,7 @@ function renderGames(){
   if(q&&!hay.includes(q))return false;
   if(activeFilter==="fav"&&!favorites.has(g.id))return false;
   if(activeFilter==="duo"&&g.id!=="tic")return false;
-  if(activeFilter==="solo"&&!["number","quiz","dice"].includes(g.id))return false;
+  if(activeFilter==="solo"&&!["number","quiz","dice","mines"].includes(g.id))return false;
   if(activeFilter==="group"&&["tic","number","quiz","dice"].includes(g.id))return false;
   return true;
  });
