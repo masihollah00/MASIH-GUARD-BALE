@@ -1,4 +1,15 @@
+import sys
+import types
 import unittest
+from unittest.mock import patch
+
+# The panel handler itself makes no HTTP requests; keep this focused unit test
+# independent of the runtime requests package used by the bot process.
+fake_requests = types.ModuleType("requests")
+fake_requests.Session = lambda: None
+fake_requests.post = lambda *args, **kwargs: None
+fake_requests.get = lambda *args, **kwargs: None
+sys.modules.setdefault("requests", fake_requests)
 
 import main
 
@@ -33,7 +44,8 @@ class PanelNavigationTests(unittest.TestCase):
 
     def test_section_replaces_existing_panel_without_sending_new_message(self):
         bot = FakeBot()
-        handled = main.handle_panel_callback(bot, self.callback("assistant"))
+        with patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, self.callback("assistant"))
 
         self.assertTrue(handled)
         self.assertEqual(len(bot.edits), 1)
@@ -44,7 +56,8 @@ class PanelNavigationTests(unittest.TestCase):
 
     def test_home_returns_to_same_message(self):
         bot = FakeBot()
-        handled = main.handle_panel_callback(bot, self.callback("home"))
+        with patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, self.callback("home"))
 
         self.assertTrue(handled)
         self.assertEqual(len(bot.edits), 1)
