@@ -80,7 +80,8 @@ def market_one(q):
         try:
             r=http.get("https://api.coingecko.com/api/v3/simple/price",params={"ids":coin,"vs_currencies":"usd","include_24hr_change":"true"},timeout=10)
             r.raise_for_status(); d=r.json()[coin]; p=d["usd"]; ch=d.get("usd_24h_change")
-            return f"📈 <b>{symbol}</b>\nقیمت: <code>{float(p):,.8f} USD</code>\nتغییر ۲۴ساعت: <b>{(float(ch) if ch is not None else 0.0):+.2f}٪</b>\nمنبع: CoinGecko | {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
+            change_text=f"{float(ch):+.2f}٪" if ch is not None else "نامشخص"
+            return f"📈 <b>{symbol}</b>\nقیمت: <code>{float(p):,.8f} USD</code>\nتغییر ۲۴ساعت: <b>{change_text}</b>\nمنبع: CoinGecko | {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
         except Exception:
             return "⚠️ منبع قیمت رمزارز فعلاً پاسخ نمی‌دهد؛ عدد حدسی نمایش داده نمی‌شود."
     if key in {"gold","طلا","طلای جهانی","xau"}:
