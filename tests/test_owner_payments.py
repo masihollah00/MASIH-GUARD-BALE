@@ -56,6 +56,15 @@ class OwnerPaymentRequestTests(unittest.TestCase):
             access_until = db.execute("SELECT access_until FROM groups WHERE chat_id='group-1'").fetchone()[0]
         self.assertGreater(datetime.fromisoformat(access_until), datetime.now(timezone.utc))
 
+    def test_repeated_tap_reuses_pending_request_and_new_plan_supersedes(self):
+        first_id = create_request(self.path, "user-1", "group-1", 1)
+        repeated_id = create_request(self.path, "user-1", "group-1", 1)
+        self.assertEqual(first_id, repeated_id)
+        second_id = create_request(self.path, "user-1", "group-1", 2)
+        self.assertNotEqual(first_id, second_id)
+        self.assertEqual(get_request(self.path, first_id)["status"], "superseded")
+        self.assertEqual(get_request(self.path, second_id)["status"], "pending")
+
 
 if __name__ == "__main__":
     unittest.main()
