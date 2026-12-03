@@ -5,7 +5,7 @@ from pathlib import Path
 
 from diamond_wallet import (
     claim_daily, claim_first_start, get_balance, init_diamond_db,
-    reward_referral, send_owner_gift,
+    reward_referral, send_owner_gift, redeem_group_subscription,
 )
 
 
@@ -38,6 +38,24 @@ class DiamondWalletTests(unittest.TestCase):
         self.assertEqual(result["balance"], 12345)
         with self.assertRaises(ValueError):
             send_owner_gift(self.path, "owner", "member", 0)
+
+
+    def test_diamond_subscription_deducts_balance_and_extends_group(self):
+        with sqlite3.connect(self.path) as db:
+            db.execute("""
+                CREATE TABLE groups(
+                    chat_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '',
+                    owner_id TEXT NOT NULL DEFAULT '', settings_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL, trial_started_at TEXT, trial_ends_at TEXT, access_until TEXT
+                )
+            """)
+            db.execute("INSERT INTO groups(chat_id,created_at) VALUES('g1','2026-12-03T00:00:00+00:00')")
+        from diamond_wallet import grant_diamonds
+        grant_diamonds(self.path, "u1", 500, reason="test funding")
+        result = redeem_group_subscription(self.path, "u1", "g1", 1)
+        self.assertTrue(result["ok"])
+        self.assertEqual(result["cost"], 400)
+        self.assertEqual(result["balance"], 100)
 
     def test_wallet_schema_is_additive(self):
         with sqlite3.connect(self.path) as db:
