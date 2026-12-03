@@ -37,6 +37,15 @@ class BaleClient:
     def send_message(self, chat_id, text, **kwargs):
         return self.call("sendMessage", chat_id=chat_id, text=text, **kwargs)
 
+    def edit_message_text(self, chat_id, message_id, text, **kwargs):
+        return self.call(
+            "editMessageText",
+            chat_id=chat_id,
+            message_id=message_id,
+            text=text,
+            **kwargs,
+        )
+
     def send_photo(self, chat_id, photo, caption="", **kwargs):
         # Bale accepts a remote URL/file_id or a multipart uploaded image.
         if isinstance(photo, (str, Path)) and Path(str(photo)).is_file():
