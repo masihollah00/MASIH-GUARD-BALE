@@ -311,6 +311,14 @@ def _change(value):
     return f"{icon} {value:+.2f}% در ۲۴ ساعت"
 
 
+def _provider_update_time(quotes):
+    values = [_parse_time(item.get("last_updated")) for item in quotes.values()]
+    values = [value for value in values if value]
+    if not values:
+        return "نامشخص"
+    return max(values).strftime("%Y-%m-%d %H:%M:%S UTC")
+
+
 def format_market_message(snapshot, selected=None, include_gold=True, include_dollar=True):
     crypto = snapshot.get("crypto") or {}
     iran = snapshot.get("iran") or {}
@@ -343,6 +351,8 @@ def format_market_message(snapshot, selected=None, include_gold=True, include_do
                 lines.append(f"▫️ <b>{label}</b>: <b>{_money(item['price'], toman=toman)}</b> — {_change(item.get('change'))}")
         if iran.get("unavailable") and not iran_quotes:
             lines.append("⚠️ منبع نرخ ایران در دسترس نیست؛ قیمت ساختگی نمایش داده نمی‌شود.")
+        if iran_quotes:
+            lines.append("⏱ آخرین به‌روزرسانی نرخ ایران: " + _provider_update_time(iran_quotes))
         lines.append('منبع نرخ ایران: <a href="https://talasanj.info">طلاسنج</a>')
     movers = []
     for asset, item in crypto_quotes.items():
@@ -360,6 +370,8 @@ def format_market_message(snapshot, selected=None, include_gold=True, include_do
         if down:
             lines.append("\n📉 <b>بیشترین افت در فهرست</b>")
             lines.extend(f"▫️ {LABELS[a][0]}: {v:.2f}%" for v, a in down)
+    if crypto_quotes:
+        lines.append("\n⏱ آخرین به‌روزرسانی رمزارزها: " + _provider_update_time(crypto_quotes))
     lines.append("\n⏱ زمان ساخت گزارش: " + html.escape(snapshot.get("updated_at", "نامشخص")))
     for name, result in (("رمزارزها", crypto), ("نرخ ایران", iran)):
         if result.get("stale"):
