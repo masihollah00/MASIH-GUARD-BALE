@@ -24,6 +24,7 @@ from mafia_engine import (
 from moderation_service import handle_group_message, handle_private_font_message, ensure_group_trial, is_group_admin, moderate_group_content
 from assistant_service import knowledge_text, detect_mafia_start, normalize, local_answer
 from games import handle_callback as handle_games_callback, start_game as handle_games_message
+from extended_games import handle_callback as handle_extended_games_callback, handle_message as handle_extended_games_message, menu as extended_games_menu, keyboard as extended_games_keyboard
 
 logging.basicConfig(
     level=logging.INFO,
@@ -212,7 +213,10 @@ def handle_panel_callback(bot, callback):
         bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "games":
         from games import games_menu, games_keyboard
-        bot.send_message(chat_id, games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": games_keyboard()})
+        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+        bot.send_message(chat_id, games_menu() + "\\n\\n" + extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": rows})
+    elif section == "advanced_games":
+        bot.send_message(chat_id, extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": extended_games_keyboard()})
     elif section == "group":
         text = ("🛡 <b>ابزار مدیریت گروه</b>\nروی پیام عضو ریپلای کن و یکی از فرمان‌ها را بفرست:\n• <code>سکوت 10</code> — محدودیت ۱۰ دقیقه‌ای\n• <code>رفع سکوت</code> — برداشتن محدودیت\n• <code>بن</code> — مسدودسازی عضو\n• <code>اخراج</code> — خروج عضو\n• <code>لینک</code> — لینک دعوت\n\nاین عملیات فقط برای مدیر تأییدشده همان گروه و با مجوزهای لازم ربات اجرا می‌شود.")
         bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
@@ -477,6 +481,9 @@ def handle_message(bot, message):
         return
 
     if chat.get("type") in ("group", "supergroup"):
+        if handle_extended_games_message(bot, message):
+            log_action(uid, "extended_chat_game", text[:100])
+            return
         if handle_games_message(bot, message):
             log_action(uid, "chat_game", text[:100])
             return
@@ -602,6 +609,8 @@ def main():
                 if callback:
                     try:
                         if handle_panel_callback(bot, callback):
+                            continue
+                        if handle_extended_games_callback(bot, callback):
                             continue
                         if not handle_games_callback(bot, callback):
                             handle_mafia_callback(bot, callback)
