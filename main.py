@@ -236,10 +236,14 @@ def send_public_panel(bot, chat_id):
             )
             PANEL_MESSAGE_SECTIONS[key] = "home"
             return
-        except Exception:
-            log.warning("Stored panel message is no longer editable; creating one replacement", exc_info=True)
-            PANEL_MESSAGE_IDS.pop(key, None)
-            PANEL_MESSAGE_SECTIONS.pop(key, None)
+        except Exception as exc:
+            # Never create a second panel just because an edit failed.
+            error_text = str(exc).casefold()
+            if "message is not modified" in error_text or "message_not_modified" in error_text:
+                PANEL_MESSAGE_SECTIONS[key] = "home"
+                return
+            log.warning("Could not reuse existing panel; refusing to send a duplicate", exc_info=True)
+            return
 
     result = bot.send_message(
         chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML",
@@ -289,8 +293,13 @@ def handle_panel_callback(bot, callback):
             bot.edit_message_text(chat_id, message_id, body, **kwargs)
             PANEL_MESSAGE_IDS[str(chat_id)] = message_id
             PANEL_MESSAGE_SECTIONS[str(chat_id)] = section
-        except Exception:
-            log.exception("Could not update existing panel message")
+        except Exception as exc:
+            error_text = str(exc).casefold()
+            if "message is not modified" in error_text or "message_not_modified" in error_text:
+                PANEL_MESSAGE_IDS[str(chat_id)] = message_id
+                PANEL_MESSAGE_SECTIONS[str(chat_id)] = section
+                return
+            log.warning("Panel edit failed; no replacement message will be sent", exc_info=True)
 
     section = data.split(":", 1)[1]
     if section == "add_group":
@@ -669,7 +678,9 @@ def handle_message(bot, message):
         return
 
     if lowered in {"ربات", "پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
-        send_public_panel(bot, chat_id)
+        # Do not let a group-wide text command move or create a shared panel.
+        if chat.get("type") == "private":
+            send_public_panel(bot, chat_id)
         return
 
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
@@ -844,12 +855,15 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
 
+    # Unknown ordinary messages are ignored. The old blanket access gate
+    # replied to every chat message and was the main source of unwanted spam.
     active, _ = access_status(uid)
     if not active:
-        bot.send_message(
-            chat_id,
-            "⛔ برای استفاده از امکانات، ابتدا /start را بزنید یا اشتراک را تمدید کنید.",
-        )
+        if text.startswith("/") or "فال" in text or "هوش" in lowered or "دستیار" in lowered:
+            bot.send_message(
+                chat_id,
+                "⛔ برای استفاده از این قابلیت، ابتدا /start را بزنید یا اشتراک را تمدید کنید.",
+            )
         return
 
     if handle_private_font_message(bot, message):
