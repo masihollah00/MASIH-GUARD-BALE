@@ -505,6 +505,15 @@ def handle_message(bot, message):
         return
 
     if chat.get("type") in ("group", "supergroup"):
+        if text.casefold() in {"بازی", "بازی ها", "بازی‌ها", "گیم"} or text.startswith("/games") or text.startswith("/game"):
+            if not ensure_group_trial(bot, message):
+                return
+            from games import games_menu, games_keyboard
+            rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+            bot.send_message(chat_id, games_menu() + "\\n\\n" + extended_games_menu(),
+                             parse_mode="HTML", reply_markup={"inline_keyboard": rows})
+            log_action(uid, "open_games_menu", "combined interactive games panel")
+            return
         if handle_media_message(bot, message):
             log_action(uid, "media_queue", "audio/video added to group queue")
             return
@@ -531,12 +540,6 @@ def handle_message(bot, message):
                 if handle_mafia_message(bot, mafia_message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
-            if games_requested:
-                from games import games_menu, games_keyboard
-                bot.send_message(chat_id, games_menu(), parse_mode="HTML",
-                                 reply_markup={"inline_keyboard": games_keyboard()})
-                log_action(uid, "open_games_menu", "interactive group game panel")
-                return
 
     active, _ = access_status(uid)
     if not active:
