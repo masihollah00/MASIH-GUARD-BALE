@@ -33,6 +33,7 @@ from bot_responder import extract_addressed_text, reply_for_text
 from group_controls import handle_group_control_message
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
+from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
 
 logging.basicConfig(
     level=logging.INFO,
@@ -126,6 +127,8 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "👑 پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "📋 فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
         [{"text": "👥 گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
+        [{"text": "💎 MASIH DIAMOND", "callback_data": "mg:diamonds"}, {"text": "👑 اشتراک‌های VIP", "callback_data": "mg:vip"}],
+        [{"text": "📊 بازار زنده", "callback_data": "mg:market"}],
         [{"text": "🌐 وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
@@ -790,6 +793,8 @@ def handle_panel_callback(bot, callback):
             "تمام عملیات مدیریتی فقط برای مدیران و مالک همان گروه و با مجوزهای لازم ربات اجرا می‌شود."
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
+    elif section in ("diamonds", "vip", "market"):
+        show(panel_content(section, uid), PANEL_BACK_KEYBOARD, "HTML")
     elif section == "tools":
         body = (
             "<b>ابزارهای کاربردی</b>\n"
@@ -997,6 +1002,12 @@ def handle_message(bot, message):
         text = "/grant_group " + (parts[2] if len(parts) > 2 else "")
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+    try:
+        if handle_economy_market_message(bot, message):
+            log_action(uid, "economy_market", text[:150])
+            return
+    except Exception:
+        log.exception("Economy/VIP/market handler failed")
     if chat.get("type") in ("group", "supergroup"):
         try:
             register_group(message)
@@ -1326,6 +1337,7 @@ def main():
             "توکن را در کد یا GitHub قرار ندهید."
         )
     init_db()
+    init_economy_market()
     init_mafia_db()
     health_server = start_health_server()
     bot = BaleClient()
