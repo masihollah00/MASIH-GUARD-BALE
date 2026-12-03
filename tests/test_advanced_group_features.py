@@ -1,0 +1,83 @@
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from unittest.mock import patch
+
+import database
+from advanced_group_features import (
+    add_alias, alias_limit, create_daily_report_card, get_aliases,
+    group_vip_active, record_message_event, remove_alias,
+    resolve_custom_alias, _report_metrics,
+)
+
+
+class AdvancedGroupFeatureTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.db_path_patch = patch("database.DB_PATH", Path(self.temp.name) / "test.sqlite3")
+        self.db_path_patch.start()
+        database.init_db()
+        database.set_group_settings("-100", {"welcome_enabled": True})
+
+    def tearDown(self):
+        self.db_path_patch.stop()
+        self.temp.cleanup()
+
+    def test_free_group_has_one_total_alias_not_one_per_command(self):
+        self.assertEqual(alias_limit("-100"), 1)
+        self.assertTrue(add_alias("-100", "ban", "پاکش‌کن")[0])
+        ok, message = add_alias("-100", "mute", "ساکتش‌کن")
+        self.assertFalse(ok)
+        self.assertIn("در مجموع", message)
+        self.assertEqual(resolve_custom_alias("-100", "پاکش‌کن"), "ban")
+
+    def test_vip_group_has_five_aliases_and_loyal_group_has_eight(self):
+        future = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+        with database.connect() as db:
+            db.execute("UPDATE groups SET access_until=? WHERE chat_id=?", (future, "-100"))
+        self.assertTrue(group_vip_active("-100"))
+        self.assertEqual(alias_limit("-100"), 5)
+        for index in range(5):
+            self.assertTrue(add_alias("-100", "ban", f"حذف{index}")[0])
+        self.assertFalse(add_alias("-100", "mute", "ساکتش‌کن")[0])
+        with database.connect() as db:
+            db.execute("UPDATE groups SET vip_renewals=3 WHERE chat_id=?", ("-100",))
+        self.assertEqual(alias_limit("-100"), 8)
+        self.assertTrue(add_alias("-100", "mute", "ساکتش‌کن")[0])
+
+    def test_alias_remove_keeps_original_command_unaffected(self):
+        self.assertTrue(add_alias("-100", "unmute", "آزادش‌کن")[0])
+        self.assertEqual(resolve_custom_alias("-100", "آزادش‌کن"), "unmute")
+        self.assertTrue(remove_alias("-100", "unmute", "آزادش‌کن")[0])
+        self.assertIsNone(resolve_custom_alias("-100", "آزادش‌کن"))
+
+    def test_message_event_is_deduplicated_by_chat_and_message_id(self):
+        message = {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 55, "is_bot": False},
+            "message_id": 700,
+            "date": int(datetime.now(timezone.utc).timestamp()),
+        }
+        self.assertTrue(record_message_event(message))
+        self.assertFalse(record_message_event(message))
+        now = datetime.now(timezone.utc)
+        start = now - timedelta(minutes=5)
+        messages, active, hourly = _report_metrics("-100", start, now + timedelta(seconds=1))
+        self.assertEqual(messages, 1)
+        self.assertEqual(active, 1)
+        self.assertEqual(sum(hourly), 1)
+
+    def test_report_card_is_real_png_and_contains_requested_dimensions(self):
+        path = create_daily_report_card("گروه آزمایشی", "1405/09/12", 12, 4, [0] * 23 + [12])
+        try:
+            from PIL import Image
+            with Image.open(path) as image:
+                self.assertEqual(image.format, "PNG")
+                self.assertEqual(image.size, (1200, 675))
+        finally:
+            Path(path).unlink(missing_ok=True)
+
+
+if __name__ == "__main__":
+    unittest.main()
