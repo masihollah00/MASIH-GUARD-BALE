@@ -202,12 +202,42 @@ def market_one(q):
 
 
 def market_all():
-    keys = ("ton", "btc", "eth", "trx", "sol", "gold", "usd")
+    crypto_lines = []
+    try:
+        ids = ",".join(sorted({item[0] for item in COINS.values()}))
+        r = http.get(
+            "https://api.coingecko.com/api/v3/simple/price",
+            params={"ids": ids, "vs_currencies": "usd", "include_24hr_change": "true"},
+            timeout=12,
+        )
+        r.raise_for_status()
+        data = r.json()
+        shown = set()
+        for coin, symbol in COINS.values():
+            if symbol in shown:
+                continue
+            shown.add(symbol)
+            item = data.get(coin) or {}
+            if "usd" not in item:
+                continue
+            change = item.get("usd_24h_change")
+            change_text = f"{float(change):+.2f}٪" if change is not None else "نامشخص"
+            crypto_lines.append(
+                f"📈 <b>{symbol}</b>: <code>{float(item['usd']):,.8f} USD</code> | ۲۴ساعت: {change_text}"
+            )
+        if not crypto_lines:
+            crypto_lines.append("⚠️ قیمت رمزارزها از منبع دریافت نشد.")
+    except Exception:
+        log.exception("Batch crypto market lookup failed")
+        crypto_lines.append("⚠️ منبع قیمت رمزارزها موقتاً پاسخ نمی‌دهد.")
+
     return (
-        "📊 <b>MASIH LIVE MARKET</b>\n━━━━━━━━━━━━━━━━━━━━\n"
-        + "\n\n".join(market_one(key) for key in keys)
-        + "\n\nبرای نرخ یک مورد، نامش را بفرست؛ نمونه: «لیر»، «تون»، «طلا» یا «قیمت دلار». "
-        "نرخ ارزها مرجع بین‌المللی است و قیمت بازار آزاد تومان یا طلای ۱۸ عیار ایران محسوب نمی‌شود."
+        "📊 <b>MASIH LIVE MARKET</b>\\n━━━━━━━━━━━━━━━━━━━━\\n"
+        + "\\n".join(crypto_lines)
+        + "\\n\\n" + market_one("gold")
+        + "\\n\\n" + market_one("usd")
+        + "\\n\\nبرای نرخ یک مورد، نامش را بفرست؛ نمونه: «لیر»، «تون»، «طلا» یا «قیمت دلار». "
+        "نرخ ارزها مرجع بین‌المللی و به‌روزرسانی دوره‌ای است؛ قیمت بازار آزاد تومان یا طلای ۱۸ عیار ایران محسوب نمی‌شود."
     )
 
 
