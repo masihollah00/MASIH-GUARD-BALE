@@ -6,6 +6,7 @@ never locks ordinary members out of their own group.
 import json
 import sqlite3
 import time
+from datetime import datetime, timezone
 from config import DB_PATH
 
 _MEMBER_CACHE={}
@@ -121,6 +122,27 @@ def handle_admin_command(bot,message):
             "فرمان‌ها: /setjoin, /unsetjoin, /setadd, /unsetadd")
         return True
     return False
+
+def register_group(message):
+    """Persist each group the bot observes so the owner's group picker is populated."""
+    chat = message.get("chat") or {}
+    if chat.get("type") not in ("group", "supergroup"):
+        return False
+    chat_id = chat.get("id")
+    if chat_id is None:
+        return False
+    title = str(chat.get("title") or "").strip()
+    created_at = datetime.now(timezone.utc).isoformat()
+    with _db() as db:
+        db.execute(
+            """INSERT INTO groups(chat_id,title,owner_id,settings_json,created_at)
+               VALUES(?,?,?,?,?)
+               ON CONFLICT(chat_id) DO UPDATE SET
+                 title=CASE WHEN excluded.title<>'' THEN excluded.title ELSE groups.title END""",
+            (str(chat_id), title, "", "{}", created_at),
+        )
+    return True
+
 
 def record_new_members(message):
     chat=message.get("chat") or {};sender=message.get("from") or {}
