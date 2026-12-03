@@ -244,33 +244,33 @@ def handle_panel_callback(bot, callback):
     elif section == "games":
         from games import games_menu, games_keyboard
         rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
-        bot.send_message(chat_id, games_menu() + "\\n\\n" + extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": rows})
+        bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": rows})
     elif section == "advanced_games":
         bot.send_message(chat_id, extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": extended_games_keyboard()})
     elif section == "fonts":
-        bot.send_message(chat_id, "🔤 <b>مرکز ۲۰۰ فونت</b>\\nبرای دریافت ۲۰۰ سبک نوشتاری، پیام بعدی را به این شکل بفرست:\\n<code>فونت مسیح هکرینگ</code>\\nدر گروه و پیوی قابل استفاده است.", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        bot.send_message(chat_id, "🔤 <b>مرکز ۲۰۰ فونت</b>\nبرای دریافت ۲۰۰ سبک نوشتاری، پیام بعدی را به این شکل بفرست:\n<code>فونت مسیح هکرینگ</code>\nدر گروه و پیوی قابل استفاده است.", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "media":
-        bot.send_message(chat_id, "🎵 <b>پخش‌کننده رسانه گروه</b>\\nدر گروه، فایل صوتی یا ویدئو را ارسال کن تا به صف اضافه شود. سپس از دکمه‌های «پخش»، «بعدی»، «فهرست» و «توقف صف» استفاده کن.\\nنکته: API بله کنترل توقف/مکث یا جابه‌جایی داخل فایلی را که قبلاً ارسال شده فراهم نمی‌کند؛ دکمه توقف فقط صفِ ارسال‌نشده را متوقف می‌کند. ویدئو فقط پس از بررسی تصویری موفق در صف قرار می‌گیرد.", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        bot.send_message(chat_id, "🎵 <b>پخش‌کننده رسانه گروه</b>\nدر گروه، فایل صوتی یا ویدئو را ارسال کن تا به صف اضافه شود. سپس از دکمه‌های «پخش»، «بعدی»، «فهرست» و «توقف صف» استفاده کن.\nنکته: API بله کنترل توقف/مکث یا جابه‌جایی داخل فایلی را که قبلاً ارسال شده فراهم نمی‌کند؛ دکمه توقف فقط صفِ ارسال‌نشده را متوقف می‌کند. ویدئو فقط پس از بررسی تصویری موفق در صف قرار می‌گیرد.", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "entry":
-        body = ("🔐 <b>محافظ ورود گروه</b>\\n"
-                "<code>/setjoin @ChannelUsername</code> — اجبار عضویت در کانال\\n"
-                "<code>/unsetjoin</code> — خاموش‌کردن جوین اجباری\\n"
-                "<code>/joinstatus</code> — وضعیت جوین\\n"
-                "<code>/setadd 1</code> تا <code>/setadd 3</code> — شرط دعوت محدود\\n"
-                "<code>/unsetadd</code> — خاموش‌کردن شرط دعوت\\n"
-                "<code>/guardstatus</code> — وضعیت همه محافظ‌های ورود\\n"
+        body = ("🔐 <b>محافظ ورود گروه</b>\n"
+                "<code>/setjoin @ChannelUsername</code> — اجبار عضویت در کانال\n"
+                "<code>/unsetjoin</code> — خاموش‌کردن جوین اجباری\n"
+                "<code>/joinstatus</code> — وضعیت جوین\n"
+                "<code>/setadd 1</code> تا <code>/setadd 3</code> — شرط دعوت محدود\n"
+                "<code>/unsetadd</code> — خاموش‌کردن شرط دعوت\n"
+                "<code>/guardstatus</code> — وضعیت همه محافظ‌های ورود\n"
                 "این تنظیمات فقط برای مدیر همان گروه است؛ دعوت اجباری خاموش است مگر مدیر آن را فعال کند. کاربران را فقط با رضایت خودشان دعوت کنید.")
         bot.send_message(chat_id, body, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "channel":
         if not is_owner:
             bot.send_message(chat_id, "⛔ مدیریت کانال فقط در اختیار مالک اصلی ربات است.", reply_markup=PANEL_BACK_KEYBOARD)
         else:
-            body = ("📢 <b>مدیریت کانال بله</b>\\n"
-                    "<code>/channel_info @channel</code> — اطلاعات کانال\\n"
-                    "<code>/channel_post @channel | متن</code> — انتشار پست\\n"
-                    "<code>/channel_delete @channel MESSAGE_ID</code> — حذف پست\\n"
-                    "<code>/channel_pin @channel MESSAGE_ID</code> — سنجاق پست\\n"
-                    "<code>/channel_unpin @channel [MESSAGE_ID]</code> — برداشتن سنجاق\\n"
+            body = ("📢 <b>مدیریت کانال بله</b>\n"
+                    "<code>/channel_info @channel</code> — اطلاعات کانال\n"
+                    "<code>/channel_post @channel | متن</code> — انتشار پست\n"
+                    "<code>/channel_delete @channel MESSAGE_ID</code> — حذف پست\n"
+                    "<code>/channel_pin @channel MESSAGE_ID</code> — سنجاق پست\n"
+                    "<code>/channel_unpin @channel [MESSAGE_ID]</code> — برداشتن سنجاق\n"
                     "ربات باید در کانال مدیر و دارای مجوزهای مربوط باشد. پاک‌سازی محتوای پست‌ها با دریافت رویداد کانال فعال می‌شود.")
             bot.send_message(chat_id, body, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "group":
@@ -559,7 +559,7 @@ def handle_message(bot, message):
                 return
             from games import games_menu, games_keyboard
             rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
-            bot.send_message(chat_id, games_menu() + "\\n\\n" + extended_games_menu(),
+            bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu(),
                              parse_mode="HTML", reply_markup={"inline_keyboard": rows})
             log_action(uid, "open_games_menu", "combined interactive games panel")
             return
