@@ -166,6 +166,41 @@ def _remove_message(bot, chat_id, message):
 
 
 def moderate_group_content(bot, message):
+    """Apply configured per-group locks, then the built-in content filters."""
+    chat = message.get("chat") or {}
+    if not _is_group(chat):
+        return False
+
+    # Group administrators are exempt from member content locks.
+    sender = message.get("from") or message.get("from_user") or {}
+    actor_is_admin = _admin(bot, chat.get("id"), sender.get("id")) is True
+    if not actor_is_admin:
+        from database import get_group_settings
+        from group_controls import locked_content_reason
+        settings = get_group_settings(chat.get("id"))
+        locks = settings.get("locks") if isinstance(settings.get("locks"), dict) else {}
+        lock_reason = locked_content_reason(message, locks)
+        if lock_reason:
+            deleted = _remove_message(bot, chat.get("id"), message)
+            labels = {
+                "all_lock": "قفل کلی گروه",
+                "link": "قفل لینک",
+                "photo": "قفل عکس",
+                "video": "قفل ویدئو",
+                "animation": "قفل گیف",
+                "sticker": "قفل استیکر",
+                "voice": "قفل ویس",
+                "audio": "قفل صوت و موسیقی",
+                "document": "قفل فایل",
+                "forward": "قفل فوروارد",
+                "contact": "قفل مخاطب",
+                "location": "قفل موقعیت مکانی",
+                "poll": "قفل نظرسنجی",
+                "text": "قفل پیام متنی",
+            }
+            status = "حذف شد." if deleted else "شناسایی شد؛ برای حذف پیام، مجوز حذف لازم است."
+            _say(bot, chat.get("id"), f"🛡️ پیام به دلیل <b>{labels.get(lock_reason, 'محدودیت گروه')}</b> {status}")
+            return True
     """Delete profanity, adult-content references, advertisements and repeated text."""
     chat = message.get("chat") or {}
     if not _is_group(chat):
@@ -194,7 +229,11 @@ def moderate_group_content(bot, message):
         reason = "adult_content"
     elif normalized and any(term in normalized for term in _BAD_LANGUAGE):
         reason = "profanity"
-    elif normalized and (_URL_RE.search(normalized) or any(term in normalized for term in _AD_TERMS)):
+    elif normalized and (any(term in normalized for term in _AD_TERMS) or (
+        _URL_RE.search(normalized) and (
+            __import__("database").get_group_settings(chat.get("id")).get("locks", {}).get("link", True)
+        )
+    )):
         reason = "advertising"
 
     now = time.monotonic()
