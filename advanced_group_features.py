@@ -236,12 +236,6 @@ def _report_metrics(chat_id, start_utc, end_utc):
             FROM mg_group_message_events
             WHERE chat_id=? AND event_at>=? AND event_at<?
         """, (str(chat_id), start_utc.isoformat(), end_utc.isoformat())).fetchone()
-        hourly = db.execute("""
-            SELECT substr(event_at, 12, 2) AS hour, COUNT(*) AS total
-            FROM mg_group_message_events
-            WHERE chat_id=? AND event_at>=? AND event_at<?
-            GROUP BY substr(event_at, 12, 2)
-        """, (str(chat_id), start_utc.isoformat(), end_utc.isoformat())).fetchall()
     # Convert individual event timestamps to the configured local timezone for DST-safe hourly buckets.
     with connect() as db:
         rows = db.execute("""
@@ -317,7 +311,7 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly)
     return path
 
 
-def send_daily_group_report(bot, chat_id, report_date=None):
+def send_daily_group_report(bot, chat_id, report_date=None, mark_sent=True):
     if not group_vip_active(chat_id):
         return False
     _ensure()
@@ -348,11 +342,12 @@ def send_daily_group_report(bot, chat_id, report_date=None):
             os.remove(path)
         except OSError:
             pass
-    with connect() as db:
-        db.execute(
-            "INSERT OR IGNORE INTO mg_daily_group_reports(chat_id,report_date,sent_at) VALUES(?,?,?)",
-            (str(chat_id), report_date, datetime.now(timezone.utc).isoformat()),
-        )
+    if mark_sent:
+        with connect() as db:
+            db.execute(
+                "INSERT OR IGNORE INTO mg_daily_group_reports(chat_id,report_date,sent_at) VALUES(?,?,?)",
+                (str(chat_id), report_date, datetime.now(timezone.utc).isoformat()),
+            )
     return True
 
 
