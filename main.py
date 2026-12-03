@@ -5,6 +5,7 @@ import requests
 import html
 import os
 import signal
+import json
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
@@ -63,7 +64,25 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
     """Minimal HTTP health endpoint required by Render Web Services."""
 
     def do_GET(self):
-        if self.path not in ("/", "/health", "/healthz"):
+        route = self.path.split("?", 1)[0]
+        if route in ("/miniapp", "/miniapp/"):
+            try:
+                app_path = os.path.join(os.path.dirname(__file__), "miniapp", "index.html")
+                with open(app_path, "rb") as app_file:
+                    body = app_file.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+            except OSError:
+                self.send_response(503)
+                self.end_headers()
+                self.wfile.write(b"mini app unavailable")
+            return
+        if route not in ("/", "/health", "/healthz"):
             self.send_response(404)
             self.end_headers()
             self.wfile.write(b"not found")
@@ -101,6 +120,10 @@ def start_health_server():
     return server
 
 
+MINI_APP_URL = (os.getenv("MINI_APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+if MINI_APP_URL:
+    MINI_APP_URL += "/miniapp/"
+
 BRAND = "『 Masih Hackring 』"
 BOT_DISPLAY_NAME = "مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈"
 CREATOR_ID = "@masih_Hack"
@@ -133,6 +156,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "💎 الماس", "callback_data": "mg:diamonds"}, {"text": "👑 VIP", "callback_data": "mg:vip"}],
         [{"text": "📊 بازار", "callback_data": "mg:market"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
         [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"}, {"text": "👑 کاتالوگ ۲۰۰ VIP", "callback_data": "mg:vip_catalog"}],
+        *([[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]] if MINI_APP_URL else []),
         [{"text": "🌐 وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
@@ -1028,6 +1052,43 @@ def handle_message(bot, message):
     if chat_id is None or uid is None:
         return
 
+    # Mini-app payloads are untrusted input. Accept only a fixed game allowlist,
+    # and only launch in the group that opened the WebApp button.
+    web_app_data = message.get("web_app_data") or {}
+    if web_app_data:
+        try:
+            payload = json.loads(str(web_app_data.get("data") or "{}"))
+            game = str(payload.get("game") or "")
+            if payload.get("action") != "launch_game":
+                bot.send_message(chat_id, "درخواست مینی‌اپ شناخته نشد.")
+                return
+            if chat.get("type") not in ("group", "supergroup"):
+                bot.send_message(chat_id, "🎮 برای اجرای بازی، مینی‌اپ را از دکمه‌ای که داخل گروه ارسال می‌شود باز کن.")
+                return
+            basic_games = {
+                "tic": "دوز", "number": "حدس عدد", "word": "حدس کلمه",
+                "quiz": "مسابقه", "chain": "زنجیره کلمات", "dice": "تاس",
+            }
+            advanced_games = {
+                "hokm": "حکم", "panto": "پانتومیم",
+                "draw": "نقاشی گروهی", "family": "اسم و فامیل",
+            }
+            synthetic = dict(message)
+            synthetic["text"] = basic_games.get(game) or advanced_games.get(game) or ""
+            if not synthetic["text"]:
+                bot.send_message(chat_id, "این بازی در فهرست اجرایی مینی‌اپ وجود ندارد.")
+                return
+            if game in basic_games:
+                handle_games_message(bot, synthetic)
+            else:
+                from extended_games import start_game as start_extended_game
+                start_extended_game(bot, synthetic)
+            log_action(uid, "miniapp_launch_game", game)
+        except Exception:
+            log.exception("Mini-app game launch failed")
+            bot.send_message(chat_id, "⚠️ اجرای بازی از مینی‌اپ انجام نشد. دوباره تلاش کن.")
+        return
+
     text = (message.get("text") or "").strip()
     lowered = normalize(text)
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
@@ -1287,6 +1348,17 @@ def handle_message(bot, message):
             return
         if check_member_access(bot, message):
             log_action(uid, "group_entry_requirement", "join or invite requirement")
+            return
+        if text.casefold() in {"مینی اپ", "مینی‌اپ", "بازکردن مینی اپ", "مرکز بازی"} or text.startswith("/miniapp"):
+            if not MINI_APP_URL:
+                bot.send_message(chat_id, "⚠️ نشانی مینی‌اپ هنوز در تنظیمات هاست ثبت نشده است.")
+            else:
+                bot.send_message(
+                    chat_id,
+                    "📱 <b>مرکز بازی و خدمات MASIH GUARD</b>\\nبرای اجرای بازی‌های واقعی همین گروه، مینی‌اپ را باز کن.",
+                    parse_mode="HTML",
+                    reply_markup={"inline_keyboard": [[{"text": "🚀 باز کردن مینی‌اپ", "web_app": {"url": MINI_APP_URL}}]]},
+                )
             return
         if text.casefold() in {"بازی", "بازی ها", "بازی‌ها", "گیم"} or text.startswith("/games") or text.startswith("/game"):
             if not ensure_group_trial(bot, message):
