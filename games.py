@@ -93,6 +93,11 @@ def start_game(bot, message):
         from moderation_service import ensure_group_trial
         if not ensure_group_trial(bot, message):
             return True
+    if text in triggers and text != "لغو بازی":
+        from extended_games import _active as _extended_active
+        if _extended_active(chat_id):
+            _send(bot,chat_id,"⚠️ یک بازی پیشرفته در این گروه فعال است؛ ابتدا همان بازی را تمام کنید.")
+            return True
     if text in ("دوز","/دوز","/tic"):
         if _active(chat_id):
             _send(bot,chat_id,"⚠️ در این گروه یک بازی فعال وجود دارد. ابتدا همان را تمام کنید.")
