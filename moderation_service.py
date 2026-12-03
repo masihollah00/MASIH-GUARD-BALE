@@ -132,6 +132,7 @@ def handle_private_font_message(bot, message):
 _DUPLICATES = {}
 _MOD_NOTICE = {}
 _FLOOD = {}
+_COMMAND_FLOOD = {}
 _FLOOD_NOTICE = {}
 _BAD_LANGUAGE = (
     "احمق", "بی شعور", "بی‌شعور", "عوضی", "کثافت", "حرومزاده",
@@ -219,8 +220,16 @@ def moderate_group_content(bot, message):
         if len(recent) > 8:
             reason = "flood"
 
+    if reason is None and flags.get("commands") and raw_text.startswith("/"):
+        recent_commands = [stamp for stamp in _COMMAND_FLOOD.get(cache_key, []) if now - stamp <= 10]
+        recent_commands.append(now)
+        _COMMAND_FLOOD[cache_key] = recent_commands
+        if len(recent_commands) > 5:
+            reason = "commands"
+
     if len(_DUPLICATES) > 4000: _DUPLICATES.clear()
     if len(_FLOOD) > 4000: _FLOOD.clear()
+    if len(_COMMAND_FLOOD) > 4000: _COMMAND_FLOOD.clear()
     if reason is None:
         return False
 
