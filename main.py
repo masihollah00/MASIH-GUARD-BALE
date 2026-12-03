@@ -35,6 +35,7 @@ from group_tools_service import record_group_activity, handle_group_tools_messag
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
 from support_service import init_support, handle_support_message, handle_support_callback, support_panel
+from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
 
 logging.basicConfig(
     level=logging.INFO,
@@ -130,6 +131,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "👥 گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
         [{"text": "💎 الماس", "callback_data": "mg:diamonds"}, {"text": "👑 VIP", "callback_data": "mg:vip"}],
         [{"text": "📊 بازار", "callback_data": "mg:market"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
+        [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"}, {"text": "👑 کاتالوگ ۲۰۰ VIP", "callback_data": "mg:vip_catalog"}],
         [{"text": "🌐 وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
@@ -827,6 +829,17 @@ def handle_panel_callback(bot, callback):
             "تمام عملیات مدیریتی فقط برای مدیران و مالک همان گروه و با مجوزهای لازم ربات اجرا می‌شود."
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "free":
+        show(free_panel_text(), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "vip_catalog":
+        show(vip_page_text(0), vip_page_keyboard(0), "HTML")
+    elif section.startswith("vip_page:"):
+        try:
+            page = int(section.split(":", 1)[1])
+        except (TypeError, ValueError):
+            page = 0
+        page = max(0, min(19, page))
+        show(vip_page_text(page), vip_page_keyboard(page), "HTML")
     elif section in ("diamonds", "vip", "market"):
         show(panel_content(section, uid), PANEL_BACK_KEYBOARD, "HTML")
     elif section == "support":
