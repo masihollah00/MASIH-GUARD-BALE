@@ -1,5 +1,6 @@
 """HTTP client for Bale Bot API, including multipart photo uploads."""
 from pathlib import Path
+import mimetypes
 import requests
 from config import TOKEN, API_BASE
 
@@ -56,7 +57,7 @@ class BaleClient:
                 response = self.session.post(
                     url,
                     data=data,
-                    files={"photo": (Path(photo).name, image_file, "image/jpeg")},
+                    files={"photo": (Path(photo).name, image_file, mimetypes.guess_type(str(photo))[0] or "application/octet-stream")},
                     timeout=60,
                 )
             response.raise_for_status()
