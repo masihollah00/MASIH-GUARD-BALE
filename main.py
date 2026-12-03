@@ -161,7 +161,7 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>آمار گروه</code> — آمار فعالیت ثبت‌شده اعضا
 ▫️ روی پیام عضو ریپلای کن و <code>پین</code> بفرست — سنجاق پیام؛ <code>برداشتن پین</code> برای لغو
 ▫️ خوشامدگویی و خداحافظی هنگام ورود/خروج عضو؛ روشن/خاموش از پنل گروه
-▫️ تگ اعضای فعال، اعضای ثبت‌شده، مدیران، مالک، اعضای عادی و تازه‌واردها از پنل
+▫️ تگ اعضای فعال، اعضای ثبت‌شده، مدیران، مالک، اعضای عادی و تازه‌واردها از پنل؛ هر نوبت تا ۳۰ نفر و ادامه با تکرار گزینه پس از ۶۰ ثانیه
 ▫️ پنل و همه دکمه‌های آن در هر بار استفاده سمت سرور فقط برای مدیران/مالک همان گروه تأیید می‌شوند
 ▫️ روی پیام عضو ریپلای کن و <code>سکوت ۱۰</code> بفرست — سکوت ۱۰ دقیقه
 ▫️ <code>سکوت ۹۰</code> یا هر عدد مجاز — سکوت به دقیقه
@@ -1238,7 +1238,7 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
 
-     # Private conversation uses the bot's own offline responder, without an AI provider.
+    # Only recognized commands and active game actions are handled below.
     active, _ = access_status(uid)
     if not active and not is_owner:
         # Only recognized commands receive a response; ordinary chat stays silent.
