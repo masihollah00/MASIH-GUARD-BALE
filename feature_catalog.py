@@ -1034,7 +1034,7 @@ def free_panel_text():
         "",
         "<i>امکاناتی که به API یا کلید سرویس بیرونی نیاز دارند، فقط پس از تنظیم آن سرویس فعال می‌شوند.</i>",
     ]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 def vip_page_text(page):
     page = max(0, min(19, int(page)))
@@ -1054,7 +1054,7 @@ def vip_page_text(page):
             lines.append("<b>" + current + "</b>")
         lines.append(f"🕓 <b>{item['id']:03d}.</b> {item['title']} — <i>در صف توسعه</i>")
     lines += ["", "برای درخواست پیاده‌سازی، از بخش «پشتیبانی» درخواست قابلیت ثبت کن."]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 def vip_page_keyboard(page):
     page = max(0, min(19, int(page)))
