@@ -84,8 +84,10 @@ def handle_admin_command(bot,message):
         if len(parts)!=2 or not parts[1].isdigit() or not 1<=int(parts[1])<=3:
             _reply(bot,chat_id,"فرمت: <code>/setadd 1</code> تا <code>/setadd 3</code>؛ حداکثر سه دعوت ثبت‌شده.")
             return True
+        with _db() as db:
+            db.execute("DELETE FROM mg_group_invites WHERE chat_id=?",(str(chat_id),))
         cfg["required_invites"]=int(parts[1]);_save_config(chat_id,cfg)
-        _reply(bot,chat_id,"✅ شرط دعوت فعال شد. فقط دعوت‌های ثبت‌شده از این لحظه محاسبه می‌شوند؛ اعضا را فقط با رضایت خودشان دعوت کنید.")
+        _reply(bot,chat_id,"✅ شرط دعوت فعال شد. شمارش از همین لحظه از نو آغاز شد. فقط دعوت‌های ثبت‌شده از این لحظه محاسبه می‌شوند؛ اعضا را فقط با رضایت خودشان دعوت کنید.")
         return True
     if cmd=="/unsetadd":
         cfg.pop("required_invites",None);_save_config(chat_id,cfg)
@@ -106,6 +108,7 @@ def record_new_members(message):
     chat=message.get("chat") or {};sender=message.get("from") or {}
     chat_id=chat.get("id");inviter=sender.get("id")
     if chat.get("type") not in ("group","supergroup") or inviter is None:return
+    if not int(_config(chat_id).get("required_invites",0) or 0):return
     members=message.get("new_chat_members") or []
     if not members:return
     now=time.time()
