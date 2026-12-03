@@ -52,7 +52,7 @@ def extract_addressed_text(message, bot_username="Masihgardbot"):
     return text or "سلام"
 
 
-def reply_for_text(question):
+def _reply_for_text(question):
     """Create a deterministic Persian reply without invoking the AI assistant."""
     raw = str(question or "").strip()
     q = normalize(raw)
@@ -105,3 +105,12 @@ def reply_for_text(question):
         "برای اینکه دقیق راهنمایی‌ات کنم، سؤال را مشخص‌تر بپرس یا درباره «فرمان‌ها»، «مدیریت گروه»، "
         "«بازی‌ها»، «کانال» یا «اشتراک» سؤال کن."
     )
+
+
+
+def reply_for_text(question, owner=False):
+    """Return a native reply; address the configured owner with the requested suffix."""
+    answer = _reply_for_text(question)
+    if owner and answer and not answer.rstrip().endswith("سازنده جون"):
+        return answer.rstrip() + "\n\nسازنده جون"
+    return answer
