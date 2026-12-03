@@ -35,6 +35,8 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_logs_created ON audit_logs(created_at);
         ''')
         cols = {row[1] for row in db.execute("PRAGMA table_info(groups)").fetchall()}
+        if "vip_renewals" not in cols:
+            db.execute("ALTER TABLE groups ADD COLUMN vip_renewals INTEGER NOT NULL DEFAULT 0")
         for name in ("trial_started_at", "trial_ends_at", "access_until"):
             if name not in cols:
                 db.execute(f"ALTER TABLE groups ADD COLUMN {name} TEXT")
@@ -130,7 +132,7 @@ def grant_group_access(chat_id, days=30):
                 except ValueError:
                     pass
         until = base + timedelta(days=max(1, int(days)))
-        db.execute("UPDATE groups SET access_until=? WHERE chat_id=?", (until.isoformat(), str(chat_id)))
+        db.execute("UPDATE groups SET access_until=?,vip_renewals=vip_renewals+1 WHERE chat_id=?", (until.isoformat(), str(chat_id)))
         return until
 
 
