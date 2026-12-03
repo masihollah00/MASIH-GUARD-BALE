@@ -256,7 +256,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.edits[0][1], 77)
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
 
-    def test_private_basic_chat_gets_native_reply_without_trial(self):
+    def test_private_ordinary_chat_is_ignored_without_trial(self):
         bot = FakeBot()
         message = {
             "text": "سلام چطوری",
@@ -271,8 +271,7 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.is_bot_admin", return_value=False), patch("main.log_action"):
             main.handle_message(bot, message)
 
-        self.assertEqual(len(bot.sent), 1)
-        self.assertIn("سلام", bot.sent[0][0][1])
+        self.assertEqual(bot.sent, [])
 
     def test_failed_root_edit_does_not_send_duplicate_message(self):
         bot = FakeBot()
@@ -287,18 +286,16 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.sent, [])
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
 
-    def test_bare_bot_call_gets_personalized_reply_not_panel(self):
+    def test_bare_bot_call_is_ignored(self):
         bot = FakeBot()
         message = {
             "text": "ربات",
             "chat": {"id": 12345, "type": "private"},
             "from": {"id": 12345, "username": "masih_Hack"},
         }
-        with patch("main.upsert_user"), patch("main.record_new_members"), patch("main.moderate_group_content", return_value=False):
+        with patch("main.upsert_user"), patch("main.record_new_members"), patch("main.moderate_group_content", return_value=False), patch("main.handle_mafia_message", return_value=False):
             main.handle_message(bot, message)
-        self.assertEqual(len(bot.sent), 1)
-        self.assertIn("جونم مسیح", bot.sent[0][0][1])
-        self.assertIn("😎", bot.sent[0][0][1])
+        self.assertEqual(bot.sent, [])
 
     def test_panel_keyboard_uses_telegram_style_emoji_labels(self):
         labels = [
@@ -310,16 +307,17 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertTrue(any("🎮" in label for label in labels))
         self.assertTrue(any("👑" in label for label in labels))
 
-    def test_panel_text_in_group_publishes_panel_for_command_sender(self):
+    def test_group_panel_shortcut_is_restricted_to_group_admins(self):
         bot = FakeBot()
         message = {
             "text": "پنل",
             "chat": {"id": -100, "type": "group"},
             "from": {"id": 12345, "username": "regular_user"},
         }
-        with patch("main.upsert_user"), patch("main.record_new_members"), patch("main.moderate_group_content", return_value=False), patch("main.send_public_panel") as panel:
+        with patch("main.upsert_user"), patch("main.record_new_members"), patch("main.record_group_activity"), patch("main.moderate_group_content", return_value=False), patch("main.handle_group_tools_message", return_value=True) as group_panel, patch("main.send_public_panel") as public_panel:
             main.handle_message(bot, message)
-        panel.assert_called_once_with(bot, -100, 12345)
+        group_panel.assert_called_once()
+        public_panel.assert_not_called()
 
     def test_group_panel_controller_can_navigate(self):
         bot = FakeBot()
@@ -451,7 +449,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.sent), 1)
         self.assertIn("فعال است", bot.sent[0][0][1])
 
-    def test_private_chat_gets_native_reply_without_ai(self):
+    def test_private_ordinary_chat_is_ignored_even_with_access(self):
         bot = FakeBot()
         message = {
             "text": "سلام چطوری",
@@ -467,9 +465,7 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.is_bot_admin", return_value=False), \
              patch("main.log_action"):
             main.handle_message(bot, message)
-        self.assertEqual(len(bot.sent), 1)
-        self.assertIn("سلام", bot.sent[0][0][1])
-        self.assertIn("MASIH GUARD", bot.sent[0][0][1])
+        self.assertEqual(bot.sent, [])
 
     def test_owner_start_does_not_consume_free_trial(self):
         bot = FakeBot()
