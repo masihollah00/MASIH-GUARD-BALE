@@ -43,13 +43,31 @@ def create_request(path, user_id, group_id, months):
     plan = PLANS[months]
     now = datetime.now(timezone.utc).isoformat()
     with _connect(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        pending = db.execute(
+            """SELECT id,plan_months FROM owner_payment_requests
+               WHERE user_id=? AND group_id=? AND status='pending'
+               ORDER BY id DESC LIMIT 1""",
+            (str(user_id), str(group_id)),
+        ).fetchone()
+        if pending and int(pending["plan_months"]) == months:
+            db.commit()
+            return int(pending["id"])
+        if pending:
+            db.execute(
+                """UPDATE owner_payment_requests SET status='superseded',updated_at=?,
+                   decision_note='جایگزین‌شده با درخواست پلن جدید' WHERE id=? AND status='pending'""",
+                (now, int(pending["id"])),
+            )
         cur = db.execute(
             """INSERT INTO owner_payment_requests
                (user_id,group_id,plan_months,days,amount_toman,status,created_at,updated_at)
                VALUES(?,?,?,?,?,'pending',?,?)""",
             (str(user_id), str(group_id), months, plan["days"], plan["amount_toman"], now, now),
         )
-        return int(cur.lastrowid)
+        request_id = int(cur.lastrowid)
+        db.commit()
+        return request_id
 
 
 def get_request(path, request_id):
