@@ -18,7 +18,7 @@ from fortune_service import create_fortune_card
 from vip_billing import init_billing_db, create_payment, verify_and_activate, BillingError, CASH_PLANS
 from diamond_wallet import (
     init_diamond_db, get_balance as diamond_balance, claim_first_start,
-    claim_daily, reward_referral, send_owner_gift,
+    claim_daily, reward_referral, send_owner_gift, redeem_group_subscription,
 )
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
@@ -1369,6 +1369,33 @@ def handle_message(bot, message):
             if current != wanted:
                 toggle_ai_memory(chat_id)
             bot.send_message(chat_id, "🧠 حافظه گروه اکنون " + ("روشن" if wanted else "خاموش") + " شد. فقط گفتگوهای خطاب‌شده به ربات ذخیره می‌شوند.")
+        return
+
+    if text.startswith("/buydiamonds"):
+        if chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای خرید اشتراک گروه با الماس، فرمان را داخل همان گروه اجرا کن: /buydiamonds 1")
+            return
+        group_admin = is_group_admin(bot, chat_id, uid)
+        if not (is_owner or group_admin is True):
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند اشتراک بخرد.")
+            return
+        parts = text.split()
+        if len(parts) != 2 or not parts[1].isdigit() or not 1 <= int(parts[1]) <= 12:
+            bot.send_message(chat_id, "فرمت: /buydiamonds 1 تا /buydiamonds 12")
+            return
+        try:
+            result = redeem_group_subscription(DB_PATH, uid, chat_id, int(parts[1]))
+            if not result["ok"]:
+                if result["reason"] == "insufficient":
+                    bot.send_message(chat_id, f"💎 الماس کافی نیست. هزینه: {result['cost']}، موجودی: {result['balance']}")
+                else:
+                    bot.send_message(chat_id, "گروه هنوز در سامانه ثبت نشده است؛ ابتدا ربات باید در گروه فعال شود.")
+            else:
+                log_action(uid, "diamond_subscription_redeemed", f"group={chat_id} months={parts[1]} cost={result['cost']}")
+                bot.send_message(chat_id, f"✅ اشتراک گروه با موفقیت {result['days']} روز تمدید شد.\nهزینه: {result['cost']} الماس\nموجودی باقی‌مانده: {result['balance']} الماس")
+        except Exception:
+            log.exception("Diamond subscription redemption failed")
+            bot.send_message(chat_id, "⚠️ خرید با الماس انجام نشد؛ کمی بعد دوباره تلاش کن.")
         return
 
     if text.startswith("/buy"):
