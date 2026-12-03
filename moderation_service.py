@@ -186,9 +186,8 @@ def moderate_group_content(bot, message):
             logging.getLogger("masih-moderation").exception("Image/video moderation unavailable")
     # Do not interfere with slash commands such as /mafia and moderation commands.
     raw_text = (message.get("text") or message.get("caption") or "").strip()
-    if raw_text.startswith("/"):
-        return False
-    normalized = _norm(raw_text)
+    # Commands skip keyword matching, but still pass through the flood limiter.
+    normalized = "" if raw_text.startswith("/") else _norm(raw_text)
     reason = None
 
     if normalized and any(term in normalized for term in _ADULT_TERMS):
