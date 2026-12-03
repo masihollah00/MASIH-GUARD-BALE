@@ -51,7 +51,7 @@ from global_features import (
 )
 from market_service import (
     init_market_db, market_snapshot, format_market_message, detect_market_query,
-    market_enabled, toggle_market_enabled, allow_market_reply,
+    market_enabled, toggle_market_enabled, allow_market_reply, group_vip_active,
 )
 
 logging.basicConfig(
@@ -889,6 +889,12 @@ def handle_panel_callback(bot, callback):
             log.exception("Referral code creation failed")
             show("⚠️ ساخت کد دعوت انجام نشد. کمی بعد دوباره تلاش کن.")
     elif section in ("global_prices", "global_prices_refresh", "market_toggle"):
+        if chat.get("type") not in ("group", "supergroup"):
+            show("🔒 <b>مرکز بازار مخصوص گروه‌های دارای اشتراک VIP است.</b>\nاین بخش را از پنل داخل همان گروه باز کن.")
+            return True
+        if not is_owner and not group_vip_active(chat_id):
+            show("🔒 <b>مرکز بازار VIP است.</b>\nبرای مشاهده قیمت‌ها، تازه‌سازی و پاسخ خودکار بازار، گروه باید اشتراک پولی فعال داشته باشد. از فروشگاه VIP اشتراک تهیه کنید.")
+            return True
         if section == "market_toggle":
             if chat.get("type") in ("group", "supergroup") and is_group_admin(bot, chat_id, uid) is not True and not is_owner:
                 show("⛔ فقط مدیر تأییدشده همین گروه می‌تواند پاسخ خودکار بازار را تغییر دهد.")
@@ -1915,7 +1921,13 @@ def handle_message(bot, message):
     # Market answers are limited to detected quote requests and throttled per chat.
     try:
         market_query = detect_market_query(text)
-        if market_query["requested"] and market_enabled(chat_id) and allow_market_reply(chat_id):
+        if market_query["requested"] and chat.get("type") in ("group", "supergroup") and market_enabled(chat_id):
+            if not is_owner and not group_vip_active(chat_id):
+                if allow_market_reply(chat_id, cooldown=3600):
+                    bot.send_message(chat_id, "🔒 پاسخ خودکار قیمت‌ها و تابلوی بازار از امکانات VIP است. برای فعال‌سازی، مدیر گروه می‌تواند از فروشگاه VIP اشتراک تهیه کند.")
+                return
+            if not allow_market_reply(chat_id):
+                return
             market_data = market_snapshot()
             answer = format_market_message(
                 market_data,

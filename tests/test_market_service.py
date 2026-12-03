@@ -12,11 +12,27 @@ class MarketServiceTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.old_path = database.DB_PATH
         database.DB_PATH = os.path.join(self.temp.name, "market-test.sqlite3")
+        with database.connect() as db:
+            db.execute("CREATE TABLE groups(chat_id TEXT PRIMARY KEY, access_until TEXT, trial_ends_at TEXT)")
         market.init_market_db()
 
     def tearDown(self):
         database.DB_PATH = self.old_path
         self.temp.cleanup()
+
+    def test_market_requires_paid_group_access_not_free_trial(self):
+        from datetime import datetime, timedelta, timezone
+        paid = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+        trial = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+        expired = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
+        with database.connect() as db:
+            db.execute("INSERT INTO groups VALUES(?,?,?)", ("paid", paid, None))
+            db.execute("INSERT INTO groups VALUES(?,?,?)", ("trial", None, trial))
+            db.execute("INSERT INTO groups VALUES(?,?,?)", ("expired", expired, None))
+        self.assertTrue(market.group_vip_active("paid"))
+        self.assertFalse(market.group_vip_active("trial"))
+        self.assertFalse(market.group_vip_active("expired"))
+        self.assertFalse(market.group_vip_active("unknown"))
 
     def test_group_market_setting_defaults_on_and_can_toggle(self):
         self.assertTrue(market.market_enabled("-1001"))

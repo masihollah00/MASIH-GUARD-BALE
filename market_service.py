@@ -97,6 +97,21 @@ def market_enabled(chat_id):
     return bool(row["enabled"]) if row else True
 
 
+def group_vip_active(chat_id):
+    """Paid VIP entitlement only; a free trial does not unlock premium market tools."""
+    if chat_id is None:
+        return False
+    try:
+        with connect() as db:
+            row = db.execute("SELECT access_until FROM groups WHERE chat_id=?", (str(chat_id),)).fetchone()
+    except Exception:
+        return False
+    if not row or not row["access_until"]:
+        return False
+    expires = _parse_time(row["access_until"])
+    return bool(expires and expires > _now())
+
+
 def set_market_enabled(chat_id, enabled):
     with connect() as db:
         db.execute(
