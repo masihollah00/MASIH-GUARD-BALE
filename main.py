@@ -5,7 +5,7 @@ import requests
 import html
 import os
 import signal
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
@@ -870,7 +870,7 @@ def handle_panel_callback(bot, callback):
             show("این بخش فقط برای مالک و مدیران مجاز است.")
         else:
             now_iso = datetime.now(timezone.utc).isoformat()
-            day_ago = (datetime.now(timezone.utc) - __import__("datetime").timedelta(days=1)).isoformat()
+            day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
             with connect() as db:
                 users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
                 active_users = db.execute(
@@ -909,11 +909,13 @@ def handle_panel_callback(bot, callback):
                 f"🧾 عملیات ثبت‌شده در ۲۴ ساعت اخیر: <b>{recent_actions}</b>\n"
                 f"💳 پرداخت‌های تأییدشده: <b>{paid_orders}</b>\n"
                 f"⏳ پرداخت‌های در انتظار: <b>{pending_orders}</b>\n\n"
-                "این گزارش از پایگاه داده محاسبه شده و آمار نمایشی نیست."
-            , {"inline_keyboard": [
-                [{"text": "🔄 به‌روزرسانی آمار", "callback_data": "mg:owner_stats"}],
-                [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
-            ]}, "HTML")
+                "این گزارش از پایگاه داده محاسبه شده و آمار نمایشی نیست.",
+                {"inline_keyboard": [
+                    [{"text": "🔄 به‌روزرسانی آمار", "callback_data": "mg:owner_stats"}],
+                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+                ]},
+                "HTML",
+            )
     elif section == "owner_access":
         if not is_owner:
             show("این بخش فقط برای مالک اصلی است.")
