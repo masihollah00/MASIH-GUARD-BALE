@@ -41,6 +41,10 @@ class FakeBot:
 
 
 class PanelNavigationTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        main.init_db()
+
     def callback(self, section, chat_type="private", user_id=12345):
         main.PANEL_MESSAGE_IDS["12345"] = 77
         main.PANEL_MESSAGE_SECTIONS["12345"] = "home"
@@ -161,7 +165,7 @@ class PanelNavigationTests(unittest.TestCase):
 
     def test_other_group_member_cannot_control_panel(self):
         bot = FakeBot()
-        with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"):
+        with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
             handled = main.handle_panel_callback(bot, self.callback("home", chat_type="group", user_id=98765))
         self.assertTrue(handled)
         self.assertEqual(bot.edits, [])
