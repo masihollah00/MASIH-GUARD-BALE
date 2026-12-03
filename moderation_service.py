@@ -179,7 +179,12 @@ def moderate_group_content(bot, message):
 
     from database import get_group_settings
     from moderation_rules import enabled_flags, detect_violation, label
-    settings = get_group_settings(chat.get("id"))
+    try:
+        settings = get_group_settings(chat.get("id"))
+    except Exception:
+        # Keep the update loop alive if storage is temporarily unavailable;
+        # use safe defaults until the database recovers.
+        settings = {}
     flags = enabled_flags(settings)
 
     # Optional visual inspection requires the configured vision provider.
