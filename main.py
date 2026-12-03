@@ -617,9 +617,10 @@ def handle_message(bot, message):
 
     if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
         from games import games_menu, games_keyboard
-        bot.send_message(chat_id, games_menu(), parse_mode="HTML",
-                         reply_markup={"inline_keyboard": games_keyboard()})
-        log_action(uid, "open_games_menu", "interactive game panel")
+        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+        bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu(), parse_mode="HTML",
+                         reply_markup={"inline_keyboard": rows})
+        log_action(uid, "open_games_menu", "combined 10-game interactive panel")
         return
 
 
