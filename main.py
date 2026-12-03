@@ -108,15 +108,17 @@ PUBLIC_PANEL_TEXT = (
 )
 PANEL_INLINE_KEYBOARD = {
     "inline_keyboard": [
-        [{"text": "👤 حساب من", "callback_data": "mg:account"}, {"text": "🎮 بازی‌ها", "callback_data": "mg:games"}],
-        [{"text": "🛡 ابزار گروه", "callback_data": "mg:group"}, {"text": "🧰 ابزارها", "callback_data": "mg:tools"}],
-        [{"text": "🔤 ۲۰۰ فونت", "callback_data": "mg:fonts"}, {"text": "🎵 پخش رسانه", "callback_data": "mg:media"}],
-        [{"text": "📢 مدیریت کانال", "callback_data": "mg:channel"}, {"text": "🔐 جوین و اد اجباری", "callback_data": "mg:entry"}],
-        [{"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}, {"text": "📅 تقویم", "callback_data": "mg:calendar"}],
-        [{"text": "📚 راهنما", "callback_data": "mg:help"}, {"text": "👑 پنل مالک", "callback_data": "mg:owner"}],
-        [{"text": "➕ افزودن به گروه", "url": BALE_PROFILE_URL}, {"text": "📢 افزودن به کانال", "url": BALE_PROFILE_URL}],
-        [{"text": "🌐 ورود به سایت سازنده", "url": CREATOR_WEBSITE}],
-        [{"text": "💬 پیوی سازنده", "url": CREATOR_PROFILE}],
+        [{"text": "حساب کاربری", "callback_data": "mg:account"}, {"text": "مرکز بازی‌ها", "callback_data": "mg:games"}],
+        [{"text": "مدیریت گروه", "callback_data": "mg:group"}, {"text": "ابزارهای کاربردی", "callback_data": "mg:tools"}],
+        [{"text": "۲۰۰ سبک نوشتاری", "callback_data": "mg:fonts"}, {"text": "مرکز رسانه", "callback_data": "mg:media"}],
+        [{"text": "مدیریت کانال", "callback_data": "mg:channel"}, {"text": "محافظ ورود", "callback_data": "mg:entry"}],
+        [{"text": "محافظ محتوای گروه", "callback_data": "mg:moderation"}, {"text": "دستیار هوشمند", "callback_data": "mg:assistant"}],
+        [{"text": "بازی مافیا", "callback_data": "mg:mafia"}, {"text": "فال تصویری", "callback_data": "mg:fortune"}],
+        [{"text": "تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "راهنمای کامل", "callback_data": "mg:help"}],
+        [{"text": "پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
+        [{"text": "افزودن ربات به گروه", "url": BALE_PROFILE_URL}, {"text": "افزودن ربات به کانال", "url": BALE_PROFILE_URL}],
+        [{"text": "وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
+        [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
 }
 PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "🔙 بازگشت به پنل", "callback_data": "mg:home"}]]}
@@ -237,6 +239,28 @@ def handle_panel_callback(bot, callback):
     section = data.split(":", 1)[1]
     if section == "home":
         send_public_panel(bot, chat_id)
+    elif section == "assistant":
+        body = ("دستیار فارسی MASIH GUARD\\n━━━━━━━━━━━━━━━━━━\\n"
+                "برای پرسیدن سؤال، همین حالا یکی از عبارت‌های زیر را به‌صورت پیام بفرست:\\n"
+                "«هوش سلام»\\n«دستیار چه قابلیت‌هایی داری؟»\\n«هوش راهنمای مدیریت گروه را بده»\\n"
+                "پاسخ‌های پایه بدون کلید هوش مصنوعی هم فعال‌اند؛ پاسخ‌های دانشی و راهنمای داخلی توسط خود ربات ارائه می‌شوند.")
+        bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "moderation":
+        body = ("محافظ محتوای گروه\\n━━━━━━━━━━━━━━━━━━\\n"
+                "فیلتر متن و کپشن نامناسب، توهین و تبلیغات\\n"
+                "ضدتکرار پیام یکسان از همان کاربر در بازه ۲۰ ثانیه\\n"
+                "ضدفلود بیش از ۸ پیام در ۶ ثانیه از یک کاربر\\n"
+                "بررسی عکس و نمونه‌فریم ویدئو با تنظیم کلید هوش مصنوعی و مدل بینایی\\n"
+                "برای حذف پیام، ربات باید مجوز حذف پیام در گروه را داشته باشد. تشخیص تصویری بدون AI_API_KEY فعال نیست.")
+        bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "mafia":
+        body = ("مرکز بازی مافیا\\n━━━━━━━━━━━━━━━━━━\\n"
+                "در گروه بنویس: «شروع مافیا» یا /mafia\\n"
+                "ظرفیت‌های ۶، ۸ و ۱۰ نفره، نقش خصوصی، شب، روز و رأی‌گیری\\n"
+                "فقط مالک ربات، مدیر ربات یا مدیر تأییدشده همان گروه می‌تواند اتاق بسازد. برای پیام خصوصی نقش‌ها، بازیکنان باید قبلاً پیوی ربات را با /start فعال کرده باشند.")
+        bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "commands":
+        bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "account":
         active, until = access_status(uid)
         until_text = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ثبت نشده"
@@ -311,7 +335,43 @@ def handle_panel_callback(bot, callback):
                 groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
                 admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
             text = (f"👑 <b>پنل مدیریت</b>\nکاربران ثبت‌شده: <b>{users_count}</b>\nگروه‌های ثبت‌شده: <b>{groups_count}</b>\nمدیران ربات: <b>{admins_count}</b>\n\n<code>/admins</code> — فهرست مدیران\n<code>/addadmin USER_ID</code> — افزودن مدیر\n<code>/removeadmin USER_ID</code> — حذف مدیر\n<code>/grant USER_ID DAYS</code> — تمدید کاربر\n<code>/grant_group GROUP_ID DAYS</code> — تمدید گروه")
-            bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+            owner_keys = {"inline_keyboard": [
+                [{"text": "فهرست مدیران", "callback_data": "mg:owner_admins"}],
+                [{"text": "آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
+                [{"text": "راهنمای افزودن و حذف مدیر", "callback_data": "mg:owner_admin_help"}],
+                [{"text": "بازگشت به پنل اصلی", "callback_data": "mg:home"}],
+            ]}
+            bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=owner_keys)
+    elif section == "owner_admins":
+        if not is_owner:
+            bot.send_message(chat_id, "این عملیات فقط در اختیار مالک اصلی است.", reply_markup=PANEL_BACK_KEYBOARD)
+        else:
+            rows = list_bot_admins()
+            lines = ["فهرست مدیران ربات", "━━━━━━━━━━━━━━━━━━"]
+            lines.extend(f"{i}. {html.escape(str(row['user_id']))}" for i, row in enumerate(rows, 1))
+            if not rows:
+                lines.append("هنوز مدیر فرعی ثبت نشده است.")
+            bot.send_message(chat_id, "\\n".join(lines), reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "owner_stats":
+        if not is_operator:
+            bot.send_message(chat_id, "این بخش فقط برای مالک و مدیران مجاز است.", reply_markup=PANEL_BACK_KEYBOARD)
+        else:
+            with connect() as db:
+                users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
+                admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
+            bot.send_message(chat_id, f"آمار سامانه\\nکاربران: {users_count}\\nگروه‌ها: {groups_count}\\nمدیران: {admins_count}", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "owner_admin_help":
+        if not is_owner:
+            bot.send_message(chat_id, "این بخش فقط برای مالک اصلی است.", reply_markup=PANEL_BACK_KEYBOARD)
+        else:
+            body = ("مدیریت مدیران ربات\\n"
+                    "افزودن مدیر با شناسه: /addadmin USER_ID یا «افزودن مدیر USER_ID»\\n"
+                    "حذف مدیر با شناسه: /removeadmin USER_ID یا «حذف مدیر USER_ID»\\n"
+                    "همچنین می‌توانی روی پیام کاربر ریپلای کنی و «افزودن مدیر» یا «حذف مدیر» بفرستی.\\n"
+                    "فهرست مدیران: «فهرست مدیران»\\n"
+                    "فقط مالک اصلی مجاز به تغییر فهرست مدیران است.")
+            bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
     return True
 
 
