@@ -83,7 +83,7 @@ class MarketServiceTests(unittest.TestCase):
         self.assertIn("بیت‌کوین", rendered)
         self.assertIn("منبع نرخ ایران", rendered)
         self.assertIn("TALASANJ_API_KEY", rendered)
-        self.assertIn("داده ساختگی", rendered)
+        self.assertIn("ساختگی نمایش داده نمی‌شود", rendered)
 
     def test_cache_is_persisted_by_provider_and_asset(self):
         market._write_cache("coingecko", {
