@@ -87,7 +87,11 @@ def group_vip_active(chat_id, now=None):
 
 
 def alias_limit(chat_id):
-    return 5 if group_vip_active(chat_id) else 1
+    if not group_vip_active(chat_id):
+        return 1
+    with connect() as db:
+        row = db.execute("SELECT vip_renewals FROM groups WHERE chat_id=?", (str(chat_id),)).fetchone()
+    return 8 if row and int(row["vip_renewals"] or 0) >= 3 else 5
 
 
 def get_aliases(chat_id):
@@ -122,8 +126,9 @@ def add_alias(chat_id, command, alias):
     aliases = get_aliases(chat_id)
     if any(_normal(x) == normalized for values in aliases.values() for x in values):
         return False, "این نام قبلاً برای یکی از فرمان‌ها ثبت شده است."
-    if len(aliases[command]) >= alias_limit(chat_id):
-        return False, f"سقف این گروه {alias_limit(chat_id)} نام سفارشی است. برای ظرفیت بیشتر اشتراک VIP گروه لازم است."
+    total_aliases = sum(len(values) for values in aliases.values())
+    if total_aliases >= alias_limit(chat_id):
+        return False, f"سقف این گروه {alias_limit(chat_id)} نام سفارشی در مجموع همه فرمان‌هاست. برای ظرفیت بیشتر اشتراک VIP گروه لازم است."
     aliases[command].append(alias)
     settings = get_group_settings(chat_id)
     settings["custom_moderation_aliases"] = aliases
@@ -159,7 +164,7 @@ def alias_list_text(chat_id):
     lines = [
         "🔧 <b>نام‌های سفارشی دستورات مدیریتی</b>",
         "━━━━━━━━━━━━━━━━━━",
-        f"ظرفیت این گروه: <b>{alias_limit(chat_id)}</b> نام برای هر فرمان",
+        f"ظرفیت این گروه: <b>{alias_limit(chat_id)}</b> نام در مجموع همه فرمان‌ها",
     ]
     for command, defaults in ALIAS_COMMANDS.items():
         values = aliases[command]
