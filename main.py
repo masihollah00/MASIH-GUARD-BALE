@@ -123,6 +123,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "بازی مافیا", "callback_data": "mg:mafia"}, {"text": "فال تصویری", "callback_data": "mg:fortune"}],
         [{"text": "تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
+        [{"text": "فهرست گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
         [{"text": "وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
