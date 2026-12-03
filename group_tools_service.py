@@ -111,8 +111,11 @@ def record_group_activity(bot, message):
         if settings.get("welcome_enabled", True):
             try:
                 _send_welcome(bot, chat_id, member, settings)
+                rules_text = str(settings.get("group_rules_text") or "").strip()
+                if rules_text and settings.get("rules_on_join", True):
+                    bot.send_message(chat_id, "📜 <b>قوانین گروه</b>\\n━━━━━━━━━━━━━━━━━━━━\\n" + html.escape(rules_text[:3500]), parse_mode="HTML")
             except Exception:
-                logging.getLogger("masih-guard-bale").exception("Formatted welcome message failed")
+                logging.getLogger("masih-guard-bale").exception("Formatted welcome/rules message failed")
     left=message.get("left_chat_member") or message.get("left_member")
     if left and not left.get("is_bot") and settings.get("goodbye_enabled", True):
         name=html.escape(str(left.get("first_name") or "یکی از اعضا"))
@@ -134,6 +137,8 @@ def _keyboard():
     return [
         [{"text":"👋 خوشامدگویی روشن/خاموش","callback_data":"gt:welcome"},{"text":"🚪 خداحافظی روشن/خاموش","callback_data":"gt:goodbye"}],
         [{"text":"🎞️ تنظیم گیف و متن ورود","callback_data":"gt:welcomehelp"}],
+        [{"text":"📜 تنظیم قوانین گروه","callback_data":"gt:ruleshelp"},{"text":"👁️ پیش‌نمایش خوشامد","callback_data":"gt:preview"}],
+        [{"text":"🚪 تنظیم متن خداحافظی","callback_data":"gt:goodbyehelp"},{"text":"📋 نمایش قوانین","callback_data":"gt:rules"}],
         [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📌 راهنمای پین","callback_data":"gt:pinhelp"}],
         [{"text":"🏷️ تگ اعضای فعال","callback_data":"gt:tag:active"}],
         [{"text":"🏷️ تگ همه اعضای ثبت‌شده","callback_data":"gt:tag:all"}],
@@ -212,11 +217,42 @@ def handle_group_tools_message(bot, message):
     # Bare «پنل» belongs to the main bot panel; group tools open only via explicit group-panel commands.
     actions={"پنل","پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin",
              "/setwelcomegif","/unsetwelcomegif","/setwelcometext","/resetwelcometext"}
-    if text not in actions: return False
+    prefixes = ("/setwelcomegif", "/unsetwelcomegif", "/setwelcometext", "/resetwelcometext", "/setrules", "/clearrules", "/setgoodbyetext", "/resetgoodbyetext")
+    if text not in actions and not any(text == p or text.startswith(p + " ") for p in prefixes): return False
     sender=message.get("from") or message.get("from_user") or {}
     uid=sender.get("id"); chat_id=chat.get("id")
+    settings=get_group_settings(chat_id)
     if uid is None or not _admin(bot,chat_id,uid):
         _send(bot,chat_id,"⛔ فقط مدیران و مالک همین گروه اجازه استفاده از این فرمان را دارند.")
+        return True
+    if text.startswith("/setrules"):
+        value = text[len("/setrules"):].strip()
+        if not value or len(value) > 3500:
+            _send(bot, chat_id, "فرمت: <code>/setrules متن قوانین</code> (حداکثر ۳۵۰۰ نویسه)")
+        else:
+            settings["group_rules_text"] = value
+            settings.setdefault("rules_on_join", True)
+            set_group_settings(chat_id, settings)
+            _send(bot, chat_id, "✅ قوانین اختصاصی همین گروه ذخیره شد.")
+        return True
+    if text == "/clearrules":
+        settings.pop("group_rules_text", None)
+        set_group_settings(chat_id, settings)
+        _send(bot, chat_id, "✅ قوانین اختصاصی گروه حذف شد.")
+        return True
+    if text.startswith("/setgoodbyetext"):
+        value = text[len("/setgoodbyetext"):].strip()
+        if not value or len(value) > 3000:
+            _send(bot, chat_id, "فرمت: <code>/setgoodbyetext متن خداحافظی</code>")
+        else:
+            settings["goodbye_text_template"] = value
+            set_group_settings(chat_id, settings)
+            _send(bot, chat_id, "✅ متن خداحافظی اختصاصی ذخیره شد. متغیرها: {name} و {username}")
+        return True
+    if text == "/resetgoodbyetext":
+        settings.pop("goodbye_text_template", None)
+        set_group_settings(chat_id, settings)
+        _send(bot, chat_id, "✅ متن خداحافظی به پیش‌فرض برگشت.")
         return True
     if text.startswith("/setwelcomegif") or text.startswith("/unsetwelcomegif") or text.startswith("/setwelcometext") or text.startswith("/resetwelcometext"):
         reply = message.get("reply_to_message") or message.get("reply_to") or {}
@@ -305,6 +341,18 @@ def handle_group_tools_callback(bot, callback):
               "متغیرها: <code>{name}</code> نام نمایشی، <code>{username}</code> نام کاربری، "
               "<code>{time}</code> ساعت، <code>{date}</code> تاریخ شمسی، "
               "<code>{weekday}</code> روز هفته، <code>{month}</code> ماه")
+    elif action=="ruleshelp":
+        _send(bot, chat_id, "📜 <b>مدیریت قوانین اختصاصی</b>\\n<code>/setrules متن قوانین</code> برای ثبت\\n<code>/clearrules</code> برای حذف. قوانین فقط برای همین گروه ذخیره می‌شوند.")
+    elif action=="rules":
+        rules_text = str(settings.get("group_rules_text") or "").strip()
+        _send(bot, chat_id, "📜 <b>قوانین این گروه</b>\\n" + html.escape(rules_text[:3500]) if rules_text else "ℹ️ هنوز قانونی ثبت نشده است.")
+    elif action=="preview":
+        _send_welcome(bot, chat_id, {"first_name":"عضو آزمایشی","username":"sample_member"}, settings)
+        rules_text = str(settings.get("group_rules_text") or "").strip()
+        if rules_text and settings.get("rules_on_join", True):
+            _send(bot, chat_id, "📜 <b>قوانین گروه</b>\\n" + html.escape(rules_text[:3500]))
+    elif action=="goodbyehelp":
+        _send(bot, chat_id, "🚪 <b>تنظیم خداحافظی</b>\\n<code>/setgoodbyetext متن</code>\\n<code>/resetgoodbyetext</code>\\nمتغیرها: <code>{name}</code> و <code>{username}</code>")
     elif action=="stats": _send(bot,chat_id,_stats(chat_id))
     elif action=="pinhelp": _send(bot,chat_id,"📌 برای پین: روی پیام ریپلای کن و «پین» بفرست.\nبرای برداشتن سنجاق: «برداشتن پین»")
     elif action.startswith("tag:"):
