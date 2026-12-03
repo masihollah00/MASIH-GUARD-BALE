@@ -204,7 +204,7 @@ def moderate_group_content(bot, message):
     now = time.monotonic()
     sender_id = str(sender.get("id") or "unknown")
     cache_key = f"{chat.get('id')}:{sender_id}"
-    key_text = re.sub(r"\\s+", " ", normalized)
+    key_text = re.sub(r"\s+", " ", normalized)
 
     if reason is None and flags.get("duplicate") and key_text and len(key_text) >= 5:
         previous = _DUPLICATES.get(cache_key)
