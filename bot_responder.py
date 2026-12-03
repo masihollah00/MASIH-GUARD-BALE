@@ -41,7 +41,7 @@ def extract_addressed_text(message, bot_username="Masihgardbot"):
     if mention.casefold() in lowered:
         text = re.sub(re.escape(mention), "", text, flags=re.IGNORECASE).strip()
     else:
-        prefixes = ("ربات", "مسیح", "masih hackring", "masih", "bot")
+        prefixes = ("هوش مصنوعی", "دستیار", "راهنما", "پنل", "هوش", "ربات", "مسیح", "masih hackring", "masih", "bot")
         matched = False
         for prefix in prefixes:
             if lowered == prefix or lowered.startswith(prefix + " ") or lowered.startswith(prefix + "،"):
