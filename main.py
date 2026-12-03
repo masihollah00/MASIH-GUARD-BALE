@@ -15,6 +15,10 @@ from config import (
 )
 from fortune_service import create_fortune_card
 from vip_billing import init_billing_db
+from diamond_wallet import (
+    init_diamond_db, get_balance as diamond_balance, claim_first_start,
+    claim_daily, reward_referral, send_owner_gift,
+)
 from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, grant_group_access, log_action, connect,
@@ -784,7 +788,7 @@ def handle_panel_callback(bot, callback):
                 "🎁 <b>دعوت دوستان MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\n"
                 f"کد اختصاصی شما: <code>{html.escape(code)}</code>\n"
                 f"دوست تازه‌وارد باید در شروع خصوصی ربات بنویسد: <code>/start {html.escape(code)}</code>\n"
-                "پس از تأیید دعوت معتبر، ۳۰ روز اعتبار به دعوت‌کننده افزوده می‌شود.\n"
+                "پس از تأیید دعوت معتبر، ۳۰ روز اعتبار و ۵۰ الماس به دعوت‌کننده افزوده می‌شود.\n"
                 "هر کاربر فقط یک‌بار قابل ثبت است؛ دعوت خودتان یا حساب‌های قدیمی پذیرفته نمی‌شود.",
                 PANEL_BACK_KEYBOARD, "HTML",
             )
@@ -938,9 +942,11 @@ def handle_panel_callback(bot, callback):
     elif section == "account":
         active, until = access_status(uid)
         until_text = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ثبت نشده"
+        diamonds = diamond_balance(DB_PATH, uid)
         body = (
             f"<b>حساب کاربری</b>\nوضعیت: <b>{'فعال' if active else 'غیرفعال/پایان‌یافته'}</b>"
-            f"\nاعتبار تا: <b>{until_text}</b>\nشناسه: <code>{html.escape(str(uid))}</code>"
+            f"\nاعتبار تا: <b>{until_text}</b>\n💎 موجودی MASIH DIAMOND: <b>{diamonds}</b>"
+            f"\nشناسه: <code>{html.escape(str(uid))}</code>\nبرای دریافت جایزه روزانه: /daily"
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "games":
@@ -1070,6 +1076,7 @@ def handle_panel_callback(bot, callback):
                 "\n<code>/grant_group GROUP_ID DAYS</code> — تمدید گروه"
             )
             owner_keys = {"inline_keyboard": [
+                [{"text": "💎 مدیریت و ارسال الماس", "callback_data": "mg:owner_diamonds"}],
                 [{"text": "فهرست مدیران", "callback_data": "mg:owner_admins"}],
                 [{"text": "آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
                 [{"text": "راهنمای افزودن و حذف مدیر", "callback_data": "mg:owner_admin_help"}],
@@ -1077,6 +1084,17 @@ def handle_panel_callback(bot, callback):
                 [{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}],
             ]}
             show(body, owner_keys, "HTML")
+    elif section == "owner_diamonds":
+        if not is_owner:
+            show("این بخش فقط برای مالک اصلی ربات است.")
+        else:
+            show(
+                "💎 <b>MASIH DIAMOND | مرکز توزیع مالک</b>\n━━━━━━━━━━━━━━━━━━\n"
+                "ارسال هر تعداد الماس دلخواه به یک کاربر:\n"
+                "<code>/diamonds USER_ID AMOUNT [REASON]</code>\n"
+                "نمونه: <code>/diamonds 123456 250 هدیه ویژه</code>\n\n"
+                "هر هدیه در دفترکل ثبت می‌شود. مقدار باید عدد مثبت باشد؛ برداشت نقدی و شرط‌بندی با الماس وجود ندارد."
+            , PANEL_BACK_KEYBOARD, "HTML")
     elif section == "owner_admins":
         if not is_owner:
             show("این عملیات فقط در اختیار مالک اصلی است.")
@@ -1325,7 +1343,37 @@ def handle_message(bot, message):
             bot.send_message(chat_id, "🧠 حافظه گروه اکنون " + ("روشن" if wanted else "خاموش") + " شد. فقط گفتگوهای خطاب‌شده به ربات ذخیره می‌شوند.")
         return
 
+    if text.startswith("/daily") or lowered in {"الماس روزانه", "جایزه روزانه"}:
+        result = claim_daily(DB_PATH, uid)
+        if result["claimed"]:
+            bot.send_message(chat_id, f"💎 ۵ الماس روزانه دریافت کردی. موجودی فعلی: {result['balance']} الماس")
+        else:
+            hours = result.get("seconds_remaining", 0) // 3600
+            minutes = (result.get("seconds_remaining", 0) % 3600) // 60
+            bot.send_message(chat_id, f"⏳ جایزه روزانه قبلاً دریافت شده؛ حدود {hours} ساعت و {minutes} دقیقه دیگر برگرد. موجودی: {result['balance']} الماس")
+        return
+
+    if text.startswith("/diamonds") and is_owner:
+        parts = text.split(maxsplit=3)
+        if len(parts) < 3 or not parts[1].isdigit() or not parts[2].isdigit():
+            bot.send_message(chat_id, "فرمت: /diamonds USER_ID AMOUNT [REASON]")
+            return
+        reason = parts[3] if len(parts) > 3 else "هدیه مالک"
+        try:
+            result = send_owner_gift(DB_PATH, uid, parts[1], int(parts[2]), reason)
+            log_action(uid, "owner_diamond_gift", f"to={parts[1]} amount={int(parts[2])} reason={reason[:100]}")
+            bot.send_message(chat_id, f"✅ {int(parts[2])} الماس برای کاربر {parts[1]} ثبت شد. موجودی جدید: {result['balance']}")
+            try:
+                bot.send_message(parts[1], f"🎁 مالک ربات برایت {int(parts[2])} الماس هدیه فرستاد. دلیل: {html.escape(reason)}")
+            except Exception:
+                log.info("Diamond gift notification could not be delivered")
+        except Exception as exc:
+            log.exception("Owner diamond gift failed")
+            bot.send_message(chat_id, "⚠️ ارسال الماس انجام نشد؛ مقدار و شناسه را بررسی کن.")
+        return
+
     if text.startswith("/start"):
+        first_start_reward = claim_first_start(DB_PATH, uid)
         referral_notice = ""
         start_parts = text.split(maxsplit=1)
         if len(start_parts) == 2:
@@ -1335,9 +1383,10 @@ def handle_message(bot, message):
             try:
                 referral_result = redeem_referral(uid, referral_code)
                 if referral_result.get("ok"):
-                    referral_notice = "\n🎁 دعوت شما ثبت شد؛ ۳۰ روز اعتبار به دعوت‌کننده افزوده شد."
+                    diamond_result = reward_referral(DB_PATH, referral_result["referrer_id"], uid)
+                    referral_notice = "\n🎁 دعوت شما ثبت شد؛ ۳۰ روز اعتبار و ۵۰ الماس به دعوت‌کننده افزوده شد."
                     try:
-                        bot.send_message(referral_result["referrer_id"], "🎉 دعوت معتبر ثبت شد و ۳۰ روز اعتبار به حساب شما اضافه شد.")
+                        bot.send_message(referral_result["referrer_id"], f"🎉 دعوت معتبر ثبت شد؛ ۳۰ روز اعتبار و ۵۰ الماس دریافت کردی. موجودی الماس: {diamond_result['balance']}")
                     except Exception:
                         log.info("Referral inviter notification could not be delivered")
             except Exception:
@@ -1364,7 +1413,8 @@ def handle_message(bot, message):
             chat_id,
             f"سلام! به <b>{html.escape(BOT_DISPLAY_NAME)}</b> خوش آمدی.\n"
             + start_access_text
-            + "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن." + referral_notice,
+            + "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن." + referral_notice
+            + ("\n💎 ۵۰ الماس هدیه اولین ورود به حساب شما اضافه شد." if first_start_reward["claimed"] else ""),
             parse_mode="HTML",
             reply_markup=PUBLIC_PANEL_KEYBOARD,
         )
@@ -1665,6 +1715,10 @@ def main():
         # Billing storage is additive; a billing migration issue must be visible
         # but must not silently erase or block the existing moderation database.
         log.exception("Could not initialize VIP billing tables")
+    try:
+        init_diamond_db(DB_PATH)
+    except Exception:
+        log.exception("Could not initialize additive MASIH DIAMOND wallet tables")
     init_mafia_db()
     health_server = start_health_server()
     bot = BaleClient()
