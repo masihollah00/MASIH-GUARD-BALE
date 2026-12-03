@@ -109,22 +109,20 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 79)
         self.assertEqual(main.PANEL_MESSAGE_OWNERS["12345"], "12345")
 
-    def test_add_group_button_opens_empty_group_picker_in_same_message(self):
+    def test_groups_list_opens_without_add_group_or_channel_actions(self):
         bot = FakeBot()
         db = __import__("unittest").mock.MagicMock()
         db.__enter__.return_value = db
         db.execute.return_value.fetchall.return_value = []
         with patch("main.connect", return_value=db), patch("main.is_bot_admin", return_value=False):
-            handled = main.handle_panel_callback(bot, self.callback("add_group"))
+            handled = main.handle_panel_callback(bot, self.callback("groups"))
 
         self.assertTrue(handled)
         self.assertEqual(len(bot.edits), 1)
         self.assertEqual(bot.sent, [])
         self.assertIn("هنوز گروهی", bot.edits[0][2])
-        self.assertEqual(
-            bot.edits[0][3]["reply_markup"]["inline_keyboard"][0][0]["url"],
-            main.BALE_PROFILE_URL,
-        )
+        markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
+        self.assertEqual(markup[0][0]["callback_data"], "mg:home")
 
     def test_deleted_panel_is_replaced_if_old_message_cannot_be_reused(self):
         main.PANEL_MESSAGE_IDS.clear()
@@ -281,15 +279,15 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertIsNotNone(row)
         self.assertEqual(row["title"], "گروه آزمایشی")
 
-    def test_add_channel_page_has_profile_link_and_back_button(self):
-        bot = FakeBot()
-        with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
-            handled = main.handle_panel_callback(bot, self.callback("add_channel"))
-        self.assertTrue(handled)
-        self.assertEqual(len(bot.edits), 1)
-        self.assertIn("@Masihgardbot", bot.edits[0][2])
-        values = [button.get("callback_data") for row in bot.edits[0][3]["reply_markup"]["inline_keyboard"] for button in row]
-        self.assertIn("mg:home", values)
+    def test_panel_has_no_add_group_or_add_channel_buttons(self):
+        labels = [
+            button.get("text", "")
+            for row in main.PANEL_INLINE_KEYBOARD["inline_keyboard"]
+            for button in row
+        ]
+        self.assertFalse(any("افزودن" in label for label in labels))
+        self.assertFalse(any("mg:add_group" in str(button) or "mg:add_channel" in str(button)
+                             for row in main.PANEL_INLINE_KEYBOARD["inline_keyboard"] for button in row))
 
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
