@@ -45,7 +45,8 @@ class MediaQueueTests(unittest.TestCase):
     def test_video_is_queued_as_video(self):
         message={"chat":{"id":-3003,"type":"supergroup"},
                  "video":{"file_id":"video-file","file_name":"clip.mp4"}}
-        self.assertTrue(media_service.handle_message(self.bot,message))
+        with patch("vision_moderation.inspect_message",return_value=False):
+            self.assertTrue(media_service.handle_message(self.bot,message))
         callback={"data":"md:play","id":"cb","message":{"chat":{"id":-3003,"type":"supergroup"}}}
         media_service.handle_callback(self.bot,callback)
         self.assertEqual(self.bot.video[0][1],"video-file")
