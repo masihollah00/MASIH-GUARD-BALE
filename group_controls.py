@@ -11,13 +11,13 @@ def _send(bot, chat_id, text):
 def _parse_title(text):
     raw = str(text or "").strip()
     patterns = (
-        r"^(?:تغییر نام گروه|تغییر اسم گروه|اسم گروه(?: رو| را)? عوض کن|نام گروه(?: رو| را)? تغییر بده)(?:\\s+به)?\\s*(.*)$",
-        r"^(?:اسم گروه رو بذار|نام گروه را بگذار|اسم گروه بشه)\\s+(.+)$",
+        r"^(?:تغییر نام گروه|تغییر اسم گروه|اسم گروه(?: رو| را)? عوض کن|نام گروه(?: رو| را)? تغییر بده)(?:\s+به)?\s*(.*)$",
+        r"^(?:اسم گروه رو بذار|نام گروه را بگذار|اسم گروه بشه)\s+(.+)$",
     )
     for pattern in patterns:
         match = re.match(pattern, raw, flags=re.IGNORECASE)
         if match:
-            title = (match.group(1) or "").strip(" \\t:：")
+            title = (match.group(1) or "").strip(" \t:：")
             return title[3:].strip() if title.startswith("به ") else title
     return None
 
@@ -32,20 +32,20 @@ def _parse_filter_command(text):
     action = None
     remainder = value
     for pattern, selected in (
-        (r"^(?:قفل|ببند|فعال کن|روشن کن|ممنوع کن)\\s+","on"),
-        (r"^(?:بازکردن|باز کردن|رفع قفل|آزاد کن|غیرفعال کن|خاموش کن)\\s+","off"),
+        (r"^(?:قفل|ببند|فعال کن|روشن کن|ممنوع کن)\s+","on"),
+        (r"^(?:بازکردن|باز کردن|رفع قفل|آزاد کن|غیرفعال کن|خاموش کن)\s+","off"),
     ):
         match = re.match(pattern, value)
         if match:
             action, remainder = selected, value[match.end():].strip()
             break
     if action is None:
-        match = re.match(r"^(.*?)\\s+(?:رو|را)?\\s*(?:قفل کن|ببند|فعال کن|روشن کن|باز کن|آزاد کن|غیرفعال کن|خاموش کن)$", value)
+        match = re.match(r"^(.*?)\s+(?:رو|را)?\s*(?:قفل کن|ببند|فعال کن|روشن کن|باز کن|آزاد کن|غیرفعال کن|خاموش کن)$", value)
         if match:
             remainder = match.group(1).strip()
             action = "off" if any(x in value for x in ("باز کن","آزاد کن","غیرفعال کن","خاموش کن")) else "on"
     if action is None: return None
-    remainder = re.sub(r"\\s+(?:رو|را)$","",remainder).strip()
+    remainder = re.sub(r"\s+(?:رو|را)$","",remainder).strip()
     for key, meta in RULES.items():
         if remainder == normalize(meta["label"]) or remainder in tuple(normalize(x) for x in meta["aliases"]):
             return action, key
@@ -63,7 +63,7 @@ def _status(flags):
     lines = ["🛡️ <b>مرکز محافظت MASIH GUARD</b>","━━━━━━━━━━━━━━━━━━"]
     for key, meta in RULES.items():
         lines.append(f"{'🟢' if flags.get(key, True) else '⚪'} {html.escape(meta['label'])}: {'فعال' if flags.get(key, True) else 'خاموش'}")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 def handle_group_control_message(bot, message):
     chat = message.get("chat") or {}
