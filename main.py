@@ -30,6 +30,7 @@ from extended_games import handle_callback as handle_extended_games_callback, ha
 from media_service import handle_callback as handle_media_callback, handle_message as handle_media_message
 from channel_service import handle_channel_post, owner_channel_command
 from bot_responder import extract_addressed_text, reply_for_text
+from group_controls import handle_group_control_message
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 
 logging.basicConfig(
@@ -987,6 +988,18 @@ def handle_message(bot, message):
         except Exception:
             log.exception("Could not register observed group for the group picker")
     record_new_members(message)
+
+    # Natural-language group settings are handled before content locks so
+    # administrators can always unlock a group or change its title.
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_group_control_message(bot, message):
+                log_action(uid, "group_control", text[:180])
+                return
+        except Exception:
+            log.exception("Group lock/title command failed")
+            bot.send_message(chat_id, "⚠️ تنظیم گروه انجام نشد. مجوز مدیر و گزارش خطای هاست را بررسی کن.")
+            return
 
     # Strict group content filter runs before normal commands and message handling.
     if moderate_group_content(bot, message):
