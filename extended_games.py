@@ -149,15 +149,34 @@ def _card_label(card):
     return SUITS[suit]+RANKS[rank]
 
 def _hokm_start(bot,game):
-    d=game["data"];deck=[s+str(r) for s in SUITS for r in range(2,15)];random.shuffle(deck)
+    d=game["data"]
+    # Confirm private delivery to every player before distributing hidden cards.
+    unavailable=[]
+    for p in d["players"]:
+        try:
+            _send(bot,p["id"],"🃏 پیوی حکم آماده است؛ کارت‌ها پس از تکمیل بررسی برایت ارسال می‌شوند.")
+        except Exception:
+            unavailable.append(p.get("name") or p["id"])
+    if unavailable:
+        _save(game["game_id"],game["chat_id"],"hokm","paused",d)
+        names=", ".join(html.escape(str(x)) for x in unavailable)
+        _send(bot,game["chat_id"],"⛔ بازی حکم شروع نشد؛ پیوی این بازیکنان در دسترس نیست: "+names+". همه باید ابتدا /start را در پیوی ربات بزنند و دوباره بازی را بسازید.")
+        return
+    deck=[s+str(r) for s in SUITS for r in range(2,15)]
+    random.shuffle(deck)
     d["hands"]={p["id"]:deck[i*13:(i+1)*13] for i,p in enumerate(d["players"])}
     d["trump"]=None;d["trick"]=[];d["tricks"]=[0,0];d["turn"]=0;d["trick_no"]=0
     _save(game["game_id"],game["chat_id"],"hokm","active",d)
     rows=[[_btn(SUITS[s],f"xg:trump:{game['game_id']}:{s}") for s in SUITS]]
     _send(bot,d["creator"],"🃏 کارت‌ها پخش شد. خال حکم را انتخاب کن.",rows)
-    for p in d["players"]:
-        cards="  ".join(_card_label(c) for c in d["hands"][p["id"]])
-        _send(bot,p["id"],f"🃏 <b>دست تو در حکم</b>\n{cards}\nپس از تعیین حکم، نوبت بازی تو اعلام می‌شود.")
+    try:
+        for p in d["players"]:
+            cards="  ".join(_card_label(card) for card in d["hands"][p["id"]])
+            _send(bot,p["id"],f"🃏 <b>دست تو در حکم</b>\\n{cards}\\nپس از تعیین حکم، نوبت بازی تو اعلام می‌شود.")
+    except Exception:
+        d["hands"]={}
+        _save(game["game_id"],game["chat_id"],"hokm","paused",d)
+        _send(bot,game["chat_id"],"⚠️ ارسال محرمانه کارت‌ها کامل نشد؛ این دست متوقف شد.")
 
 def _hokm_rows(game,uid):
     d=game["data"];hand=d["hands"].get(uid,[])
