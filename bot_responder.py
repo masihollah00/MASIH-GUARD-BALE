@@ -22,7 +22,14 @@ def extract_addressed_text(message, bot_username="Masihgardbot"):
 
     chat = message.get("chat") or {}
     if chat.get("type") == "private":
-        return text
+        lowered_private = text.casefold()
+        if lowered_private in {"ربات", "bot", "masih", "مسیح"}:
+            return "سلام"
+        for prefix in ("ربات", "مسیح", "masih hackring", "masih", "bot"):
+            if lowered_private.startswith(prefix + " ") or lowered_private.startswith(prefix + "،"):
+                text = text[len(prefix):].lstrip(" ،:؛-")
+                break
+        return text or "سلام"
 
     if chat.get("type") not in ("group", "supergroup"):
         return None
