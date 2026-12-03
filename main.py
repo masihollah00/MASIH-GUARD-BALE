@@ -27,6 +27,7 @@ from games import handle_callback as handle_games_callback, start_game as handle
 from extended_games import handle_callback as handle_extended_games_callback, handle_message as handle_extended_games_message, menu as extended_games_menu, keyboard as extended_games_keyboard
 from media_service import handle_callback as handle_media_callback, handle_message as handle_media_message
 from channel_service import handle_channel_post, owner_channel_command
+from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members
 
 logging.basicConfig(
     level=logging.INFO,
@@ -100,6 +101,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "👤 حساب من", "callback_data": "mg:account"}, {"text": "🎮 بازی‌ها", "callback_data": "mg:games"}],
         [{"text": "🛡 ابزار گروه", "callback_data": "mg:group"}, {"text": "🧰 ابزارها", "callback_data": "mg:tools"}],
         [{"text": "🔤 ۲۰۰ فونت", "callback_data": "mg:fonts"}, {"text": "🎵 پخش رسانه", "callback_data": "mg:media"}],
+        [{"text": "📢 مدیریت کانال", "callback_data": "mg:channel"}, {"text": "🔐 جوین و اد اجباری", "callback_data": "mg:entry"}],
         [{"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}, {"text": "📅 تقویم", "callback_data": "mg:calendar"}],
         [{"text": "📚 راهنما", "callback_data": "mg:help"}, {"text": "👑 پنل مالک", "callback_data": "mg:owner"}],
         [{"text": "➕ افزودن به گروه", "url": BALE_PROFILE_URL}, {"text": "📢 افزودن به کانال", "url": BALE_PROFILE_URL}],
@@ -127,6 +129,8 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ حذف توهین و الفاظ نامناسب
 ▫️ حذف تبلیغات و لینک‌های تبلیغاتی
 ▫️ حذف پیام تکراری در بازه ۹۰ ثانیه
+▫️ جوین اجباری کانال با بررسی عضویت و کش کوتاه‌مدت؛ در اختلال API به‌صورت fail-open
+▫️ شرط دعوت ۱ تا ۳ عضو، فقط با فعال‌سازی مدیر گروه و با ثبت دعوت‌های جدید
 ▫️ فیلتر متن و کپشن پیام‌ها پیش از اجرای فرمان‌ها
 ▫️ بررسی تصویری عکس و نمونه‌فریم‌های ویدئو با مدل بینایی؛ نیازمند AI_API_KEY و مدل بینایی فعال
 ▫️ ویدئو به‌صورت نمونه‌برداری از چند لحظه بررسی می‌شود، نه تک‌تک فریم‌ها
@@ -139,6 +143,9 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>بن</code> — مسدودکردن عضو با ریپلای
 ▫️ <code>اخراج</code> — اخراج عضو با ریپلای
 ▫️ <code>لینک</code> — ارسال لینک دعوت همین گروه
+▫️ <code>/setjoin @ChannelUsername</code> و <code>/unsetjoin</code> — تنظیم جوین اجباری
+▫️ <code>/setadd 1..3</code> و <code>/unsetadd</code> — شرط دعوت محدود و اختیاری
+▫️ <code>/guardstatus</code> — وضعیت محافظ ورود
 ▫️ <code>فونت مسیح</code> — ۲۰۰ نمونه قابل کپی؛ برای هر نام یا متن
 ▫️ ارسال فایل صوتی/ویدئویی به گروه — صف پخش با پخش، بعدی، فهرست و توقف صف
 
@@ -229,6 +236,16 @@ def handle_panel_callback(bot, callback):
         bot.send_message(chat_id, "🔤 <b>مرکز ۲۰۰ فونت</b>\\nبرای دریافت ۲۰۰ سبک نوشتاری، پیام بعدی را به این شکل بفرست:\\n<code>فونت مسیح هکرینگ</code>\\nدر گروه و پیوی قابل استفاده است.", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "media":
         bot.send_message(chat_id, "🎵 <b>پخش‌کننده رسانه گروه</b>\\nدر گروه، فایل صوتی یا ویدئو را ارسال کن تا به صف اضافه شود. سپس از دکمه‌های «پخش»، «بعدی»، «فهرست» و «توقف صف» استفاده کن.\\nنکته: API بله کنترل توقف/مکث یا جابه‌جایی داخل فایلی را که قبلاً ارسال شده فراهم نمی‌کند؛ دکمه توقف فقط صفِ ارسال‌نشده را متوقف می‌کند. ویدئو فقط پس از بررسی تصویری موفق در صف قرار می‌گیرد.", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "entry":
+        body = ("🔐 <b>محافظ ورود گروه</b>\\n"
+                "<code>/setjoin @ChannelUsername</code> — اجبار عضویت در کانال\\n"
+                "<code>/unsetjoin</code> — خاموش‌کردن جوین اجباری\\n"
+                "<code>/joinstatus</code> — وضعیت جوین\\n"
+                "<code>/setadd 1</code> تا <code>/setadd 3</code> — شرط دعوت محدود\\n"
+                "<code>/unsetadd</code> — خاموش‌کردن شرط دعوت\\n"
+                "<code>/guardstatus</code> — وضعیت همه محافظ‌های ورود\\n"
+                "این تنظیمات فقط برای مدیر همان گروه است؛ دعوت اجباری خاموش است مگر مدیر آن را فعال کند. کاربران را فقط با رضایت خودشان دعوت کنید.")
+        bot.send_message(chat_id, body, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "channel":
         if not is_owner:
             bot.send_message(chat_id, "⛔ مدیریت کانال فقط در اختیار مالک اصلی ربات است.", reply_markup=PANEL_BACK_KEYBOARD)
@@ -353,6 +370,7 @@ def handle_message(bot, message):
     text = (message.get("text") or "").strip()
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+    record_new_members(message)
 
     # Strict group content filter runs before normal commands and message handling.
     if moderate_group_content(bot, message):
@@ -508,6 +526,14 @@ def handle_message(bot, message):
             )
         else:
             bot.send_message(chat_id, "فرمت صحیح: /grant USER_ID DAYS")
+        return
+
+    if handle_group_access_admin_command(bot, message):
+        log_action(uid, "group_entry_setting", text[:150])
+        return
+
+    if check_member_access(bot, message):
+        log_action(uid, "group_entry_requirement", "join or invite requirement")
         return
 
     if handle_group_message(bot, message):
