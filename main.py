@@ -39,6 +39,7 @@ from support_service import init_support, handle_support_message, handle_support
 from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
 from advanced_group_features import handle_alias_admin_command, run_daily_reports
 from miniapp_service import parse_game_launch
+from arcade_games import handle_message as handle_arcade_message, handle_callback as handle_arcade_callback, menu as arcade_menu, keyboard as arcade_keyboard
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1371,10 +1372,13 @@ def handle_message(bot, message):
             if not ensure_group_trial(bot, message):
                 return
             from games import games_menu, games_keyboard
-            rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
-            bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu(),
+            rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + arcade_keyboard() + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+            bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu() + "\n\n" + arcade_menu(),
                              parse_mode="HTML", reply_markup={"inline_keyboard": rows})
             log_action(uid, "open_games_menu", "combined interactive games panel")
+            return
+        if handle_arcade_message(bot, message):
+            log_action(uid, "arcade_menu", text[:100])
             return
         if handle_media_message(bot, message):
             log_action(uid, "media_queue", "audio/video added to group queue")
@@ -1450,8 +1454,8 @@ def handle_message(bot, message):
 
     if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
         from games import games_menu, games_keyboard
-        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
-        bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu(), parse_mode="HTML",
+        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + arcade_keyboard() + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+        bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu() + "\n\n" + arcade_menu(), parse_mode="HTML",
                          reply_markup={"inline_keyboard": rows})
         log_action(uid, "open_games_menu", "combined 10-game interactive panel")
         return
@@ -1560,6 +1564,8 @@ def main():
                         if callback_chat.get("type") in ("group", "supergroup") and check_member_access(
                             bot, {"chat": callback_chat, "from": callback_actor}
                         ):
+                            continue
+                        if handle_arcade_callback(bot, callback):
                             continue
                         if handle_extended_games_callback(bot, callback):
                             continue
