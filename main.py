@@ -39,6 +39,7 @@ from support_service import init_support, handle_support_message, handle_support
 from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
 from advanced_group_features import handle_alias_admin_command, run_daily_reports
 from miniapp_service import parse_game_launch
+from minesweeper_game import handle_callback as handle_minesweeper_callback
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1081,6 +1082,9 @@ def handle_message(bot, message):
                 synthetic["text"] = game_command
                 if engine == "basic":
                     handle_games_message(bot, synthetic)
+                elif engine == "mines":
+                    from minesweeper_game import start_game as start_minesweeper_game
+                    start_minesweeper_game(bot, synthetic)
                 elif engine == "mafia":
                     # The Mafia engine enforces group-admin permissions, private
                     # role delivery, room capacity and phase transitions itself.
@@ -1560,6 +1564,8 @@ def main():
                         if callback_chat.get("type") in ("group", "supergroup") and check_member_access(
                             bot, {"chat": callback_chat, "from": callback_actor}
                         ):
+                            continue
+                        if handle_minesweeper_callback(bot, callback):
                             continue
                         if handle_extended_games_callback(bot, callback):
                             continue
