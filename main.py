@@ -25,6 +25,8 @@ from moderation_service import handle_group_message, handle_private_font_message
 from assistant_service import knowledge_text, detect_mafia_start, normalize, local_answer
 from games import handle_callback as handle_games_callback, start_game as handle_games_message
 from extended_games import handle_callback as handle_extended_games_callback, handle_message as handle_extended_games_message, menu as extended_games_menu, keyboard as extended_games_keyboard
+from media_service import handle_callback as handle_media_callback, handle_message as handle_media_message
+from channel_service import handle_channel_post, owner_channel_command
 
 logging.basicConfig(
     level=logging.INFO,
@@ -217,6 +219,18 @@ def handle_panel_callback(bot, callback):
         bot.send_message(chat_id, games_menu() + "\\n\\n" + extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": rows})
     elif section == "advanced_games":
         bot.send_message(chat_id, extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": extended_games_keyboard()})
+    elif section == "channel":
+        if not is_owner:
+            bot.send_message(chat_id, "⛔ مدیریت کانال فقط در اختیار مالک اصلی ربات است.", reply_markup=PANEL_BACK_KEYBOARD)
+        else:
+            body = ("📢 <b>مدیریت کانال بله</b>\\n"
+                    "<code>/channel_info @channel</code> — اطلاعات کانال\\n"
+                    "<code>/channel_post @channel | متن</code> — انتشار پست\\n"
+                    "<code>/channel_delete @channel MESSAGE_ID</code> — حذف پست\\n"
+                    "<code>/channel_pin @channel MESSAGE_ID</code> — سنجاق پست\\n"
+                    "<code>/channel_unpin @channel [MESSAGE_ID]</code> — برداشتن سنجاق\\n"
+                    "ربات باید در کانال مدیر و دارای مجوزهای مربوط باشد. پاک‌سازی محتوای پست‌ها با دریافت رویداد کانال فعال می‌شود.")
+            bot.send_message(chat_id, body, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "group":
         text = ("🛡 <b>ابزار مدیریت گروه</b>\nروی پیام عضو ریپلای کن و یکی از فرمان‌ها را بفرست:\n• <code>سکوت 10</code> — محدودیت ۱۰ دقیقه‌ای\n• <code>رفع سکوت</code> — برداشتن محدودیت\n• <code>بن</code> — مسدودسازی عضو\n• <code>اخراج</code> — خروج عضو\n• <code>لینک</code> — لینک دعوت\n\nاین عملیات فقط برای مدیر تأییدشده همان گروه و با مجوزهای لازم ربات اجرا می‌شود.")
         bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
@@ -379,6 +393,16 @@ def handle_message(bot, message):
     is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
     is_operator = is_owner or is_bot_admin(uid)
 
+    if is_owner and chat.get("type") == "private" and text.startswith("/channel_"):
+        try:
+            if owner_channel_command(bot, chat_id, text):
+                log_action(uid, "owner_channel_command", text.split()[0])
+                return
+        except Exception as exc:
+            log.exception("Owner channel operation failed")
+            bot.send_message(chat_id, "⚠️ عملیات کانال انجام نشد. شناسه کانال، مدیر بودن ربات و مجوز لازم را بررسی کن.")
+            return
+
     add_admin_requested = text.startswith("/addadmin") or lowered.startswith("افزودن ادمین") or lowered.startswith("افزودن مدیر")
     remove_admin_requested = text.startswith("/removeadmin") or lowered.startswith("حذف ادمین") or lowered.startswith("حذف مدیر")
     list_admins_requested = text.startswith("/admins") or lowered in {"فهرست مدیران", "لیست مدیران", "مدیران ربات"}
@@ -481,6 +505,9 @@ def handle_message(bot, message):
         return
 
     if chat.get("type") in ("group", "supergroup"):
+        if handle_media_message(bot, message):
+            log_action(uid, "media_queue", "audio/video added to group queue")
+            return
         if handle_extended_games_message(bot, message):
             log_action(uid, "extended_chat_game", text[:100])
             return
@@ -612,10 +639,18 @@ def main():
                             continue
                         if handle_extended_games_callback(bot, callback):
                             continue
+                        if handle_media_callback(bot, callback):
+                            continue
                         if not handle_games_callback(bot, callback):
                             handle_mafia_callback(bot, callback)
                     except Exception:
                         log.exception("Mafia callback handler failed")
+                channel_post = update.get("channel_post") or update.get("edited_channel_post")
+                if channel_post:
+                    try:
+                        handle_channel_post(bot, channel_post)
+                    except Exception:
+                        log.exception("Channel post handler failed")
                 message = update.get("message") or update.get("edited_message")
                 if message:
                     try:
