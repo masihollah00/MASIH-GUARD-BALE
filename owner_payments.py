@@ -1,6 +1,6 @@
 """Manual private-message subscription requests for MASIH GUARD."""
 import sqlite3
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 PLANS = {
     1: {"days": 30, "amount_toman": 30000},
@@ -104,7 +104,7 @@ def approve_and_extend_group(path, request_id, owner_id):
                         base = current
                 except ValueError:
                     pass
-        until = base + __import__("datetime").timedelta(days=int(request["days"]))
+        until = base + timedelta(days=int(request["days"]))
         until_iso = until.isoformat()
         db.execute(
             "UPDATE groups SET access_until=? WHERE chat_id=?",
