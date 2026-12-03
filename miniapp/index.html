@@ -184,7 +184,7 @@ function renderGames(){
   if(q&&!hay.includes(q))return false;
   if(activeFilter==="fav"&&!favorites.has(g.id))return false;
   if(activeFilter==="duo"&&g.id!=="tic")return false;
-  if(activeFilter==="solo"&&!["number","quiz","dice"].includes(g.id))return false;
+  if(activeFilter==="solo"&&!["number","quiz","dice","mines"].includes(g.id))return false;
   if(activeFilter==="group"&&["tic","number","quiz","dice"].includes(g.id))return false;
   return true;
  });
