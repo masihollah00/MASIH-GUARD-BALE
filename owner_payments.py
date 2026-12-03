@@ -70,3 +70,74 @@ def decide_request(path, request_id, owner_id, status, note=""):
             (status, now, str(owner_id), str(note)[:500], int(request_id)),
         )
         return cur.rowcount == 1
+
+
+def approve_and_extend_group(path, request_id, owner_id):
+    """Atomically approve one pending request and extend its registered group."""
+    now_dt = datetime.now(timezone.utc)
+    now = now_dt.isoformat()
+    with _connect(path) as db:
+        db.execute("BEGIN IMMEDIATE")
+        request = db.execute(
+            "SELECT * FROM owner_payment_requests WHERE id=? AND status='pending'",
+            (int(request_id),),
+        ).fetchone()
+        if not request:
+            db.rollback()
+            return None
+        group = db.execute(
+            "SELECT access_until,trial_ends_at FROM groups WHERE chat_id=?",
+            (str(request["group_id"]),),
+        ).fetchone()
+        if not group:
+            db.rollback()
+            raise ValueError("Group has not been registered")
+        base = now_dt
+        for field in ("access_until", "trial_ends_at"):
+            raw = group[field]
+            if raw:
+                try:
+                    current = datetime.fromisoformat(raw)
+                    if current.tzinfo is None:
+                        current = current.replace(tzinfo=timezone.utc)
+                    if current > base:
+                        base = current
+                except ValueError:
+                    pass
+        until = base + __import__("datetime").timedelta(days=int(request["days"]))
+        until_iso = until.isoformat()
+        db.execute(
+            "UPDATE groups SET access_until=? WHERE chat_id=?",
+            (until_iso, str(request["group_id"])),
+        )
+        cur = db.execute(
+            """UPDATE owner_payment_requests
+               SET status='approved',updated_at=?,decided_by=?,decision_note=?
+               WHERE id=? AND status='pending'""",
+            (now, str(owner_id), "تأیید دستی مالک", int(request_id)),
+        )
+        if cur.rowcount != 1:
+            db.rollback()
+            return None
+        db.commit()
+        return {
+            "request_id": int(request_id),
+            "group_id": str(request["group_id"]),
+            "user_id": str(request["user_id"]),
+            "days": int(request["days"]),
+            "plan_months": int(request["plan_months"]),
+            "access_until": until_iso,
+        }
+
+
+def cancel_undelivered_request(path, request_id, note="پیام مالک ارسال نشد"):
+    """Mark a request undeliverable when its private owner notification failed."""
+    now = datetime.now(timezone.utc).isoformat()
+    with _connect(path) as db:
+        cur = db.execute(
+            """UPDATE owner_payment_requests
+               SET status='delivery_failed',updated_at=?,decision_note=?
+               WHERE id=? AND status='pending'""",
+            (now, str(note)[:500], int(request_id)),
+        )
+        return cur.rowcount == 1
