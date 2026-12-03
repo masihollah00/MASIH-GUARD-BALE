@@ -28,6 +28,15 @@ FX_CURRENCIES = {
     "jpy": ("JPY", "ین ژاپن"), "ین": ("JPY", "ین ژاپن"),
     "cad": ("CAD", "دلار کانادا"), "دلار کانادا": ("CAD", "دلار کانادا"),
     "aud": ("AUD", "دلار استرالیا"), "دلار استرالیا": ("AUD", "دلار استرالیا"),
+    "inr": ("INR", "روپیه هند"), "روپیه": ("INR", "روپیه هند"),
+    "sar": ("SAR", "ریال سعودی"), "ریال سعودی": ("SAR", "ریال سعودی"),
+    "qar": ("QAR", "ریال قطر"), "ریال قطر": ("QAR", "ریال قطر"),
+    "kwd": ("KWD", "دینار کویت"), "دینار کویت": ("KWD", "دینار کویت"),
+    "cny": ("CNY", "یوان چین"), "یوان": ("CNY", "یوان چین"),
+    "rub": ("RUB", "روبل روسیه"), "روبل": ("RUB", "روبل روسیه"),
+    "sek": ("SEK", "کرون سوئد"), "کرون": ("SEK", "کرون سوئد"),
+    "nok": ("NOK", "کرون نروژ"), "nzd": ("NZD", "دلار نیوزیلند"),
+    "sgd": ("SGD", "دلار سنگاپور"), "دلار سنگاپور": ("SGD", "دلار سنگاپور"),
 }
 
 def db():
@@ -119,8 +128,8 @@ def market_one(q):
             change = data.get("usd_24h_change")
             change_text = f"{float(change):+.2f}٪" if change is not None else "نامشخص"
             return (
-                f"📈 <b>{symbol}</b>\\nقیمت: <code>{price:,.8f} USD</code>\\n"
-                f"تغییر ۲۴ ساعت: <b>{change_text}</b>\\n"
+                f"📈 <b>{symbol}</b>\nقیمت: <code>{price:,.8f} USD</code>\n"
+                f"تغییر ۲۴ ساعت: <b>{change_text}</b>\n"
                 f"منبع: CoinGecko | {_market_stamp()}"
             )
         except Exception:
@@ -135,9 +144,9 @@ def market_one(q):
             price = float(data["price"])
             stamp = data.get("updatedAt") or data.get("timestamp")
             return (
-                "🥇 <b>طلای جهانی XAU</b>\\n"
-                f"هر اونس تروا: <code>{price:,.2f} USD</code>\\n"
-                f"منبع: Gold-API | {_market_stamp(stamp)}\\n"
+                "🥇 <b>طلای جهانی XAU</b>\n"
+                f"هر اونس تروا: <code>{price:,.2f} USD</code>\n"
+                f"منبع: Gold-API | {_market_stamp(stamp)}\n"
                 "ℹ️ این نرخ طلای جهانی است، نه قیمت هر گرم طلای ۱۸ عیار بازار ایران."
             )
         except Exception:
@@ -146,21 +155,22 @@ def market_one(q):
 
     if key in {"usd", "dollar", "دلار", "دلار آمریکا"}:
         try:
-            r = http.get(
-                "https://api.frankfurter.app/latest",
-                params={"from": "USD", "to": "TRY,EUR,GBP,CHF,JPY,CAD,AUD"},
-                timeout=10,
-            )
+            r = http.get("https://open.er-api.com/v6/latest/USD", timeout=10)
             r.raise_for_status()
             data = r.json()
+            if data.get("result") != "success":
+                raise ValueError("FX provider did not return success")
             rates = data["rates"]
             labels = {"TRY": "لیر ترکیه", "EUR": "یورو", "GBP": "پوند", "CHF": "فرانک سوئیس",
-                      "JPY": "ین ژاپن", "CAD": "دلار کانادا", "AUD": "دلار استرالیا"}
+                      "JPY": "ین ژاپن", "CAD": "دلار کانادا", "AUD": "دلار استرالیا",
+                      "AED": "درهم امارات", "SAR": "ریال سعودی", "QAR": "ریال قطر",
+                      "KWD": "دینار کویت", "CNY": "یوان چین", "INR": "روپیه هند",
+                      "RUB": "روبل روسیه", "SGD": "دلار سنگاپور", "NZD": "دلار نیوزیلند"}
             lines = [f"۱ دلار آمریکا = <b>{float(rates[c]):,.4f} {labels[c]}</b>" for c in labels if c in rates]
             return (
-                "💱 <b>نرخ مرجع ارزها</b>\\n" + "\\n".join(lines) +
-                f"\\nمنبع: Frankfurter / ECB | {_market_stamp(data.get('date'))}\\n"
-                "ℹ️ نرخ مرجع بین‌المللی است؛ قیمت بازار آزاد و تومان ایران نیست."
+                "💱 <b>نرخ مرجع ارزها</b>\n" + "\n".join(lines) +
+                f"\nمنبع: ExchangeRate-API | {_market_stamp(data.get('time_last_update_utc'))}\n"
+                "ℹ️ نرخ مرجع بین‌المللی و به‌روزرسانی دوره‌ای است؛ قیمت بازار آزاد و تومان ایران نیست."
             )
         except Exception:
             log.exception("USD reference rates lookup failed")
@@ -169,19 +179,17 @@ def market_one(q):
     if key in FX_CURRENCIES:
         code, label = FX_CURRENCIES[key]
         try:
-            r = http.get(
-                "https://api.frankfurter.app/latest",
-                params={"from": "USD", "to": code},
-                timeout=10,
-            )
+            r = http.get("https://open.er-api.com/v6/latest/USD", timeout=10)
             r.raise_for_status()
             data = r.json()
+            if data.get("result") != "success":
+                raise ValueError("FX provider did not return success")
             rate = float(data["rates"][code])
             return (
-                f"💱 <b>{label} ({code})</b>\\n"
-                f"۱ دلار آمریکا = <code>{rate:,.4f} {code}</code>\\n"
-                f"منبع: Frankfurter / ECB | {_market_stamp(data.get('date'))}\\n"
-                "ℹ️ این نرخ مرجع جهانی است، نه نرخ خریدوفروش بازار آزاد ایران یا قیمت تومانی."
+                f"💱 <b>{label} ({code})</b>\n"
+                f"۱ دلار آمریکا = <code>{rate:,.4f} {code}</code>\n"
+                f"منبع: ExchangeRate-API | {_market_stamp(data.get('time_last_update_utc'))}\n"
+                "ℹ️ این نرخ مرجع جهانی و به‌روزرسانی دوره‌ای است، نه نرخ خریدوفروش بازار آزاد ایران یا قیمت تومانی."
             )
         except Exception:
             log.exception("FX reference lookup failed for %s", code)
@@ -196,9 +204,9 @@ def market_one(q):
 def market_all():
     keys = ("ton", "btc", "eth", "trx", "sol", "gold", "usd")
     return (
-        "📊 <b>MASIH LIVE MARKET</b>\\n━━━━━━━━━━━━━━━━━━━━\\n"
-        + "\\n\\n".join(market_one(key) for key in keys)
-        + "\\n\\nبرای نرخ یک مورد، نامش را بفرست؛ نمونه: «لیر»، «تون»، «طلا» یا «قیمت دلار». "
+        "📊 <b>MASIH LIVE MARKET</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+        + "\n\n".join(market_one(key) for key in keys)
+        + "\n\nبرای نرخ یک مورد، نامش را بفرست؛ نمونه: «لیر»، «تون»، «طلا» یا «قیمت دلار». "
         "نرخ ارزها مرجع بین‌المللی است و قیمت بازار آزاد تومان یا طلای ۱۸ عیار ایران محسوب نمی‌شود."
     )
 
