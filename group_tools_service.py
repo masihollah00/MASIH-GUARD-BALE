@@ -96,7 +96,7 @@ def _targets(bot, chat_id, mode):
     _ensure()
     now=datetime.now(timezone.utc)
     with connect() as db:
-        rows=db.execute("SELECT user_id,first_name,joined_at,last_seen FROM mg_group_members WHERE chat_id=? ORDER BY last_seen DESC",(str(chat_id),)).fetchall()
+        rows=db.execute("SELECT user_id,first_name,joined_at,last_seen FROM mg_group_members WHERE chat_id=? ORDER BY last_seen DESC LIMIT 100",(str(chat_id),)).fetchall()
     result=[]
     for row in rows:
         try: seen=datetime.fromisoformat(row["last_seen"])
