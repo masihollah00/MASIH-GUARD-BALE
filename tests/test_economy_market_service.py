@@ -45,7 +45,7 @@ class MarketIntentTests(unittest.TestCase):
         result = market_one("gold")
         self.assertIn("2,650.00 USD", result)
         self.assertIn("طلای جهانی", result)
-        self.assertIn("۱۸ عیار ایران", result)
+        self.assertIn("طلای ۱۸ عیار بازار ایران", result)
 
     @patch("economy_market_service.market_all", return_value="MARKET")
     @patch("economy_market_service.send")
