@@ -1382,6 +1382,44 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
 
+    # Always-responses assistant routing:
+    # Private chats are treated as direct requests. In groups, respond only when
+    # the user explicitly addresses the bot or replies to one of its messages.
+    if text and not text.startswith("/"):
+        reply_obj = message.get("reply_to_message") or message.get("reply_to") or {}
+        reply_sender = reply_obj.get("from") or reply_obj.get("from_user") or {}
+        reply_is_bot = bool(reply_sender.get("is_bot")) or (
+            str(reply_sender.get("username") or "").lstrip("@").casefold() == "masih_Hack".casefold()
+        )
+        addressed = (
+            chat.get("type") == "private"
+            or reply_is_bot
+            or "@masih_hack" in text.casefold()
+            or text.casefold().startswith(("ربات ", "ربات،", "ربات:", "دستیار ", "هوش مصنوعی "))
+            or normalize(text) in {"ربات", "دستیار", "هوش مصنوعی", "کمک"}
+        )
+        if addressed:
+            question = text
+            for prefix in ("@masih_Hack", "ربات", "دستیار", "هوش مصنوعی"):
+                if question.casefold().startswith(prefix.casefold()):
+                    question = question[len(prefix):].lstrip(" ،:؛-")
+                    break
+            if not question:
+                question = "راهنمایی و امکانات قابل استفاده‌ات را معرفی کن."
+            try:
+                answer = ask_ai(question)
+                if not answer:
+                    answer = "پیامت رسید؛ اما پاسخ آماده‌ای برای آن پیدا نکردم. لطفاً درخواستت را کمی دقیق‌تر بنویس."
+                bot.send_message(chat_id, answer, parse_mode="HTML")
+            except Exception:
+                log.exception("Addressed assistant request failed")
+                bot.send_message(
+                    chat_id,
+                    "پیامت دریافت شد، اما سرویس پاسخ‌گویی موقتاً با خطا روبه‌رو شده است. "
+                    "فرمان‌های اصلی مثل «پنل»، «راهنما»، «بازی‌ها» و /help همچنان مسیر جداگانه دارند.",
+                )
+            return
+
     # Only recognized commands and active game actions are handled below.
     active, _ = access_status(uid)
     if not active and not is_owner:
