@@ -56,6 +56,14 @@ class PanelNavigationTests(unittest.TestCase):
         main.PANEL_AUX_MESSAGE_IDS.clear()
         with main.connect() as db:
             db.execute("DELETE FROM settings WHERE key LIKE 'panel_%'")
+        self._aux_loader_patcher = patch(
+            "main._load_panel_aux_message",
+            side_effect=lambda chat_id: main.PANEL_AUX_MESSAGE_IDS.get(str(chat_id)),
+        )
+        self._aux_loader_patcher.start()
+
+    def tearDown(self):
+        self._aux_loader_patcher.stop()
 
     def callback(self, section, chat_type="private", user_id=12345):
         main.PANEL_MESSAGE_IDS["12345"] = 77
@@ -211,18 +219,20 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.sent), 1)
         self.assertIn("سلام", bot.sent[0][0][1])
 
-    def test_failed_panel_edit_does_not_send_duplicate_or_replace_panel(self):
+    def test_failed_auxiliary_edit_does_not_send_duplicate_or_replace_page(self):
         bot = FakeBot()
         bot.fail_edit = True
-        callback = self.callback("home")
+        main.PANEL_AUX_MESSAGE_IDS["12345"] = 88
+        callback = self.callback("assistant")
+        callback["message"]["message_id"] = 88
         with patch("main.is_bot_admin", return_value=False):
             handled = main.handle_panel_callback(bot, callback)
 
         self.assertTrue(handled)
         self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.edits[0][1], 88)
         self.assertEqual(bot.sent, [])
-        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
-        self.assertEqual(main.PANEL_MESSAGE_SECTIONS["12345"], "home")
+        self.assertEqual(main.PANEL_AUX_MESSAGE_IDS["12345"], 88)
 
     def test_panel_text_in_group_publishes_panel_for_command_sender(self):
         bot = FakeBot()
