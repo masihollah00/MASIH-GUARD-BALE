@@ -34,6 +34,7 @@ from group_controls import handle_group_control_message
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
+from support_service import init_support, handle_support_message, handle_support_callback, support_panel
 
 logging.basicConfig(
     level=logging.INFO,
@@ -127,8 +128,8 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "👑 پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "📋 فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
         [{"text": "👥 گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
-        [{"text": "💎 MASIH DIAMOND", "callback_data": "mg:diamonds"}, {"text": "👑 اشتراک‌های VIP", "callback_data": "mg:vip"}],
-        [{"text": "📊 بازار زنده", "callback_data": "mg:market"}],
+        [{"text": "💎 الماس", "callback_data": "mg:diamonds"}, {"text": "👑 VIP", "callback_data": "mg:vip"}],
+        [{"text": "📊 بازار", "callback_data": "mg:market"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
         [{"text": "🌐 وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
@@ -816,6 +817,9 @@ def handle_panel_callback(bot, callback):
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section in ("diamonds", "vip", "market"):
         show(panel_content(section, uid), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "support":
+        body, keyboard = support_panel()
+        show(body, keyboard, "HTML")
     elif section == "tools":
         body = (
             "<b>ابزارهای کاربردی</b>\n"
@@ -1029,6 +1033,12 @@ def handle_message(bot, message):
             return
     except Exception:
         log.exception("Economy/VIP/market handler failed")
+    try:
+        if handle_support_message(bot, message):
+            log_action(uid, "support", text[:150])
+            return
+    except Exception:
+        log.exception("Support handler failed")
     if chat.get("type") in ("group", "supergroup"):
         try:
             register_group(message)
@@ -1359,6 +1369,7 @@ def main():
         )
     init_db()
     init_economy_market()
+    init_support()
     init_mafia_db()
     health_server = start_health_server()
     bot = BaleClient()
@@ -1394,6 +1405,11 @@ def main():
                 HEALTH_STATE["updates"] += 1
                 callback = update.get("callback_query")
                 if callback:
+                    try:
+                        if handle_support_callback(bot, callback):
+                            continue
+                    except Exception:
+                        log.exception("Support callback failed")
                     try:
                         if handle_group_tools_callback(bot, callback):
                             continue
