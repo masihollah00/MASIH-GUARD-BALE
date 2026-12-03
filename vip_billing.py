@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import sqlite3
 import uuid
+from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from urllib.parse import urlencode
 
@@ -31,12 +32,17 @@ def _iso(value):
     return value.astimezone(timezone.utc).isoformat()
 
 
+@contextmanager
 def _db(db_path):
     db = sqlite3.connect(str(db_path), timeout=30)
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA foreign_keys=ON")
     db.execute("PRAGMA busy_timeout=30000")
-    return db
+    try:
+        with db:
+            yield db
+    finally:
+        db.close()
 
 
 def init_billing_db(db_path):
@@ -195,7 +201,7 @@ def verify_and_activate(db_path, *, order_id, authority, sandbox=False):
             else:
                 db.execute(
                     """INSERT INTO groups(chat_id,title,owner_id,settings_json,created_at,access_until)
-                    VALUES(?,'','{}','{}',?,?)""",
+                    VALUES(?,'','','{}',?,?)""",
                     (current["group_id"], _iso(now), until),
                 )
             db.execute(
