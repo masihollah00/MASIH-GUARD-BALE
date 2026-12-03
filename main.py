@@ -223,24 +223,71 @@ PANEL_MESSAGE_IDS = {}
 PANEL_MESSAGE_SECTIONS = {}
 
 
+def _load_panel_state(chat_id):
+    key = str(chat_id)
+    if key in PANEL_MESSAGE_IDS:
+        return PANEL_MESSAGE_IDS.get(key), PANEL_MESSAGE_SECTIONS.get(key)
+    try:
+        with connect() as db:
+            rows = db.execute(
+                "SELECT key,value FROM settings WHERE key IN (?,?)",
+                ("panel_message:" + key, "panel_section:" + key),
+            ).fetchall()
+        values = {row["key"]: row["value"] for row in rows}
+        message_id = values.get("panel_message:" + key)
+        section = values.get("panel_section:" + key, "")
+        if message_id:
+            try:
+                message_id = int(message_id)
+            except (TypeError, ValueError):
+                message_id = None
+        if message_id is not None:
+            PANEL_MESSAGE_IDS[key] = message_id
+            PANEL_MESSAGE_SECTIONS[key] = section
+        return message_id, section
+    except Exception:
+        log.exception("Could not load persisted panel state")
+        return None, None
+
+
+def _save_panel_state(chat_id, message_id, section):
+    key = str(chat_id)
+    PANEL_MESSAGE_IDS[key] = message_id
+    PANEL_MESSAGE_SECTIONS[key] = section
+    try:
+        with connect() as db:
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("panel_message:" + key, str(message_id)),
+            )
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("panel_section:" + key, str(section)),
+            )
+    except Exception:
+        log.exception("Could not persist panel state")
+
+
 def send_public_panel(bot, chat_id):
     key = str(chat_id)
-    existing_id = PANEL_MESSAGE_IDS.get(key)
+    existing_id, existing_section = _load_panel_state(chat_id)
     if existing_id:
-        if PANEL_MESSAGE_SECTIONS.get(key) == "home":
+        if existing_section == "home":
             return
         try:
             bot.edit_message_text(
                 chat_id, existing_id, PUBLIC_PANEL_TEXT,
                 parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
             )
-            PANEL_MESSAGE_SECTIONS[key] = "home"
+            _save_panel_state(chat_id, existing_id, "home")
             return
         except Exception as exc:
             # Never create a second panel just because an edit failed.
             error_text = str(exc).casefold()
             if "message is not modified" in error_text or "message_not_modified" in error_text:
-                PANEL_MESSAGE_SECTIONS[key] = "home"
+                _save_panel_state(chat_id, existing_id, "home")
                 return
             log.warning("Could not reuse existing panel; refusing to send a duplicate", exc_info=True)
             return
@@ -266,8 +313,8 @@ def handle_panel_callback(bot, callback):
     chat = message.get("chat") or {}
     chat_id = chat.get("id") or uid
     message_id = message.get("message_id")
-    if chat_id is not None and message_id is not None:
-        PANEL_MESSAGE_IDS[str(chat_id)] = message_id
+    if chat_id is not None and message_id is not None and chat.get("type") == "private":
+        _save_panel_state(chat_id, message_id, PANEL_MESSAGE_SECTIONS.get(str(chat_id), ""))
     sender_username = str(actor.get("username") or actor.get("user_name") or "").lstrip("@").casefold()
     is_owner = bool(
         (OWNER_ID and str(uid) == str(OWNER_ID))
@@ -276,6 +323,14 @@ def handle_panel_callback(bot, callback):
     is_operator = is_owner or is_bot_admin(uid)
 
     callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
+    if chat.get("type") != "private":
+        if callback_id:
+            try:
+                bot.answer_callback(callback_id, "پنل را در گفت‌وگوی خصوصی ربات باز کن.")
+            except Exception:
+                pass
+        return True
+
     if callback_id:
         try:
             bot.answer_callback(callback_id)
@@ -291,13 +346,11 @@ def handle_panel_callback(bot, callback):
             kwargs["parse_mode"] = parse_mode
         try:
             bot.edit_message_text(chat_id, message_id, body, **kwargs)
-            PANEL_MESSAGE_IDS[str(chat_id)] = message_id
-            PANEL_MESSAGE_SECTIONS[str(chat_id)] = section
+            _save_panel_state(chat_id, message_id, section)
         except Exception as exc:
             error_text = str(exc).casefold()
             if "message is not modified" in error_text or "message_not_modified" in error_text:
-                PANEL_MESSAGE_IDS[str(chat_id)] = message_id
-                PANEL_MESSAGE_SECTIONS[str(chat_id)] = section
+                _save_panel_state(chat_id, message_id, section)
                 return
             log.warning("Panel edit failed; no replacement message will be sent", exc_info=True)
 
@@ -773,7 +826,8 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/panel"):
-        send_public_panel(bot, chat_id)
+        if chat.get("type") == "private":
+            send_public_panel(bot, chat_id)
         return
 
     if text.startswith("/grant_group ") and is_owner:
