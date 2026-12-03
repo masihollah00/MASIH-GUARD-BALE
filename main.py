@@ -16,6 +16,7 @@ from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, grant_group_access, log_action, connect,
     add_bot_admin, remove_bot_admin, is_bot_admin, list_bot_admins,
+    get_poll_offset, set_poll_offset,
 )
 from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
@@ -34,6 +35,7 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(message)s",
 )
 log = logging.getLogger("masih-guard-bale")
+HEALTH_STATE = {"last_poll": time.monotonic(), "last_error": "", "updates": 0}
 
 class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"]).BaseHTTPRequestHandler):
     """Minimal HTTP health endpoint required by Render Web Services."""
@@ -44,8 +46,16 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
             self.end_headers()
             self.wfile.write(b"not found")
             return
-        body = b'{"ok":true,"service":"MASIH-GUARD-BALE","status":"running"}'
-        self.send_response(200)
+        age = time.monotonic() - HEALTH_STATE["last_poll"]
+        healthy = age < 180
+        body = (
+            ('{"ok":true,"service":"MASIH-GUARD-BALE","status":"running","poll_age_seconds":%d,"updates":%d}'
+             % (int(age), int(HEALTH_STATE["updates"]))).encode("utf-8")
+            if healthy else
+            ('{"ok":false,"service":"MASIH-GUARD-BALE","status":"poll_stale","poll_age_seconds":%d}'
+             % int(age)).encode("utf-8")
+        )
+        self.send_response(200 if healthy else 503)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
@@ -662,13 +672,16 @@ def main():
     init_mafia_db()
     health_server = start_health_server()
     bot = BaleClient()
-    offset = None
-    log.info("MASIH GUARD BALE polling started")
+    offset = get_poll_offset()
+    HEALTH_STATE["last_poll"] = time.monotonic()
+    log.info("MASIH GUARD BALE polling started (saved offset=%s)", offset)
     while True:
         try:
             updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
+            HEALTH_STATE["last_poll"] = time.monotonic()
+            HEALTH_STATE["last_error"] = ""
             for update in updates:
-                offset = int(update.get("update_id", 0)) + 1
+                next_offset = int(update.get("update_id", 0)) + 1
                 callback = update.get("callback_query")
                 if callback:
                     try:
@@ -701,6 +714,10 @@ def main():
                         handle_message(bot, message)
                     except Exception:
                         log.exception("Message handler failed")
+                # Acknowledge only after all handlers have had their chance.
+                offset = next_offset
+                set_poll_offset(offset)
+                HEALTH_STATE["updates"] += 1
             try:
                 mafia_tick(bot)
             except Exception:
@@ -708,6 +725,7 @@ def main():
         except KeyboardInterrupt:
             break
         except Exception as exc:
+            HEALTH_STATE["last_error"] = str(exc)[:300]
             log.exception("Polling error: %s", exc)
             time.sleep(4)
 
