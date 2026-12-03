@@ -9,6 +9,7 @@ class MarketIntentTests(unittest.TestCase):
         cases = {
             "ارز بفرست": ("all", ""),
             "قیمت ارز": ("all", ""),
+            "قیمت": ("all", ""),
             "لیر": ("one", "try"),
             "قیمت لیر": ("one", "try"),
             "لیر بفرست": ("one", "try"),
@@ -46,6 +47,16 @@ class MarketIntentTests(unittest.TestCase):
         self.assertIn("2,650.00 USD", result)
         self.assertIn("طلای جهانی", result)
         self.assertIn("طلای ۱۸ عیار بازار ایران", result)
+
+
+    @patch("economy_market_service.http.get")
+    def test_dirham_uses_supported_reference_currency_feed(self, get):
+        response = MagicMock()
+        response.json.return_value = {"result": "success", "time_last_update_utc": "Thu, 03 Dec 2026 00:00:01 +0000", "rates": {"AED": 3.67}}
+        get.return_value = response
+        result = market_one("aed")
+        self.assertIn("3.6700 AED", result)
+        self.assertIn("ExchangeRate-API", result)
 
     @patch("economy_market_service.market_all", return_value="MARKET")
     @patch("economy_market_service.send")
