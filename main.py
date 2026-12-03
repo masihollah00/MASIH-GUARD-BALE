@@ -1081,6 +1081,10 @@ def handle_message(bot, message):
                 synthetic["text"] = game_command
                 if engine == "basic":
                     handle_games_message(bot, synthetic)
+                elif engine == "mafia":
+                    # The Mafia engine enforces group-admin permissions, private
+                    # role delivery, room capacity and phase transitions itself.
+                    handle_mafia_message(bot, synthetic)
                 else:
                     from extended_games import start_game as start_extended_game
                     start_extended_game(bot, synthetic)

@@ -13,6 +13,10 @@ BASIC_GAME_COMMANDS = {
     "chain": "زنجیره کلمات",
     "dice": "تاس",
 }
+MAFIA_GAME_COMMANDS = {
+    "mafia": "/mafia",
+}
+
 ADVANCED_GAME_COMMANDS = {
     "hokm": "حکم",
     "panto": "پانتومیم",
@@ -36,6 +40,8 @@ def parse_game_launch(raw):
         raise ValueError("missing game identifier")
     if game_id in BASIC_GAME_COMMANDS:
         return "basic", BASIC_GAME_COMMANDS[game_id], game_id
+    if game_id in MAFIA_GAME_COMMANDS:
+        return "mafia", MAFIA_GAME_COMMANDS[game_id], game_id
     if game_id in ADVANCED_GAME_COMMANDS:
         return "advanced", ADVANCED_GAME_COMMANDS[game_id], game_id
     raise ValueError("game is not available")
