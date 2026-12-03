@@ -430,23 +430,8 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/panel"):
-        if not is_operator:
-            bot.send_message(chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
-            return
-        panel_text = (
-            "👑 <b>پنل مدیریت MASIH GUARD</b>\n"
-            "/owner_stats — آمار کاربران\n"
-            "/help — راهنمای کامل دستورات"
-        )
-        if is_owner:
-            panel_text += (
-                "\n/admins — فهرست مدیران ربات"
-                "\n/addadmin USER_ID — افزودن مدیر"
-                "\n/removeadmin USER_ID — حذف مدیر"
-                "\n/grant USER_ID DAYS — تمدید دسترسی کاربر"
-                "\n/grant_group GROUP_ID DAYS — تمدید اشتراک گروه"
-            )
-        bot.send_message(chat_id, panel_text, parse_mode="HTML")
+        send_public_panel(bot, chat_id)
+        bot.send_message(chat_id, "برای بازگشت سریع، دکمهٔ «پنل ربات» پایین صفحه را بزن.", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     if text.startswith("/grant_group ") and is_owner:
