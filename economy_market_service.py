@@ -221,7 +221,7 @@ def _market_intent(text):
         return ("all", "") if len(parts) == 1 else ("one", parts[1])
 
     all_phrases = {
-        "ارز بفرست", "ارزها", "قیمت ارز", "نرخ ارز", "بازار", "بازار ارز",
+        "ارز", "ارز بفرست", "ارزها", "قیمت", "قیمت ارز", "نرخ ارز", "بازار", "بازار ارز",
         "قیمت ها", "قیمت‌ها", "لیست ارز", "لیست قیمت", "بازار امروز",
         "قیمت بازار", "همه قیمت ها", "همه قیمت‌ها", "ارزها رو بفرست",
     }
@@ -240,7 +240,7 @@ def _market_intent(text):
         "بیت کوین": "btc", "بیت‌کوین": "btc", "btc": "btc",
         "اتریوم": "eth", "eth": "eth", "ترون": "trx", "trx": "trx",
         "سولانا": "sol", "sol": "sol", "ریپل": "xrp", "xrp": "xrp",
-        "بایننس": "bnb", "bnb": "bnb",
+        "بایننس": "bnb", "bnb": "bnb", "روپیه": "inr", "inr": "inr",\n        "ریال سعودی": "sar", "sar": "sar", "ریال قطر": "qar", "qar": "qar",\n        "دینار کویت": "kwd", "kwd": "kwd", "یوان": "cny", "cny": "cny",\n        "روبل": "rub", "rub": "rub", "کرون": "sek", "sek": "sek",\n        "nzd": "nzd", "sgd": "sgd", "دلار سنگاپور": "sgd",
     }
     if normalized in aliases:
         return ("one", aliases[normalized])
