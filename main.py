@@ -229,6 +229,57 @@ PANEL_MESSAGE_IDS = {}
 PANEL_MESSAGE_SECTIONS = {}
 PANEL_MESSAGE_OWNERS = {}
 
+PANEL_AUX_MESSAGE_IDS = {}
+
+
+def _load_panel_aux_message(chat_id):
+    key = str(chat_id)
+    if key in PANEL_AUX_MESSAGE_IDS:
+        return PANEL_AUX_MESSAGE_IDS[key]
+    try:
+        with connect() as db:
+            row = db.execute(
+                "SELECT value FROM settings WHERE key=?",
+                ("panel_aux_message:" + key,),
+            ).fetchone()
+        value = row["value"] if row else None
+        try:
+            value = int(value) if value is not None else None
+        except (TypeError, ValueError):
+            value = None
+        if value is not None:
+            PANEL_AUX_MESSAGE_IDS[key] = value
+        return value
+    except Exception:
+        log.exception("Could not load auxiliary panel message")
+        return None
+
+
+def _save_panel_aux_message(chat_id, message_id):
+    key = str(chat_id)
+    if message_id is None:
+        return
+    PANEL_AUX_MESSAGE_IDS[key] = int(message_id)
+    try:
+        with connect() as db:
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("panel_aux_message:" + key, str(message_id)),
+            )
+    except Exception:
+        log.exception("Could not persist auxiliary panel message")
+
+
+def _clear_panel_aux_message(chat_id):
+    key = str(chat_id)
+    PANEL_AUX_MESSAGE_IDS.pop(key, None)
+    try:
+        with connect() as db:
+            db.execute("DELETE FROM settings WHERE key=?", ("panel_aux_message:" + key,))
+    except Exception:
+        log.exception("Could not clear auxiliary panel message")
+
 
 def _load_panel_owner(chat_id):
     key = str(chat_id)
@@ -317,11 +368,12 @@ def _clear_panel_state(chat_id):
     PANEL_MESSAGE_IDS.pop(key, None)
     PANEL_MESSAGE_SECTIONS.pop(key, None)
     PANEL_MESSAGE_OWNERS.pop(key, None)
+    PANEL_AUX_MESSAGE_IDS.pop(key, None)
     try:
         with connect() as db:
             db.execute(
-                "DELETE FROM settings WHERE key IN (?,?,?)",
-                ("panel_message:" + key, "panel_section:" + key, "panel_owner:" + key),
+                "DELETE FROM settings WHERE key IN (?,?,?,?)",
+                ("panel_message:" + key, "panel_section:" + key, "panel_owner:" + key, "panel_aux_message:" + key),
             )
     except Exception:
         log.exception("Could not clear previous panel state")
@@ -330,6 +382,13 @@ def _clear_panel_state(chat_id):
 def send_public_panel(bot, chat_id, controller_id=None):
     """Publish a group-visible panel controlled only by the user who opened it."""
     existing_id, _ = _load_panel_state(chat_id)
+    old_aux_id = _load_panel_aux_message(chat_id)
+    if old_aux_id:
+        try:
+            bot.delete_message(chat_id, old_aux_id)
+        except Exception:
+            log.debug("Could not delete previous auxiliary panel page", exc_info=True)
+        _clear_panel_aux_message(chat_id)
     if existing_id:
         try:
             bot.delete_message(chat_id, existing_id)
@@ -378,7 +437,10 @@ def reject_non_controller_panel_callback(bot, callback):
     if chat_id is None or message_id is None:
         return False
     active_message_id, _ = _load_panel_state(chat_id)
-    if active_message_id is None or str(active_message_id) != str(message_id):
+    active_aux_id = _load_panel_aux_message(chat_id)
+    is_active_panel_message = active_message_id is not None and str(active_message_id) == str(message_id)
+    is_active_aux_message = active_aux_id is not None and str(active_aux_id) == str(message_id)
+    if not (is_active_panel_message or is_active_aux_message):
         return False
     controller_id = _load_panel_owner(chat_id)
     if controller_id is not None and uid is not None and str(uid) == str(controller_id):
@@ -416,12 +478,14 @@ def handle_panel_callback(bot, callback):
 
     callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
     stored_message_id, stored_section = _load_panel_state(chat_id)
+    auxiliary_message_id = _load_panel_aux_message(chat_id)
+    is_main_panel_message = stored_message_id is not None and str(stored_message_id) == str(message_id)
+    is_auxiliary_panel_message = auxiliary_message_id is not None and str(auxiliary_message_id) == str(message_id)
     controller_id = _load_panel_owner(chat_id)
     if (
         uid is None
         or message_id is None
-        or stored_message_id is None
-        or str(stored_message_id) != str(message_id)
+        or not (is_main_panel_message or is_auxiliary_panel_message)
     ):
         if callback_id:
             try:
@@ -444,31 +508,62 @@ def handle_panel_callback(bot, callback):
         except Exception:
             log.debug("Could not acknowledge panel callback", exc_info=True)
 
+    section = data.split(":", 1)[1]
+
     def show(body, keyboard=None, parse_mode=None):
-        if not message_id:
-            log.warning("Panel callback has no source message_id; refusing to send a duplicate menu")
+        # The root panel message is a permanent anchor. Never resize or rewrite
+        # it while navigating: each section is a separate, disposable page.
+        if section == "home":
+            if is_auxiliary_panel_message:
+                try:
+                    bot.delete_message(chat_id, message_id)
+                except Exception:
+                    log.warning("Could not remove auxiliary panel page on back", exc_info=True)
+                _clear_panel_aux_message(chat_id)
+            elif is_main_panel_message:
+                # One-time recovery for a panel left on a section by an older
+                # release. After this, the root panel stays unchanged.
+                try:
+                    bot.edit_message_text(
+                        chat_id, message_id, PUBLIC_PANEL_TEXT,
+                        parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
+                    )
+                except Exception:
+                    log.warning("Could not restore root panel during migration", exc_info=True)
+            _save_panel_state(chat_id, stored_message_id, "home")
             return
+
         kwargs = {"reply_markup": keyboard or PANEL_BACK_KEYBOARD}
         if parse_mode:
             kwargs["parse_mode"] = parse_mode
+        # Anchor the detail page to the root panel when the API supports it.
+        kwargs["reply_to_message_id"] = stored_message_id
         try:
-            bot.edit_message_text(chat_id, message_id, body, **kwargs)
-            _save_panel_state(chat_id, message_id, section)
-        except Exception as exc:
-            error_text = str(exc).casefold()
-            if "message is not modified" in error_text or "message_not_modified" in error_text:
-                _save_panel_state(chat_id, message_id, section)
-                return
-            # Never create a replacement panel on navigation failure.
-            # Sending a second message makes the chat jump to the bottom and
-            # leaves the old inline keyboard active. Keep the current panel
-            # message/state intact so the user can retry the same button.
-            log.error(
-                "Panel edit failed; keeping the existing panel message in place",
-                exc_info=True,
-            )
+            result = bot.send_message(chat_id, body, **kwargs)
+        except Exception:
+            # Some Bale API deployments may not accept reply_to_message_id.
+            kwargs.pop("reply_to_message_id", None)
+            result = bot.send_message(chat_id, body, **kwargs)
 
-    section = data.split(":", 1)[1]
+        new_aux_id = None
+        if isinstance(result, dict):
+            new_aux_id = result.get("message_id")
+            if new_aux_id is None and isinstance(result.get("message"), dict):
+                new_aux_id = result["message"].get("message_id")
+        if new_aux_id is None:
+            log.error("Section page was sent without a message_id; cannot attach safe navigation")
+            return
+
+        previous_aux_id = _load_panel_aux_message(chat_id)
+        _save_panel_aux_message(chat_id, new_aux_id)
+        _save_panel_state(chat_id, stored_message_id, section)
+        if previous_aux_id is not None and str(previous_aux_id) != str(new_aux_id):
+            try:
+                bot.delete_message(chat_id, previous_aux_id)
+            except Exception:
+                log.warning("Could not remove previous auxiliary panel page", exc_info=True)
+
+
     if section == "groups":
         with connect() as db:
             rows = db.execute(
