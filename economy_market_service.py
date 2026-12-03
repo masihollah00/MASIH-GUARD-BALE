@@ -30,6 +30,12 @@ def init_economy_market():
         CREATE INDEX IF NOT EXISTS mg_vip_status ON mg_vip_orders(status,id);
         """)
 
+def ensure_tables():
+    with db() as x:
+        exists=x.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mg_wallets'").fetchone()
+    if not exists:
+        init_economy_market()
+
 def now(): return datetime.now(timezone.utc).isoformat()
 def wallet(x,uid):
     x.execute("INSERT OR IGNORE INTO mg_wallets(user_id,created_at) VALUES(?,?)",(str(uid),now()))
@@ -100,6 +106,7 @@ def market_all():
             "\n".join(market_one(k) for k in ("ton","btc","eth","gold","usd"))+
             "\n\nقیمت دلار آزاد و طلای ۱۸ عیار ایران نمایش داده نمی‌شود؛ منبع معتبر تومانی لازم است.")
 def panel_content(section,uid):
+    ensure_tables()
     if section=="diamonds":
         with db() as x: wallet(x,uid); b=balance(x,uid)
         return (f"💎 <b>MASIH DIAMOND</b>\n━━━━━━━━━━━━━━━━━━━━\nموجودی: <b>{b:,} الماس</b>\n"
@@ -114,6 +121,8 @@ def handle_economy_market_message(bot,message):
     uid,chat_id=sender.get("id"),chat.get("id"); text=(message.get("text") or "").strip()
     if uid is None or chat_id is None or not text: return False
     is_owner=owner(sender)
+    if text.startswith("/start") or text.startswith(("/diamonds","/daily","/referral","/diamondhistory","/gift ","/tip ","/vip","/market","/diamondtop")):
+        ensure_tables()
     if text.startswith("/start"):
         payload=text.split(maxsplit=1)[1] if len(text.split(maxsplit=1))>1 else ""
         try:
