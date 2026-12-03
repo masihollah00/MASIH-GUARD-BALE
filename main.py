@@ -156,6 +156,7 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>/setjoin @ChannelUsername</code> و <code>/unsetjoin</code> — تنظیم جوین اجباری
 ▫️ <code>/setadd 1..3</code> و <code>/unsetadd</code> — شرط دعوت محدود و اختیاری
 ▫️ <code>/guardstatus</code> — وضعیت محافظ ورود
+▫️ <code>/joinstatus</code> و <code>/addstatus</code> — وضعیت هر شرط
 ▫️ <code>فونت مسیح</code> — ۲۰۰ نمونه قابل کپی؛ برای هر نام یا متن
 ▫️ ارسال فایل صوتی/ویدئویی به گروه — صف پخش با پخش، بعدی، فهرست و توقف صف
 
@@ -185,6 +186,10 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>/owner_stats</code> — آمار کاربران
 ▫️ <code>/grant USER_ID DAYS</code> — تمدید دسترسی کاربر
 ▫️ <code>/grant_group GROUP_ID DAYS</code> — تمدید اشتراک گروه
+▫️ <code>/channel_info @channel</code> — اطلاعات کانال
+▫️ <code>/channel_post @channel | متن</code> — انتشار پست
+▫️ <code>/channel_delete @channel MESSAGE_ID</code> — حذف پست
+▫️ <code>/channel_pin @channel MESSAGE_ID</code> و <code>/channel_unpin @channel</code> — مدیریت سنجاق
 
 <b>🎟️ اشتراک</b>
 ▫️ هر گروه یک دوره رایگان مستقل ۳۰روزه دارد.
