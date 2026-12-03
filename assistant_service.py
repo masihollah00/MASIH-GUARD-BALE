@@ -52,7 +52,7 @@ COMMANDS = [
     "/setadd 1..3 و /unsetadd — شرط دعوت محدود و اختیاری؛ فقط مدیر گروه",
     "/joinstatus و /addstatus و /guardstatus — وضعیت محافظ‌های ورود",
     "/channel_info @channel، /channel_post، /channel_delete، /channel_pin، /channel_unpin — ابزارهای کانال؛ فقط مالک",
-    "فایل صوتی/ویدئویی در گروه + دکمه‌های پخش، بعدی، فهرست و توقف صف"
+    "فایل صوتی/ویدئویی در گروه + دکمه‌های پخش، بعدی، فهرست و توقف صف",
     "/grant USER_ID DAYS و /grant_group GROUP_ID DAYS — تمدید توسط مالک",
 ]
 
@@ -117,9 +117,8 @@ def local_answer(question):
         return (
             "🛡 <b>امکانات فعال ثبت‌شده در نسخه بله</b>\n"
             + "\n".join("▫️ " + html.escape(item) for item in ACTIVE_FEATURES)
-            + "\n\n<b>📦 قابلیت‌های نسخه قبلی که در نقشه انتقال هستند:</b> امنیت پیشرفته، مدیریت ورود و خروج، ابزارهای مدیر، فیلترها، پاسخ خودکار، یادداشت و فرمان اختصاصی، آمار و گزارش، پنل مالک، مشتریان، کیف پول، اشتراک و تیکت.\n"
-            + "این فهرست در دانش داخلی دستیار ثبت شده، اما تا زمان انتقال و تست، قابلیت فعال بله محسوب نمی‌شود.\n"
-            + "\n".join("ℹ️ " + html.escape(item) for item in NOT_IMPLEMENTED)
+            + "\n\n<b>ℹ️ محدودیت‌ها:</b>\n"
+            + "\n".join("▫️ " + html.escape(item) for item in NOT_IMPLEMENTED)
         )
     if "فونت" in q:
         return "🔤 برای دریافت ۲۰۰ سبک قابل کپی بنویس: <code>فونت مسیح</code> یا <code>فونت متن دلخواه</code>."
