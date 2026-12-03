@@ -133,6 +133,9 @@ class BaleClient:
             payload["message_id"] = message_id
         return self.call("unpinChatMessage", **payload)
 
+    def set_chat_title(self, chat_id, title):
+        return self.call("setChatTitle", chat_id=chat_id, title=title)
+
     def get_chat_member(self, chat_id, user_id):
         return self.call("getChatMember", chat_id=chat_id, user_id=user_id)
 
