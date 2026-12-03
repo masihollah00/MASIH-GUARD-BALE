@@ -31,6 +31,7 @@ from media_service import handle_callback as handle_media_callback, handle_messa
 from channel_service import handle_channel_post, owner_channel_command
 from bot_responder import extract_addressed_text, reply_for_text
 from group_controls import handle_group_control_message
+from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 
 logging.basicConfig(
@@ -988,6 +989,10 @@ def handle_message(bot, message):
         except Exception:
             log.exception("Could not register observed group for the group picker")
     record_new_members(message)
+    try:
+        record_group_activity(bot, message)
+    except Exception:
+        log.exception("Group activity/welcome handler failed")
 
     # Natural-language group settings are handled before content locks so
     # administrators can always unlock a group or change its title.
@@ -1000,6 +1005,15 @@ def handle_message(bot, message):
             log.exception("Group lock/title command failed")
             bot.send_message(chat_id, "⚠️ تنظیم گروه انجام نشد. مجوز مدیر و گزارش خطای هاست را بررسی کن.")
             return
+
+    # Group utility commands require a verified admin/owner of this exact group.
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_group_tools_message(bot, message):
+                log_action(uid, "group_tools_command", text[:150])
+                return
+        except Exception:
+            log.exception("Group tools command failed")
 
     # Strict group content filter runs before normal commands and message handling.
     if moderate_group_content(bot, message):
@@ -1364,6 +1378,11 @@ def main():
                 HEALTH_STATE["updates"] += 1
                 callback = update.get("callback_query")
                 if callback:
+                    try:
+                        if handle_group_tools_callback(bot, callback):
+                            continue
+                    except Exception:
+                        log.exception("Group tools callback failed")
                     try:
                         callback_message = callback.get("message") or {}
                         callback_chat = callback_message.get("chat") or {}
