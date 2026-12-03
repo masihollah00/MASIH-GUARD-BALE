@@ -339,6 +339,7 @@ def handle_panel_callback(bot, callback):
                 [{"text": "فهرست مدیران", "callback_data": "mg:owner_admins"}],
                 [{"text": "آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
                 [{"text": "راهنمای افزودن و حذف مدیر", "callback_data": "mg:owner_admin_help"}],
+                [{"text": "مدیریت اشتراک کاربران و گروه‌ها", "callback_data": "mg:owner_access"}],
                 [{"text": "بازگشت به پنل اصلی", "callback_data": "mg:home"}],
             ]}
             bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=owner_keys)
@@ -361,6 +362,17 @@ def handle_panel_callback(bot, callback):
                 groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
                 admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
             bot.send_message(chat_id, f"آمار سامانه\nکاربران: {users_count}\nگروه‌ها: {groups_count}\nمدیران: {admins_count}", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "owner_access":
+        if not is_owner:
+            bot.send_message(chat_id, "این بخش فقط برای مالک اصلی است.", reply_markup=PANEL_BACK_KEYBOARD)
+        else:
+            body = ("مدیریت اعتبار و اشتراک\n━━━━━━━━━━━━━━━━━━\n"
+                    "تمدید اعتبار کاربر: «تمدید کاربر USER_ID DAYS»\n"
+                    "تمدید اعتبار گروه: «تمدید گروه GROUP_ID DAYS»\n"
+                    "نمونه: تمدید کاربر 123456 30\n"
+                    "آمار کاربران و گروه‌ها از بخش آمار پنل مالک قابل مشاهده است.\n"
+                    "برای تمدید گروه، گروه باید قبلاً در دیتابیس ربات ثبت شده باشد.")
+            bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "owner_admin_help":
         if not is_owner:
             bot.send_message(chat_id, "این بخش فقط برای مالک اصلی است.", reply_markup=PANEL_BACK_KEYBOARD)
