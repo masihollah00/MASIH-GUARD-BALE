@@ -1104,7 +1104,13 @@ def handle_message(bot, message):
     # Private conversation uses the bot's own offline responder, without an AI provider.
     active, _ = access_status(uid)
     if not active and not is_owner:
-        if text.startswith("/") or "فال" in text or "هوش" in lowered or "دستیار" in lowered:
+        # Basic conversation and public help remain available without a trial.
+        # Premium commands and entertainment actions still require activation.
+        if text and not text.startswith("/") and "فال" not in text:
+            bot.send_message(chat_id, reply_for_text(text), parse_mode="HTML")
+            log_action(uid, "native_bot_public_reply", text[:150])
+            return
+        if text.startswith("/") or "فال" in text:
             bot.send_message(
                 chat_id,
                 "⛔ برای استفاده از این قابلیت، ابتدا /start را بزنید یا اشتراک را تمدید کنید.",
@@ -1165,7 +1171,7 @@ def handle_message(bot, message):
     if text and not text.startswith("/"):
         question = text
         normalized_question = normalize(question)
-        for trigger in ("هوش مصنوعی", "هوش", "دستیار", "ربات"):
+        for trigger in ("ربات",):
             normalized_trigger = normalize(trigger)
             if normalized_question.startswith(normalized_trigger):
                 question = question[len(trigger):].strip(" ،:؛؟!?-")
