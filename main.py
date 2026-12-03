@@ -5,7 +5,6 @@ import requests
 import html
 import os
 import signal
-from urllib.parse import urlparse, parse_qs
 from datetime import datetime, timedelta, timezone
 
 from bale_api import BaleClient
@@ -15,7 +14,7 @@ from config import (
     AI_API_KEY, AI_BASE_URL, AI_MODEL, DB_PATH,
 )
 from fortune_service import create_fortune_card
-from vip_billing import init_billing_db, create_payment, verify_and_activate, BillingError, CASH_PLANS
+from owner_payments import init_owner_payments_db, create_request as create_owner_payment_request, get_request as get_owner_payment_request, decide_request as decide_owner_payment_request, PLANS as OWNER_PAYMENT_PLANS
 from diamond_wallet import (
     init_diamond_db, get_balance as diamond_balance, claim_first_start,
     claim_daily, reward_referral, send_owner_gift, redeem_group_subscription,
@@ -76,33 +75,6 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
     """Minimal HTTP health endpoint required by Render Web Services."""
 
     def do_GET(self):
-        parsed = urlparse(self.path)
-        if parsed.path == "/zarinpal/callback":
-            params = parse_qs(parsed.query)
-            order_id = (params.get("order_id") or [""])[0]
-            authority = (params.get("Authority") or [""])[0]
-            status = (params.get("Status") or [""])[0]
-            try:
-                if status != "OK" or not order_id or not authority:
-                    raise BillingError("پرداخت لغو شد یا اطلاعات بازگشت ناقص است.")
-                result = verify_and_activate(
-                    DB_PATH, order_id=order_id, authority=authority,
-                    sandbox=os.getenv("ZARINPAL_SANDBOX", "").strip().lower() in ("1", "true", "yes"),
-                )
-                if not result.get("paid"):
-                    raise BillingError(result.get("message") or "پرداخت تأیید نشد.")
-                page = "<html lang='fa' dir='rtl'><meta charset='utf-8'><title>MASIH GUARD</title><body><h2>پرداخت با موفقیت تأیید شد.</h2><p>اشتراک گروه فعال شد. می‌توانید به بله بازگردید.</p></body></html>"
-                self.send_response(200)
-            except Exception as exc:
-                log.exception("Zarinpal callback verification failed")
-                page = "<html lang='fa' dir='rtl'><meta charset='utf-8'><title>MASIH GUARD</title><body><h2>تأیید پرداخت انجام نشد.</h2><p>از پنل ربات وضعیت سفارش را پیگیری کنید.</p></body></html>"
-                self.send_response(400)
-            body = page.encode("utf-8")
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-            return
         if parsed.path not in ("/", "/health", "/healthz"):
             self.send_response(404)
             self.end_headers()
@@ -973,9 +945,9 @@ def handle_panel_callback(bot, callback):
             "💎 <b>فروشگاه اشتراک MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
             "خرید با الماس گروه: یک ماه ۴۰۰، دو ماه ۶۰۰، سه ماه ۸۰۰ الماس؛ تا ۱۲ ماه، هر ماه اضافه ۲۰۰ الماس بیشتر.\n"
             "در گروه: <code>/buydiamonds 1</code> تا <code>/buydiamonds 12</code>\n\n"
-            "خرید نقدی زرین‌پال: ۳۰ روز ۳۰٬۰۰۰، ۶۰ روز ۶۰٬۰۰۰، ۹۰ روز ۹۰٬۰۰۰ تومان.\n"
-            "در گروه: <code>/buy 1</code>، <code>/buy 2</code> یا <code>/buy 3</code>\n"
-            "فقط مالک یا مدیر تأییدشده گروه می‌تواند خرید را انجام دهد. الماس اعتبار مجازی است و برداشت نقدی یا شرط‌بندی ندارد.",
+            "خرید نقدی فقط با هماهنگی خصوصی سازنده: ۳۰ روز ۳۰٬۰۰۰، ۶۰ روز ۶۰٬۰۰۰، ۹۰ روز ۹۰٬۰۰۰ تومان.\n"
+            "در گروه: <code>/buy 1</code>، <code>/buy 2</code> یا <code>/buy 3</code>؛ درخواست مستقیماً برای سازنده ارسال می‌شود.\n"
+            "فعال‌سازی پس از بررسی و تأیید دستی مالک انجام می‌شود. هیچ درگاه یا لینک پرداخت خودکاری وجود ندارد. الماس اعتبار مجازی است و برداشت نقدی یا شرط‌بندی ندارد.",
             PANEL_BACK_KEYBOARD, "HTML",
         )
     elif section == "account":
@@ -1411,37 +1383,89 @@ def handle_message(bot, message):
 
     if text.startswith("/buy"):
         if chat.get("type") not in ("group", "supergroup"):
-            bot.send_message(chat_id, "برای خرید اشتراک گروه، فرمان را داخل همان گروه اجرا کن: /buy 1")
+            bot.send_message(chat_id, "برای درخواست اشتراک گروه، فرمان را داخل همان گروه اجرا کن: /buy 1")
             return
         group_admin = is_group_admin(bot, chat_id, uid)
         if not (is_owner or group_admin is True):
-            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند اشتراک بخرد.")
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند درخواست اشتراک ثبت کند.")
             return
         parts = text.split()
-        if len(parts) != 2 or not parts[1].isdigit() or int(parts[1]) not in CASH_PLANS:
-            bot.send_message(chat_id, "طرح‌های خرید: /buy 1 (۳۰ روز، ۳۰٬۰۰۰ تومان)، /buy 2 (۶۰ روز، ۶۰٬۰۰۰ تومان)، /buy 3 (۹۰ روز، ۹۰٬۰۰۰ تومان)")
+        if len(parts) != 2 or not parts[1].isdigit() or int(parts[1]) not in OWNER_PAYMENT_PLANS:
+            bot.send_message(chat_id, "طرح‌ها: /buy 1 (۳۰ روز، ۳۰٬۰۰۰ تومان)، /buy 2 (۶۰ روز، ۶۰٬۰۰۰ تومان)، /buy 3 (۹۰ روز، ۹۰٬۰۰۰ تومان)")
             return
-        plan_number = int(parts[1])
-        plan = CASH_PLANS[plan_number]
-        callback_url = (os.getenv("ZARINPAL_CALLBACK_URL") or
-                        (os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/") + "/zarinpal/callback")).strip()
+        if not OWNER_ID:
+            bot.send_message(chat_id, "⚠️ شناسه عددی سازنده در تنظیمات ربات ثبت نشده؛ فعلاً درخواست پرداخت ممکن نیست.")
+            return
+        months = int(parts[1])
+        plan = OWNER_PAYMENT_PLANS[months]
         try:
-            payment = create_payment(
-                DB_PATH, user_id=uid, group_id=chat_id,
-                plan_key=f"group_{plan['days']}d", days=plan["days"],
-                amount_toman=plan["amount_toman"], callback_url=callback_url,
-                description=f"اشتراک {plan['days']} روزه گروه MASIH GUARD",
-                sandbox=os.getenv("ZARINPAL_SANDBOX", "").strip().lower() in ("1", "true", "yes"),
+            request_id = create_owner_payment_request(DB_PATH, uid, chat_id, months)
+            owner_text = (
+                "💳 <b>درخواست جدید اشتراک MASIH GUARD</b>\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                f"شماره درخواست: <code>#{request_id}</code>\n"
+                f"کاربر درخواست‌دهنده: <code>{html.escape(str(uid))}</code>\n"
+                f"گروه: <code>{html.escape(str(chat_id))}</code>\n"
+                f"مدت: <b>{months} ماه ({plan['days']} روز)</b>\n"
+                f"مبلغ اعلام‌شده: <b>{plan['amount_toman']:,} تومان</b>\n"
+                "برای تأیید پس از بررسی پرداخت: <code>/approve_payment " + str(request_id) + "</code>\n"
+                "برای رد درخواست: <code>/reject_payment " + str(request_id) + "</code>"
             )
+            bot.send_message(OWNER_ID, owner_text, parse_mode="HTML")
             bot.send_message(
                 chat_id,
-                f"💳 فاکتور اشتراک {plan['days']} روزه\nمبلغ: {plan['amount_toman']:,} تومان\nپس از پرداخت، اشتراک فقط با تأیید سمت سرور فعال می‌شود.",
-                reply_markup={"inline_keyboard": [[{"text": "پرداخت امن زرین‌پال", "url": payment["payment_url"]}]]},
+                f"✅ درخواست اشتراک #{request_id} برای سازنده ارسال شد.\n"
+                f"مدت: {months} ماه | مبلغ: {plan['amount_toman']:,} تومان\n"
+                "هماهنگی و پرداخت فقط در گفت‌وگوی خصوصی با سازنده انجام می‌شود. "
+                "پس از بررسی پرداخت، سازنده اشتراک را دستی فعال می‌کند.\n"
+                "هیچ لینک پرداخت یا درگاه خودکاری در ربات وجود ندارد."
             )
-            log_action(uid, "vip_payment_created", f"group={chat_id} days={plan['days']} amount={plan['amount_toman']}")
+            log_action(uid, "owner_payment_request_created", f"request={request_id} group={chat_id} months={months} amount={plan['amount_toman']}")
         except Exception:
-            log.exception("Could not create Zarinpal payment")
-            bot.send_message(chat_id, "⚠️ ساخت فاکتور انجام نشد. تنظیمات پذیرنده و نشانی HTTPS بازگشت زرین‌پال را در هاست بررسی کن.")
+            log.exception("Could not create or deliver owner payment request")
+            bot.send_message(chat_id, "⚠️ درخواست ساخته نشد یا پیام به سازنده نرسید. لطفاً از طریق پیوی @masih_Hack هماهنگ کن.")
+        return
+
+    if text.startswith("/approve_payment") or text.startswith("/reject_payment"):
+        if chat.get("type") != "private" or str(uid) != str(OWNER_ID):
+            bot.send_message(chat_id, "⛔ این فرمان فقط در پیوی و فقط برای مالک اصلی فعال است.")
+            return
+        parts = text.split(maxsplit=1)
+        if len(parts) != 2 or not parts[1].isdigit():
+            bot.send_message(chat_id, "فرمت: /approve_payment ID یا /reject_payment ID")
+            return
+        request_id = int(parts[1])
+        request = get_owner_payment_request(DB_PATH, request_id)
+        if not request or request["status"] != "pending":
+            bot.send_message(chat_id, "درخواست پیدا نشد یا قبلاً بررسی شده است.")
+            return
+        if text.startswith("/approve_payment"):
+            try:
+                until = grant_group_access(request["group_id"], request["days"])
+                changed = decide_owner_payment_request(DB_PATH, request_id, uid, "approved", "تأیید دستی مالک")
+                if not changed:
+                    bot.send_message(chat_id, "این درخواست هم‌زمان بررسی شده و دوباره اعمال نشد.")
+                    return
+                log_action(uid, "owner_payment_request_approved", f"request={request_id} group={request['group_id']} days={request['days']}")
+                bot.send_message(chat_id, f"✅ درخواست #{request_id} تأیید شد؛ اشتراک گروه تا {until.strftime('%Y-%m-%d %H:%M UTC')} فعال شد.")
+                try:
+                    bot.send_message(request["user_id"], f"✅ پرداخت اشتراک گروه شما توسط سازنده تأیید شد. درخواست #{request_id}؛ مدت {request['plan_months']} ماه.")
+                except Exception:
+                    log.info("Could not notify buyer about approved subscription request")
+            except Exception:
+                log.exception("Manual subscription activation failed")
+                bot.send_message(chat_id, "⚠️ فعال‌سازی انجام نشد؛ گروه باید ابتدا در ربات ثبت شده باشد.")
+        else:
+            changed = decide_owner_payment_request(DB_PATH, request_id, uid, "rejected", "رد دستی مالک")
+            if changed:
+                log_action(uid, "owner_payment_request_rejected", f"request={request_id}")
+                bot.send_message(chat_id, f"درخواست #{request_id} رد شد.")
+                try:
+                    bot.send_message(request["user_id"], f"درخواست اشتراک #{request_id} تأیید نشد. برای پیگیری با سازنده در پیوی هماهنگ کن.")
+                except Exception:
+                    log.info("Could not notify buyer about rejected subscription request")
+            else:
+                bot.send_message(chat_id, "این درخواست قبلاً بررسی شده است.")
         return
 
     if text.startswith("/daily") or lowered in {"الماس روزانه", "جایزه روزانه"}:
@@ -1811,11 +1835,9 @@ def main():
     except Exception:
         log.exception("Could not initialize additive enterprise control-plane tables")
     try:
-        init_billing_db(DB_PATH)
+        init_owner_payments_db(DB_PATH)
     except Exception:
-        # Billing storage is additive; a billing migration issue must be visible
-        # but must not silently erase or block the existing moderation database.
-        log.exception("Could not initialize VIP billing tables")
+        log.exception("Could not initialize owner private-payment request tables")
     try:
         init_diamond_db(DB_PATH)
     except Exception:
