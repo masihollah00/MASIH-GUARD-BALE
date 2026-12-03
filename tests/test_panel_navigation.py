@@ -555,6 +555,39 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertIn("/approve_payment 4321", bot.sent[0][0][1])
         self.assertIn("60,000", bot.sent[1][0][1])
 
+    def test_market_panel_has_refresh_and_group_toggle_controls(self):
+        bot = FakeBot()
+        snapshot = {
+            "crypto": {"quotes": {"bitcoin": {"price": 100, "change": 1.0}}},
+            "iran": {"quotes": {}},
+            "updated_at": "2026-12-03T10:00:00+00:00",
+        }
+        with patch("main._load_panel_state", return_value=(77, "home")), \
+             patch("main._load_panel_owner", return_value="12345"), \
+             patch("main.is_bot_admin", return_value=False), \
+             patch("main.market_snapshot", return_value=snapshot), \
+             patch("main.market_enabled", return_value=True):
+            handled = main.handle_panel_callback(bot, self.callback("global_prices", chat_type="group"))
+        self.assertTrue(handled)
+        self.assertIn("بیت‌کوین", bot.edits[-1][2])
+        callbacks = [b.get("callback_data") for row in bot.edits[-1][3]["reply_markup"]["inline_keyboard"] for b in row]
+        self.assertIn("mg:global_prices_refresh", callbacks)
+        self.assertIn("mg:market_toggle", callbacks)
+
+    def test_market_toggle_requires_group_admin_and_changes_setting(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), \
+             patch("main._load_panel_owner", return_value="12345"), \
+             patch("main.is_bot_admin", return_value=False), \
+             patch("main.is_group_admin", return_value=True), \
+             patch("main.toggle_market_enabled", return_value=False) as toggle, \
+             patch("main.market_enabled", return_value=False), \
+             patch("main.market_snapshot", return_value={"crypto": {"quotes": {}}, "iran": {"quotes": {}}, "updated_at": "now"}):
+            handled = main.handle_panel_callback(bot, self.callback("market_toggle", chat_type="group"))
+        self.assertTrue(handled)
+        toggle.assert_called_once_with(12345)
+        self.assertIn("پاسخ خودکار بازار: خاموش", str(bot.edits[-1][3]["reply_markup"]))
+
     def test_vip_diamond_button_redeems_subscription_for_group_admin(self):
         bot = FakeBot()
         with patch("main._load_panel_state", return_value=(77, "home")), \
