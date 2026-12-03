@@ -22,8 +22,8 @@
 <body>
 <header class="top"><div class="brand"><div class="brandmark">𖤐</div><div><h1>MASIH GUARD</h1><small>مرکز فرماندهی، بازی و مدیریت گروه</small></div></div><div class="avatar" id="topAvatar">M</div></header>
 <main id="homePage">
-<section class="hero"><div class="eyebrow">『 MASIH HACKRING 』 · BALE EDITION</div><h2>گروهت را هوشمند اداره کن؛<br>با هم بازی کن و بدرخش.</h2><p>مرکز یکپارچه ابزارهای مدیریتی، امنیت گروه، سرگرمی و خدمات MASIH GUARD؛ متصل به قابلیت‌های واقعی ربات.</p><div class="actions"><button class="primary" onclick="showPage('games')">🎮 ورود به مرکز بازی‌ها</button><button class="secondary" onclick="showPage('features')">🛡 مشاهده قابلیت‌ها</button></div></section>
-<section class="section"><div class="head"><h3>مرکز فرماندهی</h3><small>وضعیت نسخه بله</small></div><div class="stats"><div class="stat"><b>۱۵</b><small>بازی اجرایی</small></div><div class="stat"><b>۲۱</b><small>دسته قابلیت</small></div><div class="stat"><b>۳۰ روز</b><small>آزمایش هر گروه</small></div></div></section>
+<section class="hero"><div class="eyebrow">『 MASIH HACKRING 』 · BALE EDITION</div><h2>گروهت را هوشمند اداره کن؛<br>با هم بازی کن و بدرخش.</h2><p>مرکز یکپارچه ابزارهای مدیریتی، امنیت گروه، سرگرمی و خدمات MASIH GUARD؛ متصل به قابلیت‌های واقعی ربات.</p><div class="actions"><button class="primary" onclick="showPage('games')">🎮 مرکز بازی‌ها</button><button class="secondary" onclick="showPage('commands')">⌘ فهرست دستورات</button></div></section>
+<section class="section"><div class="head"><h3>مرکز فرماندهی</h3><small>وضعیت نسخه بله</small></div><div class="stats"><div class="stat"><b>۱۵</b><small>بازی اجرایی</small></div><div class="stat"><b>۲۶</b><small>فیلتر امنیتی</small></div><div class="stat"><b>۳۰ روز</b><small>آزمایش هر گروه</small></div></div></section>
 <section class="section"><div class="head"><h3>بازی‌های منتخب</h3><button class="secondary" onclick="showPage('games')">همه بازی‌ها ←</button></div><div class="grid" id="featuredGames"></div></section>
 <section class="section"><div class="head"><h3>محافظت و مدیریت</h3><small>قابلیت‌های ربات</small></div><div class="feature-list" id="homeFeatures"></div></section>
 </main>
@@ -53,9 +53,33 @@
 <div class="ad-card"><h3>معرفی کسب‌وکار و کانال</h3><p>برای ثبت درخواست معرفی، موضوع، لینک عمومی و توضیح کوتاه را از طریق پشتیبانی ارسال کن. انتشار هر مورد پس از بررسی و تأیید انجام می‌شود.</p><button class="primary" style="width:100%" onclick="openSupport()">ثبت درخواست معرفی ↗</button></div>
 <div class="ad-card"><h3>همکاری توسعه و خدمات</h3><p>پیشنهاد همکاری، گزارش خطا یا درخواست قابلیت جدید MASIH GUARD را از مسیر پشتیبانی ارسال کن.</p><button class="secondary" style="width:100%" onclick="openSupport()">ارتباط با تیم ربات</button></div>
 </section>
-<section id="supportPage" class="section" hidden><div class="head"><h3>🎧 مرکز پشتیبانی</h3><small>ارتباط با تیم ربات</small></div><div class="group-card"><div class="group-icon">✦</div><h3>درخواست راهنمایی داری؟</h3><p>برای فعال‌سازی گروه، بررسی اشتراک، گزارش مشکل یا راهنمای استفاده، گفت‌وگو با پشتیبانی را باز کن. اطلاعات حساس یا رمزهای ورود را ارسال نکن.</p><div class="group-actions"><button class="primary" onclick="openSupport()">گفت‌وگو با پشتیبانی ↗</button><button class="secondary" onclick="openBot()">بازکردن ربات در بله ↗</button><button class="secondary" onclick="openCreator()">ارتباط با سازنده</button></div></div><p class="note">ساعات پاسخ‌گویی و وضعیت درخواست‌ها فقط پس از راه‌اندازی سامانه تیکتینگ قابل نمایش است؛ این صفحه وضعیت ساختگی نشان نمی‌دهد.</p></section>
+<section id="commandsPage" class="section" hidden>
+<div class="commands-hero"><div class="eyebrow">MASIH GUARD · COMMAND CENTER</div><h2 style="font-size:22px;margin:8px 0">فرمان‌ها؛ کامل، مرتب و آماده استفاده</h2><p class="note">فرمان‌ها بر اساس کد و مسیرهای موجود ربات گردآوری شده‌اند. برای کپی هر فرمان، دکمه کنار آن را بزن. دستورات مدیریتی و مالک محدودیت دسترسی دارند.</p></div>
+<input id="commandSearch" class="search" placeholder="جست‌وجوی فرمان یا کاربرد..." oninput="renderCommands()"><div class="command-groups" id="commandList"></div>
+<p class="note">۲۶ فیلتر امنیتی هرکدام فرمان قفل و بازکردن دارند. عملیات مدیریتی فقط در گروه و با مجوز مناسب انجام می‌شود.</p></section>
+<section id="guidePage" class="section" hidden>
+<div class="guide-hero"><div class="eyebrow">MASIH GUARD · راهنمای اختصاصی</div><h2 style="font-size:22px;margin:8px 0">از اتصال تا مدیریت حرفه‌ای</h2><p class="note">مراحل واقعی راه‌اندازی ربات در بله؛ بدون گروه یا وضعیت ساختگی.</p></div>
+<div class="guide-step"><div class="step-no">۱</div><div><b>ربات را فعال کن</b><p>ربات MASIH GUARD را در بله باز کن و دکمه Start را بزن.</p></div></div>
+<div class="guide-step"><div class="step-no">۲</div><div><b>ربات را به گروه اضافه کن</b><p>ربات را به گروه موردنظر اضافه کن و مجوزهای لازم برای مدیریت پیام و اعضا را بده.</p></div></div>
+<div class="guide-step"><div class="step-no">۳</div><div><b>دسترسی مدیر را بررسی کن</b><p>فرمان‌های مدیریتی را با حساب مدیر گروه اجرا کن. اگر مجوز لازم به ربات داده نشده باشد، عملیات انجام نمی‌شود.</p></div></div>
+<div class="guide-step"><div class="step-no">۴</div><div><b>فیلترهای امنیتی را تنظیم کن</b><p>«وضعیت فیلترها» را بفرست؛ سپس با «قفل لینک»، «قفل تبلیغات» یا «فعال سازی همه فیلترها» محافظت را تنظیم کن.</p></div></div>
+<div class="guide-step"><div class="step-no">۵</div><div><b>مدیریت اعضا با ریپلای</b><p>روی پیام عضو پاسخ بده و «سکوت ۱۰»، «رفع سکوت»، «بن» یا «اخراج» را ارسال کن. این عملیات به مجوز مدیریتی نیاز دارد.</p></div></div>
+<div class="guide-step"><div class="step-no">۶</div><div><b>بازی‌ها را اجرا کن</b><p>در گروه «بازی» یا /games را بفرست. برای ساخت اتاق مافیا از /mafia استفاده کن؛ شروع مافیا نیازمند مجوز مدیر گروه است.</p></div></div>
+<div class="guide-step"><div class="step-no">۷</div><div><b>گزارش و پشتیبانی</b><p>برای آمار از /gstats استفاده کن. برای بررسی اتصال و دسترسی‌ها از بخش پشتیبانی کمک بگیر؛ رمز و کد ورود را برای کسی نفرست.</p></div></div>
+<div class="ad-card"><h3>راه‌اندازی اختصاصی گروه</h3><p>برای بررسی دسترسی‌ها و راهنمای تنظیم گروه با پشتیبانی ارتباط بگیر.</p><button class="primary" style="width:100%" onclick="openSupport()">درخواست راهنمایی ↗</button></div></section>
+<section id="adsPage" class="section" hidden>
+<div class="ads-hero"><div class="eyebrow">MASIH GUARD · PARTNERS</div><h2 style="font-size:22px;margin:8px 0">معرفی خدمات و همکاری</h2><p class="note">فضای اختصاصی برای دریافت درخواست معرفی و همکاری؛ بدون آمار بازدید یا تضمین فروش ساختگی.</p></div>
+<div class="ad-card"><h3>معرفی کسب‌وکار یا کانال</h3><p>برای ثبت درخواست، موضوع، لینک عمومی و توضیح کوتاه را برای پشتیبانی ارسال کن. انتشار هر مورد پس از بررسی انجام می‌شود.</p><button class="primary" style="width:100%" onclick="openSupport()">ثبت درخواست معرفی ↗</button></div>
+<div class="ad-card"><h3>همکاری در توسعه</h3><p>پیشنهاد قابلیت جدید، گزارش ایراد یا درخواست همکاری را از مسیر پشتیبانی ارسال کن.</p><button class="secondary" style="width:100%" onclick="openSupport()">ارتباط با تیم ربات</button></div></section><section id="supportPage" class="section" hidden><div class="head"><h3>🎧 مرکز پشتیبانی</h3><small>ارتباط با تیم ربات</small></div><div class="group-card"><div class="group-icon">✦</div><h3>درخواست راهنمایی داری؟</h3><p>برای فعال‌سازی گروه، بررسی اشتراک، گزارش مشکل یا راهنمای استفاده، گفت‌وگو با پشتیبانی را باز کن. اطلاعات حساس یا رمزهای ورود را ارسال نکن.</p><div class="group-actions"><button class="primary" onclick="openSupport()">گفت‌وگو با پشتیبانی ↗</button><button class="secondary" onclick="openBot()">بازکردن ربات در بله ↗</button><button class="secondary" onclick="openCreator()">ارتباط با سازنده</button></div></div><p class="note">ساعات پاسخ‌گویی و وضعیت درخواست‌ها فقط پس از راه‌اندازی سامانه تیکتینگ قابل نمایش است؛ این صفحه وضعیت ساختگی نشان نمی‌دهد.</p></section>
 <div class="footer">قدرت‌گرفته از <strong>MASIH GUARD BALE</strong><br>طراحی و توسعه: 『 Masih Hackring 』</div>
-<nav class="nav"><button class="active" data-page="home" onclick="showPage('home')"><span>⌂</span>خانه</button><button data-page="commands" onclick="showPage('commands')"><span>⌘</span>دستورات</button><button data-page="guide" onclick="showPage('guide')"><span>◈</span>راهنما</button><button data-page="games" onclick="showPage('games')"><span>🎮</span>بازی‌ها</button><button data-page="ads" onclick="showPage('ads')"><span>✦</span>همکاری</button><button data-page="profile" onclick="showPage('profile')"><span>◉</span>حساب</button></nav>
+<nav class="nav">
+<button class="active" data-page="home" onclick="showPage('home')"><span>⌂</span>خانه</button>
+<button data-page="commands" onclick="showPage('commands')"><span>⌘</span>دستورات</button>
+<button data-page="guide" onclick="showPage('guide')"><span>◈</span>راهنما</button>
+<button data-page="games" onclick="showPage('games')"><span>🎮</span>بازی‌ها</button>
+<button data-page="ads" onclick="showPage('ads')"><span>✦</span>همکاری</button>
+<button data-page="profile" onclick="showPage('profile')"><span>◉</span>حساب</button>
+</nav>
 <div class="toast" id="toast"></div><div class="sheet" id="gameSheet" onclick="if(event.target===this)closeSheet()"><div class="sheet-card"><button class="close" onclick="closeSheet()">بستن ✕</button><h3 id="sheetTitle">بازی</h3><p id="sheetDescription"></p><button class="primary" id="launchButton" style="width:100%">اجرای بازی در گروه</button></div></div>
 <script>
 const games=[
