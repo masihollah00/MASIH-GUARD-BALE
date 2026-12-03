@@ -1123,6 +1123,9 @@ def handle_message(bot, message):
     elif lowered.startswith("تمدید گروه"):
         parts = text.split(maxsplit=2)
         text = "/grant_group " + (parts[2] if len(parts) > 2 else "")
+    from command_aliases import translate_persian_command, persian_help_text
+    text = translate_persian_command(text)
+    message["text"] = text
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
     try:
@@ -1215,7 +1218,7 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/help"):
-        bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
+        bot.send_message(chat_id, persian_help_text(), parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     if lowered in {"پنل", "پنل ربات", "ربات پنل", "پنل مدیریت", "منوی پنل", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
