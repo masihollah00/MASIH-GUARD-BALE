@@ -20,6 +20,7 @@ class FakeBot:
         self.sent = []
         self.acknowledged = []
         self.fail_edit = False
+        self.deleted = []
 
     def answer_callback(self, callback_id, *args, **kwargs):
         self.acknowledged.append(callback_id)
@@ -29,9 +30,12 @@ class FakeBot:
         if self.fail_edit:
             raise RuntimeError("temporary edit failure")
 
+    def delete_message(self, chat_id, message_id):
+        self.deleted.append((chat_id, message_id))
+
     def send_message(self, *args, **kwargs):
         self.sent.append((args, kwargs))
-        return {"message_id": 77}
+        return {"message_id": 77 + len(self.sent)}
 
 
 class PanelNavigationTests(unittest.TestCase):
@@ -70,24 +74,18 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.edits[0][3]["reply_markup"], main.PANEL_INLINE_KEYBOARD)
 
 
-    def test_repeated_bottom_button_taps_reuse_single_panel_message(self):
+    def test_panel_button_reopens_at_bottom_without_stacking_panels(self):
         main.PANEL_MESSAGE_IDS.clear()
         main.PANEL_MESSAGE_SECTIONS.clear()
         bot = FakeBot()
 
         main.send_public_panel(bot, 12345)
+        first_id = main.PANEL_MESSAGE_IDS["12345"]
         main.send_public_panel(bot, 12345)
 
-        self.assertEqual(len(bot.sent), 1)
-        self.assertEqual(bot.sent[0][0][0], 12345)
-
-        main.PANEL_MESSAGE_SECTIONS["12345"] = "assistant"
-        main.send_public_panel(bot, 12345)
-
-        self.assertEqual(len(bot.sent), 1)
-        self.assertEqual(len(bot.edits), 1)
-        self.assertEqual(bot.edits[0][1], 77)
-        self.assertEqual(bot.edits[0][2], main.PUBLIC_PANEL_TEXT)
+        self.assertEqual(len(bot.sent), 2)
+        self.assertEqual(bot.deleted, [(12345, first_id)])
+        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 79)
 
     def test_add_group_button_opens_empty_group_picker_in_same_message(self):
         bot = FakeBot()
@@ -106,18 +104,18 @@ class PanelNavigationTests(unittest.TestCase):
             main.BALE_PROFILE_URL,
         )
 
-    def test_panel_edit_failure_never_sends_duplicate_message(self):
+    def test_deleted_panel_is_replaced_if_old_message_cannot_be_reused(self):
         main.PANEL_MESSAGE_IDS.clear()
         main.PANEL_MESSAGE_SECTIONS.clear()
         main.PANEL_MESSAGE_IDS["12345"] = 77
         main.PANEL_MESSAGE_SECTIONS["12345"] = "assistant"
         bot = FakeBot()
-        bot.fail_edit = True
 
         main.send_public_panel(bot, 12345)
 
-        self.assertEqual(len(bot.edits), 1)
-        self.assertEqual(bot.sent, [])
+        self.assertEqual(bot.deleted, [(12345, 77)])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 78)
 
     def test_unknown_private_message_does_not_trigger_access_spam(self):
         bot = FakeBot()
