@@ -128,7 +128,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
 }
-PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به پنل اصلی", "callback_data": "mg:back"}]]}
+PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}]]}
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -643,7 +643,7 @@ def handle_panel_callback(bot, callback):
                   "callback_data": "mg:pickgroup:" + str(row["chat_id"])}]
                 for row in rows
             ]
-            rows_keyboard.append([{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:back"}])
+            rows_keyboard.append([{"text": "↩️ بازگشت به صفحه قبل", "callback_data": "mg:back"}])
             show(
                 "📂 <b>فهرست گروه‌های ثبت‌شده</b>\n"
                 "یک گروه را برای مشاهده جزئیات انتخاب کن.",
@@ -670,7 +670,7 @@ def handle_panel_callback(bot, callback):
                 "ربات باید در گروه حضور داشته باشد و مجوز لازم را داشته باشد.",
                 {"inline_keyboard": [
                     [{"text": "📂 بازگشت به فهرست گروه‌ها", "callback_data": "mg:groups"}],
-                    [{"text": "↩️ پنل اصلی", "callback_data": "mg:back"}],
+                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
                 ]}, "HTML",
             )
         return True
@@ -730,7 +730,7 @@ def handle_panel_callback(bot, callback):
              {"text": "⏭ پخش مورد بعدی", "callback_data": "md:next"}],
             [{"text": "📃 نمایش فهرست صف", "callback_data": "md:list"},
              {"text": "⏹ توقف صف", "callback_data": "md:stop"}],
-            [{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:back"}],
+            [{"text": "↩️ بازگشت به صفحه قبل", "callback_data": "mg:back"}],
         ]}
         show(
             "مرکز رسانه گروه\n━━━━━━━━━━━━━━━━━━\n"
@@ -834,7 +834,7 @@ def handle_panel_callback(bot, callback):
                 [{"text": "آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
                 [{"text": "راهنمای افزودن و حذف مدیر", "callback_data": "mg:owner_admin_help"}],
                 [{"text": "مدیریت اشتراک کاربران و گروه‌ها", "callback_data": "mg:owner_access"}],
-                [{"text": "بازگشت به پنل اصلی", "callback_data": "mg:back"}],
+                [{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}],
             ]}
             show(body, owner_keys, "HTML")
     elif section == "owner_admins":
