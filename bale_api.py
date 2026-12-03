@@ -29,7 +29,7 @@ class BaleClient:
         return data.get("result", data.get("data"))
 
     def get_updates(self, offset=None, timeout=25):
-        payload = {"timeout": timeout, "allowed_updates": ["message", "edited_message", "callback_query", "channel_post", "edited_channel_post", "my_chat_member", "chat_member"]}
+        payload = {"timeout": timeout, "allowed_updates": ["message", "edited_message", "callback_query", "channel_post", "edited_channel_post"]}
         if offset is not None:
             payload["offset"] = offset
         return self.call("getUpdates", **payload) or []
