@@ -224,118 +224,177 @@ def send_public_panel(bot, chat_id):
 
 
 def handle_panel_callback(bot, callback):
+    """Navigate the panel by editing its existing message; never stack menu messages."""
     data = str(callback.get("data") or "")
     if not data.startswith("mg:"):
         return False
+
     actor = callback.get("from") or callback.get("from_user") or callback.get("user") or {}
     uid = actor.get("id")
     message = callback.get("message") or {}
     chat = message.get("chat") or {}
     chat_id = chat.get("id") or uid
+    message_id = message.get("message_id")
     sender_username = str(actor.get("username") or actor.get("user_name") or "").lstrip("@").casefold()
-    is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
+    is_owner = bool(
+        (OWNER_ID and str(uid) == str(OWNER_ID))
+        or (OWNER_USERNAME and sender_username == OWNER_USERNAME)
+    )
     is_operator = is_owner or is_bot_admin(uid)
-    try:
-        bot.answer_callback(callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id"), "در حال باز کردن بخش…")
-    except Exception:
-        pass
+
+    callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
+    if callback_id:
+        try:
+            bot.answer_callback(callback_id)
+        except Exception:
+            log.debug("Could not acknowledge panel callback", exc_info=True)
+
+    def show(body, keyboard=None, parse_mode=None):
+        if not message_id:
+            log.warning("Panel callback has no source message_id; refusing to send a duplicate menu")
+            return
+        kwargs = {"reply_markup": keyboard or PANEL_BACK_KEYBOARD}
+        if parse_mode:
+            kwargs["parse_mode"] = parse_mode
+        try:
+            bot.edit_message_text(chat_id, message_id, body, **kwargs)
+        except Exception:
+            log.exception("Could not update existing panel message")
+
     section = data.split(":", 1)[1]
     if section == "home":
-        send_public_panel(bot, chat_id)
+        show(PUBLIC_PANEL_TEXT, PANEL_INLINE_KEYBOARD, "HTML")
     elif section == "assistant":
-        body = ("دستیار فارسی MASIH GUARD\n━━━━━━━━━━━━━━━━━━\n"
-                "برای پرسیدن سؤال، همین حالا یکی از عبارت‌های زیر را به‌صورت پیام بفرست:\n"
-                "«هوش سلام»\n«دستیار چه قابلیت‌هایی داری؟»\n«هوش راهنمای مدیریت گروه را بده»\n"
-                "پاسخ‌های پایه بدون کلید هوش مصنوعی هم فعال‌اند؛ پاسخ‌های دانشی و راهنمای داخلی توسط خود ربات ارائه می‌شوند.")
-        bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
+        show(
+            "دستیار فارسی MASIH GUARD\n━━━━━━━━━━━━━━━━━━\n"
+            "برای پرسیدن سؤال، همین حالا پیام بفرست:\n"
+            "«هوش سلام»\n«دستیار چه قابلیت‌هایی داری؟»\n"
+            "«هوش راهنمای مدیریت گروه را بده»\n"
+            "پاسخ‌های داخلی بدون کلید هوش مصنوعی فعال‌اند؛ پاسخ عمومی آزاد به AI_API_KEY نیاز دارد."
+        )
     elif section == "moderation":
-        body = ("محافظ محتوای گروه\n━━━━━━━━━━━━━━━━━━\n"
-                "فیلتر متن و کپشن نامناسب، توهین و تبلیغات\n"
-                "ضدتکرار پیام یکسان از همان کاربر در بازه ۲۰ ثانیه\n"
-                "ضدفلود بیش از ۸ پیام در ۶ ثانیه از یک کاربر\n"
-                "بررسی عکس و نمونه‌فریم ویدئو با تنظیم کلید هوش مصنوعی و مدل بینایی\n"
-                "برای حذف پیام، ربات باید مجوز حذف پیام در گروه را داشته باشد. تشخیص تصویری بدون AI_API_KEY فعال نیست.")
-        bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
+        show(
+            "محافظ محتوای گروه\n━━━━━━━━━━━━━━━━━━\n"
+            "فیلتر متن و کپشن نامناسب، توهین و تبلیغات\n"
+            "ضدتکرار پیام یکسان از همان کاربر در بازه ۲۰ ثانیه\n"
+            "ضدفلود بیش از ۸ پیام در ۶ ثانیه از یک کاربر\n"
+            "بررسی عکس و نمونه‌فریم ویدئو با کلید هوش مصنوعی و مدل بینایی\n"
+            "برای حذف پیام، ربات باید مجوز حذف پیام داشته باشد. بررسی تصویری بدون AI_API_KEY فعال نیست."
+        )
     elif section == "mafia":
-        body = ("مرکز بازی مافیا\n━━━━━━━━━━━━━━━━━━\n"
-                "در گروه بنویس: «شروع مافیا» یا /mafia\n"
-                "ظرفیت‌های ۶، ۸ و ۱۰ نفره، نقش خصوصی، شب، روز و رأی‌گیری\n"
-                "فقط مالک ربات، مدیر ربات یا مدیر تأییدشده همان گروه می‌تواند اتاق بسازد. برای پیام خصوصی نقش‌ها، بازیکنان باید قبلاً پیوی ربات را با /start فعال کرده باشند.")
-        bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
+        show(
+            "مرکز بازی مافیا\n━━━━━━━━━━━━━━━━━━\n"
+            "در گروه بنویس: «شروع مافیا» یا /mafia\n"
+            "ظرفیت‌های ۶، ۸ و ۱۰ نفره، نقش خصوصی، شب، روز و رأی‌گیری\n"
+            "شروع اتاق فقط برای مالک، مدیر ربات یا مدیر تأییدشده همان گروه مجاز است. "
+            "بازیکنان برای دریافت نقش خصوصی باید قبلاً پیوی ربات را با /start فعال کرده باشند."
+        )
     elif section == "commands":
-        bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        show(HELP, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "account":
         active, until = access_status(uid)
         until_text = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ثبت نشده"
-        text = (f"👤 <b>حساب کاربری</b>\nوضعیت: <b>{'فعال' if active else 'غیرفعال/پایان‌یافته'}</b>\nاعتبار تا: <b>{until_text}</b>\nشناسه: <code>{html.escape(str(uid))}</code>")
-        bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        body = (
+            f"<b>حساب کاربری</b>\nوضعیت: <b>{'فعال' if active else 'غیرفعال/پایان‌یافته'}</b>"
+            f"\nاعتبار تا: <b>{until_text}</b>\nشناسه: <code>{html.escape(str(uid))}</code>"
+        )
+        show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "games":
         from games import games_menu, games_keyboard
-        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
-        bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": rows})
+        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + PANEL_BACK_KEYBOARD["inline_keyboard"]
+        show(games_menu() + "\n\n" + extended_games_menu(), {"inline_keyboard": rows}, "HTML")
     elif section == "advanced_games":
-        bot.send_message(chat_id, extended_games_menu(), parse_mode="HTML", reply_markup={"inline_keyboard": extended_games_keyboard()})
+        show(extended_games_menu(), {"inline_keyboard": extended_games_keyboard()}, "HTML")
     elif section == "fonts":
-        bot.send_message(chat_id, "🔤 <b>مرکز ۲۰۰ فونت</b>\nبرای دریافت ۲۰۰ سبک نوشتاری، پیام بعدی را به این شکل بفرست:\n<code>فونت مسیح هکرینگ</code>\nدر گروه و پیوی قابل استفاده است.", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        show(
+            "مرکز ۲۰۰ سبک نوشتاری\n━━━━━━━━━━━━━━━━━━\n"
+            "برای دریافت سبک‌ها، پیام بعدی را به این شکل بفرست:\n"
+            "«فونت مسیح هکرینگ»\n"
+            "برای متن دلخواه: «فونت متن شما»"
+        )
     elif section == "media":
-        bot.send_message(chat_id, "🎵 <b>پخش‌کننده رسانه گروه</b>\nدر گروه، فایل صوتی یا ویدئو را ارسال کن تا به صف اضافه شود. سپس از دکمه‌های «پخش»، «بعدی»، «فهرست» و «توقف صف» استفاده کن.\nنکته: API بله کنترل توقف/مکث یا جابه‌جایی داخل فایلی را که قبلاً ارسال شده فراهم نمی‌کند؛ دکمه توقف فقط صفِ ارسال‌نشده را متوقف می‌کند. ویدئو فقط پس از بررسی تصویری موفق در صف قرار می‌گیرد.", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        show(
+            "مرکز رسانه گروه\n━━━━━━━━━━━━━━━━━━\n"
+            "در گروه، فایل صوتی یا ویدئو را ارسال کن تا به صف اضافه شود. "
+            "سپس از دکمه‌های پخش، بعدی، فهرست و توقف صف استفاده کن.\n"
+            "توقف فقط صف ارسال‌نشده را متوقف می‌کند؛ API بله مکث یا جست‌وجوی زمانی داخل فایل ارسال‌شده را فراهم نمی‌کند."
+        )
     elif section == "entry":
-        body = ("محافظ ورود گروه\n"
-                "«تنظیم جوین @نام‌کانال» — اجبار عضویت در کانال\n"
-                "«لغو جوین» و «وضعیت جوین» — کنترل جوین اجباری\n"
-                "«تنظیم دعوت ۱» تا «تنظیم دعوت ۳» — شرط دعوت محدود\n"
-                "«لغو دعوت»، «وضعیت دعوت» و «وضعیت محافظ» — کنترل و مشاهده وضعیت\n"
-                "این تنظیمات فقط برای مدیر همان گروه است؛ دعوت اجباری خاموش است مگر مدیر آن را فعال کند. کاربران را فقط با رضایت خودشان دعوت کنید.")
-        bot.send_message(chat_id, body, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        show(
+            "محافظ ورود گروه\n━━━━━━━━━━━━━━━━━━\n"
+            "«تنظیم جوین @نام‌کانال» — اجبار عضویت در کانال\n"
+            "«لغو جوین» و «وضعیت جوین» — کنترل جوین اجباری\n"
+            "«تنظیم دعوت ۱» تا «تنظیم دعوت ۳» — شرط دعوت محدود\n"
+            "«لغو دعوت»، «وضعیت دعوت» و «وضعیت محافظ» — مشاهده و کنترل وضعیت\n"
+            "این تنظیمات فقط برای مدیر همان گروه است و به‌صورت پیش‌فرض خاموش‌اند."
+        )
     elif section == "channel":
         if not is_owner:
-            bot.send_message(chat_id, "⛔ مدیریت کانال فقط در اختیار مالک اصلی ربات است.", reply_markup=PANEL_BACK_KEYBOARD)
+            show("مدیریت کانال فقط در اختیار مالک اصلی ربات است.")
         else:
-            body = ("📢 <b>مدیریت کانال بله</b>\n"
-                    "<code>/channel_info @channel</code> — اطلاعات کانال\n"
-                    "<code>/channel_post @channel | متن</code> — انتشار پست\n"
-                    "<code>/channel_delete @channel MESSAGE_ID</code> — حذف پست\n"
-                    "<code>/channel_pin @channel MESSAGE_ID</code> — سنجاق پست\n"
-                    "<code>/channel_unpin @channel [MESSAGE_ID]</code> — برداشتن سنجاق\n"
-                    "ربات باید در کانال مدیر و دارای مجوزهای مربوط باشد. پاک‌سازی محتوای پست‌ها با دریافت رویداد کانال فعال می‌شود.")
-            bot.send_message(chat_id, body, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+            body = (
+                "<b>مدیریت کانال بله</b>\n"
+                "<code>/channel_info @channel</code> — اطلاعات کانال\n"
+                "<code>/channel_post @channel | متن</code> — انتشار پست\n"
+                "<code>/channel_delete @channel MESSAGE_ID</code> — حذف پست\n"
+                "<code>/channel_pin @channel MESSAGE_ID</code> — سنجاق پست\n"
+                "<code>/channel_unpin @channel [MESSAGE_ID]</code> — برداشتن سنجاق\n"
+                "ربات باید مدیر کانال و دارای مجوزهای مربوط باشد."
+            )
+            show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "group":
-        text = ("🛡 <b>ابزار مدیریت گروه</b>\nروی پیام عضو ریپلای کن و یکی از فرمان‌ها را بفرست:\n• <code>سکوت 10</code> — محدودیت ۱۰ دقیقه‌ای\n• <code>رفع سکوت</code> — برداشتن محدودیت\n• <code>بن</code> — مسدودسازی عضو\n• <code>اخراج</code> — خروج عضو\n• <code>لینک</code> — لینک دعوت\n\nاین عملیات فقط برای مدیر تأییدشده همان گروه و با مجوزهای لازم ربات اجرا می‌شود.")
-        bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        body = (
+            "<b>ابزار مدیریت گروه</b>\n"
+            "روی پیام عضو ریپلای کن و یکی از فرمان‌ها را بفرست:\n"
+            "• <code>سکوت ۱۰</code> — محدودیت ۱۰ دقیقه‌ای\n"
+            "• <code>رفع سکوت</code> — برداشتن محدودیت\n"
+            "• <code>بن</code> — مسدودسازی عضو\n"
+            "• <code>اخراج</code> — خروج عضو\n"
+            "• <code>لینک</code> — لینک دعوت\n\n"
+            "این عملیات فقط برای مدیر تأییدشده همان گروه و با مجوزهای لازم ربات اجرا می‌شود."
+        )
+        show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "tools":
-        text = ("🧰 <b>ابزارهای کاربردی</b>\n• «فونت متن دلخواه» — ۲۰۰ سبک نوشتاری\n• «فال» — کارت تصویری سرگرمی\n• <code>/calendar</code> — تاریخ چندگانه\n• <code>/ping</code> — بررسی پاسخ‌گویی\n• «هوش [پرسش]» — دستیار؛ نیازمند AI_API_KEY برای پاسخ عمومی")
-        bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        body = (
+            "<b>ابزارهای کاربردی</b>\n"
+            "• «فونت متن دلخواه» — ۲۰۰ سبک نوشتاری\n"
+            "• «فال» — کارت تصویری سرگرمی\n"
+            "• <code>/calendar</code> — تاریخ چندگانه\n"
+            "• <code>/ping</code> — بررسی پاسخ‌گویی\n"
+            "• «هوش [پرسش]» — دستیار؛ پاسخ عمومی به AI_API_KEY نیاز دارد."
+        )
+        show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "fortune":
         active, _ = access_status(uid)
         if not active:
-            bot.send_message(chat_id, "برای استفاده از فال ابتدا /start را اجرا کن یا اشتراک را تمدید کن.", reply_markup=PANEL_BACK_KEYBOARD)
+            show("برای استفاده از فال ابتدا /start را اجرا کن یا اشتراک را تمدید کن.")
         else:
-            card_path = None
-            try:
-                card_path, title, fortune = create_fortune_card()
-                bot.send_photo(chat_id, card_path, caption=f"🔮 <b>فال سرگرمی | {html.escape(title)}</b>\n『 Masih Hackring 』", parse_mode="HTML")
-                bot.send_message(chat_id, "برای بازگشت:", reply_markup=PANEL_BACK_KEYBOARD)
-            except Exception:
-                log.exception("Panel fortune generation failed")
-                bot.send_message(chat_id, "🔮 فال امروز: با آرامش یک قدم کوچک و سنجیده بردار. این پیام فقط برای سرگرمی است.", reply_markup=PANEL_BACK_KEYBOARD)
-            finally:
-                if card_path:
-                    try: os.remove(card_path)
-                    except OSError: pass
+            show(
+                "فال سرگرمی\n━━━━━━━━━━━━━━━━━━\n"
+                "امروز فرصت خوبی برای یک شروع کوچک و سنجیده است. با آرامش تصمیم بگیر و به تلاش خودت تکیه کن.\n"
+                "این فال صرفاً برای سرگرمی و الهام است."
+            )
     elif section == "calendar":
-        send_calendar(bot, chat_id)
-        bot.send_message(chat_id, "بازگشت به منو:", reply_markup=PANEL_BACK_KEYBOARD)
+        show(format_today())
     elif section == "help":
-        bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+        show(HELP, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "owner":
         if not is_operator:
-            bot.send_message(chat_id, "⛔ این بخش فقط برای مالک و مدیران مجاز است.", reply_markup=PANEL_BACK_KEYBOARD)
+            show("این بخش فقط برای مالک و مدیران مجاز است.")
         else:
             with connect() as db:
                 users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
                 groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
                 admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
-            text = (f"👑 <b>پنل مدیریت</b>\nکاربران ثبت‌شده: <b>{users_count}</b>\nگروه‌های ثبت‌شده: <b>{groups_count}</b>\nمدیران ربات: <b>{admins_count}</b>\n\n<code>/admins</code> — فهرست مدیران\n<code>/addadmin USER_ID</code> — افزودن مدیر\n<code>/removeadmin USER_ID</code> — حذف مدیر\n<code>/grant USER_ID DAYS</code> — تمدید کاربر\n<code>/grant_group GROUP_ID DAYS</code> — تمدید گروه")
+            body = (
+                f"<b>پنل مدیریت</b>\nکاربران ثبت‌شده: <b>{users_count}</b>"
+                f"\nگروه‌های ثبت‌شده: <b>{groups_count}</b>\nمدیران ربات: <b>{admins_count}</b>"
+                "\n\n<code>/admins</code> — فهرست مدیران"
+                "\n<code>/addadmin USER_ID</code> — افزودن مدیر"
+                "\n<code>/removeadmin USER_ID</code> — حذف مدیر"
+                "\n<code>/grant USER_ID DAYS</code> — تمدید کاربر"
+                "\n<code>/grant_group GROUP_ID DAYS</code> — تمدید گروه"
+            )
             owner_keys = {"inline_keyboard": [
                 [{"text": "فهرست مدیران", "callback_data": "mg:owner_admins"}],
                 [{"text": "آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
@@ -343,50 +402,50 @@ def handle_panel_callback(bot, callback):
                 [{"text": "مدیریت اشتراک کاربران و گروه‌ها", "callback_data": "mg:owner_access"}],
                 [{"text": "بازگشت به پنل اصلی", "callback_data": "mg:home"}],
             ]}
-            bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=owner_keys)
+            show(body, owner_keys, "HTML")
     elif section == "owner_admins":
         if not is_owner:
-            bot.send_message(chat_id, "این عملیات فقط در اختیار مالک اصلی است.", reply_markup=PANEL_BACK_KEYBOARD)
+            show("این عملیات فقط در اختیار مالک اصلی است.")
         else:
             rows = list_bot_admins()
             lines = ["فهرست مدیران ربات", "━━━━━━━━━━━━━━━━━━"]
             lines.extend(f"{i}. {html.escape(str(row['user_id']))}" for i, row in enumerate(rows, 1))
             if not rows:
                 lines.append("هنوز مدیر فرعی ثبت نشده است.")
-            bot.send_message(chat_id, "\n".join(lines), reply_markup=PANEL_BACK_KEYBOARD)
+            show("\n".join(lines))
     elif section == "owner_stats":
         if not is_operator:
-            bot.send_message(chat_id, "این بخش فقط برای مالک و مدیران مجاز است.", reply_markup=PANEL_BACK_KEYBOARD)
+            show("این بخش فقط برای مالک و مدیران مجاز است.")
         else:
             with connect() as db:
                 users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
                 groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
                 admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
-            bot.send_message(chat_id, f"آمار سامانه\nکاربران: {users_count}\nگروه‌ها: {groups_count}\nمدیران: {admins_count}", reply_markup=PANEL_BACK_KEYBOARD)
+            show(f"آمار سامانه\nکاربران: {users_count}\nگروه‌ها: {groups_count}\nمدیران: {admins_count}")
     elif section == "owner_access":
         if not is_owner:
-            bot.send_message(chat_id, "این بخش فقط برای مالک اصلی است.", reply_markup=PANEL_BACK_KEYBOARD)
+            show("این بخش فقط برای مالک اصلی است.")
         else:
-            body = ("مدیریت اعتبار و اشتراک\n━━━━━━━━━━━━━━━━━━\n"
-                    "تمدید اعتبار کاربر: «تمدید کاربر USER_ID DAYS»\n"
-                    "تمدید اعتبار گروه: «تمدید گروه GROUP_ID DAYS»\n"
-                    "نمونه: تمدید کاربر 123456 30\n"
-                    "آمار کاربران و گروه‌ها از بخش آمار پنل مالک قابل مشاهده است.\n"
-                    "برای تمدید گروه، گروه باید قبلاً در دیتابیس ربات ثبت شده باشد.")
-            bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
+            show(
+                "مدیریت اعتبار و اشتراک\n━━━━━━━━━━━━━━━━━━\n"
+                "تمدید اعتبار کاربر: «تمدید کاربر USER_ID DAYS»\n"
+                "تمدید اعتبار گروه: «تمدید گروه GROUP_ID DAYS»\n"
+                "نمونه: تمدید کاربر 123456 30\n"
+                "برای تمدید گروه، گروه باید قبلاً در دیتابیس ربات ثبت شده باشد."
+            )
     elif section == "owner_admin_help":
         if not is_owner:
-            bot.send_message(chat_id, "این بخش فقط برای مالک اصلی است.", reply_markup=PANEL_BACK_KEYBOARD)
+            show("این بخش فقط برای مالک اصلی است.")
         else:
-            body = ("مدیریت مدیران ربات\n"
-                    "افزودن مدیر با شناسه: /addadmin USER_ID یا «افزودن مدیر USER_ID»\n"
-                    "حذف مدیر با شناسه: /removeadmin USER_ID یا «حذف مدیر USER_ID»\n"
-                    "همچنین می‌توانی روی پیام کاربر ریپلای کنی و «افزودن مدیر» یا «حذف مدیر» بفرستی.\n"
-                    "فهرست مدیران: «فهرست مدیران»\n"
-                    "فقط مالک اصلی مجاز به تغییر فهرست مدیران است.")
-            bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
+            show(
+                "مدیریت مدیران ربات\n"
+                "افزودن مدیر با شناسه: /addadmin USER_ID یا «افزودن مدیر USER_ID»\n"
+                "حذف مدیر با شناسه: /removeadmin USER_ID یا «حذف مدیر USER_ID»\n"
+                "همچنین می‌توانی روی پیام کاربر ریپلای کنی و «افزودن مدیر» یا «حذف مدیر» بفرستی.\n"
+                "فهرست مدیران: «فهرست مدیران»\n"
+                "فقط مالک اصلی مجاز به تغییر فهرست مدیران است."
+            )
     return True
-
 
 def send_calendar(bot, chat_id):
     caption = format_today()
