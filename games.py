@@ -172,6 +172,8 @@ def start_game(bot, message):
             if text.replace(" ","")==d["word"]:
                 _save(game["game_id"],chat_id,"word","finished",d)
                 _send(bot,chat_id,f"🏆 درست حدس زدی! پاسخ <b>{html.escape(d['word'])}</b> بود.")
+            else:
+                _send(bot,chat_id,"❌ هنوز درست نیست؛ دوباره تلاش کن.")
             return True
         if game and game["kind"]=="chain":
             d=game["data"]; word=text.strip()
