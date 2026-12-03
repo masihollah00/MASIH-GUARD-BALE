@@ -23,7 +23,7 @@ class ModerationRuleTests(unittest.TestCase):
         flags = enabled_flags({"moderation_filters": {"link": False}})
         self.assertEqual(detect_violation(self.message("https://bit.ly/abc"), flags), "shortlink")
         self.assertEqual(detect_violation(self.message("سود تضمینی و برداشت فوری"), flags), "scam")
-        self.assertEqual(detect_violation(self.message("@a1 @b2 @c3 @d4 @e5"), flags), "mention_spam")
+        self.assertEqual(detect_violation(self.message("@user1 @user2 @user3 @user4 @user5"), flags), "mention_spam")
 
     def test_each_filter_can_be_disabled(self):
         flags = enabled_flags({"moderation_filters": {"adult": False}})
