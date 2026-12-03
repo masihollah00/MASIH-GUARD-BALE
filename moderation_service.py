@@ -6,6 +6,7 @@ from datetime import datetime
 from database import group_trial_status
 from config import TIMEZONE
 from font_service import font_variants
+from advanced_group_features import resolve_custom_alias
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
 _ADMIN_CACHE = {}
@@ -69,7 +70,7 @@ def _group_trial(bot, chat, sender):
         _say(
             bot, chat["id"],
             "⛔ <b>دوره رایگان این گروه به پایان رسیده است.</b>\n"
-            "این گروه ۳۰ روز فرصت رایگان خود را استفاده کرده است. برای تمدید اشتراک گروه با مالک ربات تماس بگیرید.",
+            "این گروه ۳ روز فرصت رایگان خود را استفاده کرده است. برای تمدید اشتراک گروه با مالک ربات تماس بگیرید.",
         )
         return False
     return True
@@ -258,9 +259,17 @@ def handle_group_message(bot, message):
     text = (message.get("text") or "").strip()
     if not text:
         return False
-    normalized = _norm(text)
-    uid = sender.get("id")
     chat_id = chat.get("id")
+    normalized = _norm(text)
+    alias_command = resolve_custom_alias(chat_id, text)
+    if alias_command:
+        normalized = {
+            "ban": "بن",
+            "unban": "آنبن",
+            "mute": "سکوت",
+            "unmute": "رفع سکوت",
+        }[alias_command]
+    uid = sender.get("id")
     if uid is None or chat_id is None:
         return False
 
@@ -276,9 +285,10 @@ def handle_group_message(bot, message):
     mute_minutes = _minutes(normalized)
     is_mute = mute_minutes is not None
     is_ban = normalized in ("بن", "بن کن", "مسدود", "ban", "/ban")
+    is_unban = normalized in ("آنبن", "آن‌بن", "رفع بن", "unban", "/unban")
     is_kick = normalized in ("اخراج", "اخراج کن", "بنداز بیرون", "kick", "/kick")
     is_unmute = normalized in ("رفع سکوت", "آزاد", "آزادش کن", "unmute")
-    if not (is_link_request or is_mute or is_ban or is_kick or is_unmute):
+    if not (is_link_request or is_mute or is_ban or is_unban or is_kick or is_unmute):
         return False
     # Group trial is per chat, not per member; ordinary chat messages are not blocked.
     if not _group_trial(bot, chat, sender):
@@ -346,6 +356,9 @@ def handle_group_message(bot, message):
         elif is_ban:
             bot.ban_chat_member(chat_id, target_id)
             _say(bot, chat_id, f"⛔ <b>عضو مسدود شد</b>\n👤 {target_name}\n🛡️ توسط مدیر گروه.")
+        elif is_unban:
+            bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
+            _say(bot, chat_id, f"✅ <b>مسدودیت عضو برداشته شد</b>\n👤 {target_name}")
         elif is_kick:
             bot.ban_chat_member(chat_id, target_id)
             try:

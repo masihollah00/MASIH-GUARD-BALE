@@ -5,6 +5,7 @@ import requests
 import html
 import os
 import signal
+import json
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
@@ -33,6 +34,11 @@ from bot_responder import extract_addressed_text, reply_for_text
 from group_controls import handle_group_control_message
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
+from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
+from support_service import init_support, handle_support_message, handle_support_callback, support_panel
+from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
+from advanced_group_features import handle_alias_admin_command, run_daily_reports
+from miniapp_service import parse_game_launch
 
 logging.basicConfig(
     level=logging.INFO,
@@ -59,7 +65,25 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
     """Minimal HTTP health endpoint required by Render Web Services."""
 
     def do_GET(self):
-        if self.path not in ("/", "/health", "/healthz"):
+        route = self.path.split("?", 1)[0]
+        if route in ("/miniapp", "/miniapp/"):
+            try:
+                app_path = os.path.join(os.path.dirname(__file__), "miniapp", "index.html")
+                with open(app_path, "rb") as app_file:
+                    body = app_file.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+            except OSError:
+                self.send_response(503)
+                self.end_headers()
+                self.wfile.write(b"mini app unavailable")
+            return
+        if route not in ("/", "/health", "/healthz"):
             self.send_response(404)
             self.end_headers()
             self.wfile.write(b"not found")
@@ -97,6 +121,10 @@ def start_health_server():
     return server
 
 
+MINI_APP_URL = (os.getenv("MINI_APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+if MINI_APP_URL:
+    MINI_APP_URL += "/miniapp/"
+
 BRAND = "『 Masih Hackring 』"
 BOT_DISPLAY_NAME = "مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈"
 CREATOR_ID = "@masih_Hack"
@@ -126,6 +154,10 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "👑 پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "📋 فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
         [{"text": "👥 گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
+        [{"text": "💎 الماس", "callback_data": "mg:diamonds"}, {"text": "👑 VIP", "callback_data": "mg:vip"}],
+        [{"text": "📊 بازار", "callback_data": "mg:market"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
+        [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"}, {"text": "👑 کاتالوگ ۲۰۰ VIP", "callback_data": "mg:vip_catalog"}],
+        *([[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]] if MINI_APP_URL else []),
         [{"text": "🌐 وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
@@ -211,10 +243,43 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>/channel_delete @channel MESSAGE_ID</code> — حذف پست
 ▫️ <code>/channel_pin @channel MESSAGE_ID</code> و <code>/channel_unpin @channel</code> — مدیریت سنجاق
 
+<b>💎 MASIH DIAMOND و پاداش‌ها</b>
+▫️ شروع اول: ۵۰ الماس؛ فقط یک‌بار برای هر شناسه
+▫️ هر دعوت موفق و ثبت‌نشده: ۵۰ الماس برای معرف
+▫️ پاداش روزانه: ۵ الماس، یک‌بار در هر روز
+▫️ /diamonds، /daily، /referral، /diamondhistory
+▫️ /tip USER_ID AMOUNT — انتقال الماس بین کاربران
+▫️ /diamondtop — رتبه‌بندی دارندگان الماس
+▫️ /gift USER_ID AMOUNT — هدیه الماس فقط توسط مالک
+▫️ /buyvip 30، /buyvip 60، /buyvip 90 — خرید VIP با الماس
+▫️ /support — ثبت درخواست پشتیبانی، VIP، قابلیت یا گزارش مشکل
+
+<b>👑 اشتراک‌های VIP</b>
+▫️ ۳۰ روز: ۳۰٬۰۰۰ تومان | ۶۰ روز: ۶۰٬۰۰۰ تومان | ۹۰ روز: ۹۰٬۰۰۰ تومان
+▫️ /vip و سپس /vip 30، /vip 60 یا /vip 90
+▫️ /buyvip 30، /buyvip 60 یا /buyvip 90 — خرید با ۴۰۰/۶۰۰/۸۰۰ الماس
+▫️ /buyvip 30، /buyvip 60 یا /buyvip 90 — خرید اشتراک با ۴۰۰/۶۰۰/۸۰۰ الماس
+▫️ درخواست‌ها در پیوی ثبت می‌شوند؛ مالک با /viporders بررسی، با /vipapprove ID تأیید و با /vipreject ID رد می‌کند.
+▫️ پرداخت آنلاین زرین‌پال هنوز متصل نیست؛ فعال‌سازی فقط پس از بررسی و تأیید مالک انجام می‌شود.
+
+<b>📊 بازار زنده</b>
+▫️ /market — فهرست TON، BTC، ETH، طلای جهانی و نرخ مرجع USD/EUR
+▫️ /market ton، /market btc، /market eth، /market gold، /market usd
+▫️ قیمت‌ها از API دریافت می‌شوند؛ اگر منبع پاسخ ندهد، عدد حدسی نمایش داده نمی‌شود.
+▫️ نرخ دلار آزاد و طلای ۱۸ عیار ایران تا زمان اتصال منبع معتبر تومانی ارائه نمی‌شود.
+
 <b>🎟️ اشتراک</b>
-▫️ هر گروه یک دوره رایگان مستقل ۳۰روزه دارد.
+▫️ هر حساب و هر گروه یک دوره رایگان مستقل ۳روزه دارد.
 ▫️ خروج و ورود اعضا زمان اشتراک گروه را از نو شروع نمی‌کند.
 ▫️ اعتبار شخصی و اعتبار گروه دو سیستم جداگانه‌اند.
+
+<b>🎧 مرکز پشتیبانی</b>
+▫️ /support — ثبت درخواست VIP، فعال‌سازی قابلیت، گزارش مشکل یا درخواست عمومی
+▫️ /supporttickets — مشاهده صف درخواست‌ها توسط مالک
+▫️ /supportreply ID متن — پاسخ به کاربر
+▫️ /supportclose ID — بستن درخواست
+▫️ /supportvip ID DAYS — فعال‌سازی VIP کاربر پس از بررسی
+▫️ /supportgroup ID GROUP_ID DAYS — تمدید گروه پس از بررسی
 
 <b>📚 وضعیت امکانات</b>
 ▫️ مدیریت گروه، فونت ۲۰۰تایی، تقویم، فال تصویری و دستیار متنی در سورس پیاده‌سازی شده‌اند.
@@ -790,6 +855,22 @@ def handle_panel_callback(bot, callback):
             "تمام عملیات مدیریتی فقط برای مدیران و مالک همان گروه و با مجوزهای لازم ربات اجرا می‌شود."
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "free":
+        show(free_panel_text(), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "vip_catalog":
+        show(vip_page_text(0), vip_page_keyboard(0), "HTML")
+    elif section.startswith("vip_page:"):
+        try:
+            page = int(section.split(":", 1)[1])
+        except (TypeError, ValueError):
+            page = 0
+        page = max(0, min(19, page))
+        show(vip_page_text(page), vip_page_keyboard(page), "HTML")
+    elif section in ("diamonds", "vip", "market"):
+        show(panel_content(section, uid), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "support":
+        body, keyboard = support_panel()
+        show(body, keyboard, "HTML")
     elif section == "tools":
         body = (
             "<b>ابزارهای کاربردی</b>\n"
@@ -972,6 +1053,28 @@ def handle_message(bot, message):
     if chat_id is None or uid is None:
         return
 
+    # Mini-app payloads are untrusted input. Accept only a fixed game allowlist,
+    # and only launch in the group that opened the WebApp button.
+    web_app_data = message.get("web_app_data") or {}
+    if web_app_data:
+        try:
+            engine, game_command, game = parse_game_launch(web_app_data.get("data"))
+            if chat.get("type") not in ("group", "supergroup"):
+                bot.send_message(chat_id, "🎮 برای اجرای بازی، مینی‌اپ را از دکمه‌ای که داخل گروه ارسال می‌شود باز کن.")
+                return
+            synthetic = dict(message)
+            synthetic["text"] = game_command
+            if engine == "basic":
+                handle_games_message(bot, synthetic)
+            else:
+                from extended_games import start_game as start_extended_game
+                start_extended_game(bot, synthetic)
+            log_action(uid, "miniapp_launch_game", game)
+        except Exception:
+            log.exception("Mini-app game launch failed")
+            bot.send_message(chat_id, "⚠️ اجرای بازی از مینی‌اپ انجام نشد. دوباره تلاش کن.")
+        return
+
     text = (message.get("text") or "").strip()
     lowered = normalize(text)
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
@@ -997,6 +1100,18 @@ def handle_message(bot, message):
         text = "/grant_group " + (parts[2] if len(parts) > 2 else "")
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+    try:
+        if handle_economy_market_message(bot, message):
+            log_action(uid, "economy_market", text[:150])
+            return
+    except Exception:
+        log.exception("Economy/VIP/market handler failed")
+    try:
+        if handle_support_message(bot, message):
+            log_action(uid, "support", text[:150])
+            return
+    except Exception:
+        log.exception("Support handler failed")
     if chat.get("type") in ("group", "supergroup"):
         try:
             register_group(message)
@@ -1007,6 +1122,16 @@ def handle_message(bot, message):
         record_group_activity(bot, message)
     except Exception:
         log.exception("Group activity/welcome handler failed")
+
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_alias_admin_command(bot, message):
+                log_action(uid, "custom_moderation_alias", text[:150])
+                return
+        except Exception:
+            log.exception("Custom moderation alias configuration failed")
+            bot.send_message(chat_id, "⚠️ ذخیره نام سفارشی انجام نشد؛ خطا ثبت شد.")
+            return
 
     # Natural-language group settings are handled before content locks so
     # administrators can always unlock a group or change its title.
@@ -1044,7 +1169,7 @@ def handle_message(bot, message):
         if not active:
             bot.send_message(
                 chat_id,
-                "⛔ دوره رایگان ۳۰روزه شما قبلاً استفاده شده یا پایان یافته است. "
+                "⛔ دوره رایگان ۳روزه شما قبلاً استفاده شده یا پایان یافته است. "
                 "برای تمدید با مالک ربات تماس بگیرید.",
                 reply_markup=PUBLIC_PANEL_KEYBOARD,
             )
@@ -1210,6 +1335,17 @@ def handle_message(bot, message):
         if check_member_access(bot, message):
             log_action(uid, "group_entry_requirement", "join or invite requirement")
             return
+        if text.casefold() in {"مینی اپ", "مینی‌اپ", "بازکردن مینی اپ", "مرکز بازی"} or text.startswith("/miniapp"):
+            if not MINI_APP_URL:
+                bot.send_message(chat_id, "⚠️ نشانی مینی‌اپ هنوز در تنظیمات هاست ثبت نشده است.")
+            else:
+                bot.send_message(
+                    chat_id,
+                    "📱 <b>مرکز بازی و خدمات MASIH GUARD</b>\nبرای اجرای بازی‌های واقعی همین گروه، مینی‌اپ را باز کن.",
+                    parse_mode="HTML",
+                    reply_markup={"inline_keyboard": [[{"text": "🚀 باز کردن مینی‌اپ", "web_app": {"url": MINI_APP_URL}}]]},
+                )
+            return
         if text.casefold() in {"بازی", "بازی ها", "بازی‌ها", "گیم"} or text.startswith("/games") or text.startswith("/game"):
             if not ensure_group_trial(bot, message):
                 return
@@ -1326,6 +1462,8 @@ def main():
             "توکن را در کد یا GitHub قرار ندهید."
         )
     init_db()
+    init_economy_market()
+    init_support()
     init_mafia_db()
     health_server = start_health_server()
     bot = BaleClient()
@@ -1361,6 +1499,11 @@ def main():
                 HEALTH_STATE["updates"] += 1
                 callback = update.get("callback_query")
                 if callback:
+                    try:
+                        if handle_support_callback(bot, callback):
+                            continue
+                    except Exception:
+                        log.exception("Support callback failed")
                     try:
                         if handle_group_tools_callback(bot, callback):
                             continue
@@ -1406,6 +1549,10 @@ def main():
                 mafia_tick(bot)
             except Exception:
                 log.exception("Mafia phase scheduler failed")
+            try:
+                run_daily_reports(bot)
+            except Exception:
+                log.exception("Daily VIP group reports scheduler failed")
         except KeyboardInterrupt:
             SHUTDOWN_REQUESTED = True
         except Exception as exc:
