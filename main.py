@@ -96,7 +96,7 @@ ADD_BOT_KEYBOARD = {
     ]
 }
 PUBLIC_PANEL_KEYBOARD = {
-    "keyboard": [[{"text": "🛡 پنل ربات"}]],
+    "keyboard": [[{"text": "پنل ربات"}]],
     "resize_keyboard": True,
     "one_time_keyboard": False,
 }
@@ -121,7 +121,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
 }
-PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "🔙 بازگشت به پنل", "callback_data": "mg:home"}]]}
+PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به پنل اصلی", "callback_data": "mg:home"}]]}
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -240,23 +240,23 @@ def handle_panel_callback(bot, callback):
     if section == "home":
         send_public_panel(bot, chat_id)
     elif section == "assistant":
-        body = ("دستیار فارسی MASIH GUARD\\n━━━━━━━━━━━━━━━━━━\\n"
-                "برای پرسیدن سؤال، همین حالا یکی از عبارت‌های زیر را به‌صورت پیام بفرست:\\n"
-                "«هوش سلام»\\n«دستیار چه قابلیت‌هایی داری؟»\\n«هوش راهنمای مدیریت گروه را بده»\\n"
+        body = ("دستیار فارسی MASIH GUARD\n━━━━━━━━━━━━━━━━━━\n"
+                "برای پرسیدن سؤال، همین حالا یکی از عبارت‌های زیر را به‌صورت پیام بفرست:\n"
+                "«هوش سلام»\n«دستیار چه قابلیت‌هایی داری؟»\n«هوش راهنمای مدیریت گروه را بده»\n"
                 "پاسخ‌های پایه بدون کلید هوش مصنوعی هم فعال‌اند؛ پاسخ‌های دانشی و راهنمای داخلی توسط خود ربات ارائه می‌شوند.")
         bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "moderation":
-        body = ("محافظ محتوای گروه\\n━━━━━━━━━━━━━━━━━━\\n"
-                "فیلتر متن و کپشن نامناسب، توهین و تبلیغات\\n"
-                "ضدتکرار پیام یکسان از همان کاربر در بازه ۲۰ ثانیه\\n"
-                "ضدفلود بیش از ۸ پیام در ۶ ثانیه از یک کاربر\\n"
-                "بررسی عکس و نمونه‌فریم ویدئو با تنظیم کلید هوش مصنوعی و مدل بینایی\\n"
+        body = ("محافظ محتوای گروه\n━━━━━━━━━━━━━━━━━━\n"
+                "فیلتر متن و کپشن نامناسب، توهین و تبلیغات\n"
+                "ضدتکرار پیام یکسان از همان کاربر در بازه ۲۰ ثانیه\n"
+                "ضدفلود بیش از ۸ پیام در ۶ ثانیه از یک کاربر\n"
+                "بررسی عکس و نمونه‌فریم ویدئو با تنظیم کلید هوش مصنوعی و مدل بینایی\n"
                 "برای حذف پیام، ربات باید مجوز حذف پیام در گروه را داشته باشد. تشخیص تصویری بدون AI_API_KEY فعال نیست.")
         bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "mafia":
-        body = ("مرکز بازی مافیا\\n━━━━━━━━━━━━━━━━━━\\n"
-                "در گروه بنویس: «شروع مافیا» یا /mafia\\n"
-                "ظرفیت‌های ۶، ۸ و ۱۰ نفره، نقش خصوصی، شب، روز و رأی‌گیری\\n"
+        body = ("مرکز بازی مافیا\n━━━━━━━━━━━━━━━━━━\n"
+                "در گروه بنویس: «شروع مافیا» یا /mafia\n"
+                "ظرفیت‌های ۶، ۸ و ۱۰ نفره، نقش خصوصی، شب، روز و رأی‌گیری\n"
                 "فقط مالک ربات، مدیر ربات یا مدیر تأییدشده همان گروه می‌تواند اتاق بسازد. برای پیام خصوصی نقش‌ها، بازیکنان باید قبلاً پیوی ربات را با /start فعال کرده باشند.")
         bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "commands":
@@ -351,7 +351,7 @@ def handle_panel_callback(bot, callback):
             lines.extend(f"{i}. {html.escape(str(row['user_id']))}" for i, row in enumerate(rows, 1))
             if not rows:
                 lines.append("هنوز مدیر فرعی ثبت نشده است.")
-            bot.send_message(chat_id, "\\n".join(lines), reply_markup=PANEL_BACK_KEYBOARD)
+            bot.send_message(chat_id, "\n".join(lines), reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "owner_stats":
         if not is_operator:
             bot.send_message(chat_id, "این بخش فقط برای مالک و مدیران مجاز است.", reply_markup=PANEL_BACK_KEYBOARD)
@@ -360,16 +360,16 @@ def handle_panel_callback(bot, callback):
                 users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
                 groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
                 admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
-            bot.send_message(chat_id, f"آمار سامانه\\nکاربران: {users_count}\\nگروه‌ها: {groups_count}\\nمدیران: {admins_count}", reply_markup=PANEL_BACK_KEYBOARD)
+            bot.send_message(chat_id, f"آمار سامانه\nکاربران: {users_count}\nگروه‌ها: {groups_count}\nمدیران: {admins_count}", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "owner_admin_help":
         if not is_owner:
             bot.send_message(chat_id, "این بخش فقط برای مالک اصلی است.", reply_markup=PANEL_BACK_KEYBOARD)
         else:
-            body = ("مدیریت مدیران ربات\\n"
-                    "افزودن مدیر با شناسه: /addadmin USER_ID یا «افزودن مدیر USER_ID»\\n"
-                    "حذف مدیر با شناسه: /removeadmin USER_ID یا «حذف مدیر USER_ID»\\n"
-                    "همچنین می‌توانی روی پیام کاربر ریپلای کنی و «افزودن مدیر» یا «حذف مدیر» بفرستی.\\n"
-                    "فهرست مدیران: «فهرست مدیران»\\n"
+            body = ("مدیریت مدیران ربات\n"
+                    "افزودن مدیر با شناسه: /addadmin USER_ID یا «افزودن مدیر USER_ID»\n"
+                    "حذف مدیر با شناسه: /removeadmin USER_ID یا «حذف مدیر USER_ID»\n"
+                    "همچنین می‌توانی روی پیام کاربر ریپلای کنی و «افزودن مدیر» یا «حذف مدیر» بفرستی.\n"
+                    "فهرست مدیران: «فهرست مدیران»\n"
                     "فقط مالک اصلی مجاز به تغییر فهرست مدیران است.")
             bot.send_message(chat_id, body, reply_markup=PANEL_BACK_KEYBOARD)
     return True
@@ -389,10 +389,17 @@ def ask_ai(question):
     if offline:
         return "🧠 <b>دستیار MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + offline
     if not AI_API_KEY:
+        greeting = normalize(question)
+        if any(word in greeting for word in ("سلام", "درود", "خوبی", "چه خبر")):
+            return "سلام! من دستیار داخلی MASIH GUARD هستم. درباره فرمان‌ها، مدیریت گروه، بازی‌ها، فونت‌ها، تقویم، فال و تنظیمات ربات سؤال بپرس."
+        if any(word in greeting for word in ("ممنون", "مرسی", "سپاس", "تشکر")):
+            return "خواهش می‌کنم. هر زمان درباره امکانات و فرمان‌های همین ربات پرسشی داشتی، بپرس."
+        if any(word in greeting for word in ("قابلیت", "امکانات", "چه کار", "چه کاری")):
+            return local_answer("قابلیت‌های ربات") or "امکانات اصلی در پنل ربات دسته‌بندی شده‌اند."
         return (
-            "🧠 <b>دستیار هوشمند</b>\n"
-            "سرویس هوش مصنوعی هنوز به کلید دسترسی متصل نشده است. "
-            "مالک ربات باید همان متغیر <code>AI_API_KEY</code> که در ربات تلگرام استفاده می‌شود را در متغیرهای محیطی هاست تنظیم کند."
+            "پرسشت را دریافت کردم. من بدون کلید سرویس هوش مصنوعی فقط می‌توانم از دانش داخلی ربات پاسخ دقیق بدهم؛ "
+            "برای راهنمایی بهتر، سؤال را مشخص‌تر بپرس یا از بخش «راهنمای کامل» پنل استفاده کن. "
+            "برای پاسخ آزاد به موضوعات عمومی، مالک باید AI_API_KEY را در تنظیمات هاست وارد کند."
         )
     prompt = (
         "تو دستیار رسمی فارسی MASIH GUARD BALE هستی. "
@@ -444,6 +451,24 @@ def handle_message(bot, message):
         return
 
     text = (message.get("text") or "").strip()
+    lowered = normalize(text)
+    # Persian-first aliases for common account and utility commands.
+    if lowered in {"راهنما", "راهنمای ربات", "دستورها", "دستورات"}:
+        text = "/help"
+    elif lowered in {"شناسه من", "شناسه کاربری", "آیدی من"}:
+        text = "/myid"
+    elif lowered in {"وضعیت من", "وضعیت حساب", "اعتبار من"}:
+        text = "/status"
+    elif lowered in {"تقویم", "تاریخ امروز", "تاریخ"}:
+        text = "/calendar"
+    elif lowered in {"پینگ", "ربات فعالی", "بررسی ربات"}:
+        text = "/ping"
+    elif lowered in {"آمار ربات", "آمار سامانه"}:
+        text = "/owner_stats"
+    elif lowered.startswith("تمدید کاربر "):
+        text = "/grant " + text.split(maxsplit=2)[2]
+    elif lowered.startswith("تمدید گروه "):
+        text = "/grant_group " + text.split(maxsplit=2)[2]
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
     record_new_members(message)
