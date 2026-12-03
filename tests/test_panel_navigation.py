@@ -1,0 +1,60 @@
+import unittest
+
+import main
+
+
+class FakeBot:
+    def __init__(self):
+        self.edits = []
+        self.sent = []
+        self.acknowledged = []
+
+    def answer_callback(self, callback_id, *args, **kwargs):
+        self.acknowledged.append(callback_id)
+
+    def edit_message_text(self, chat_id, message_id, text, **kwargs):
+        self.edits.append((chat_id, message_id, text, kwargs))
+
+    def send_message(self, *args, **kwargs):
+        self.sent.append((args, kwargs))
+
+
+class PanelNavigationTests(unittest.TestCase):
+    def callback(self, section):
+        return {
+            "id": "callback-1",
+            "data": "mg:" + section,
+            "from": {"id": 12345, "username": "regular_user"},
+            "message": {
+                "message_id": 77,
+                "chat": {"id": 12345, "type": "private"},
+            },
+        }
+
+    def test_section_replaces_existing_panel_without_sending_new_message(self):
+        bot = FakeBot()
+        handled = main.handle_panel_callback(bot, self.callback("assistant"))
+
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.sent, [])
+        self.assertEqual(bot.edits[0][0:2], (12345, 77))
+        self.assertIn("دستیار فارسی", bot.edits[0][2])
+        self.assertEqual(bot.acknowledged, ["callback-1"])
+
+    def test_home_returns_to_same_message(self):
+        bot = FakeBot()
+        handled = main.handle_panel_callback(bot, self.callback("home"))
+
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.sent, [])
+        self.assertEqual(bot.edits[0][2], main.PUBLIC_PANEL_TEXT)
+        self.assertEqual(bot.edits[0][3]["reply_markup"], main.PANEL_INLINE_KEYBOARD)
+
+    def test_bottom_quick_button_is_short_persian_label(self):
+        self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
+
+
+if __name__ == "__main__":
+    unittest.main()
