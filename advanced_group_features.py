@@ -6,6 +6,7 @@ fabricates member totals or backfills activity that the bot did not receive.
 import html
 import logging
 import os
+import re
 import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -193,10 +194,26 @@ def handle_alias_admin_command(bot, message):
     if normalized.startswith("فهرست"):
         bot.send_message(chat_id, alias_list_text(chat_id), parse_mode="HTML")
         return True
-    parts = raw.split(maxsplit=3)
-    if len(parts) != 4 or len(parts[3].strip()) == 0:
-        bot.send_message(chat_id, "فرمت: افزودن نام بن عبارت یا حذف نام بن عبارت")
+    match = re.fullmatch(
+        r"(افزودن|حذف)\s+نام\s+(بن|آنبن|آن‌بن|آن بن|سکوت|رفع سکوت|رفع‌سکوت)\s+(.+)",
+        raw,
+        flags=re.IGNORECASE,
+    )
+    if not match:
+        bot.send_message(chat_id, "فرمت: افزودن نام بن عبارت یا حذف نام رفع سکوت عبارت")
         return True
+    verb, key, alias = match.group(1), _normal(match.group(2)), match.group(3).strip()
+    command_map = {
+        "بن": "ban", "آنبن": "unban", "آن‌بن": "unban", "آن بن": "unban",
+        "سکوت": "mute", "رفع‌سکوت": "unmute", "رفع سکوت": "unmute",
+    }
+    command = command_map.get(key)
+    if not command:
+        bot.send_message(chat_id, "فرمان باید یکی از این‌ها باشد: بن، آنبن، سکوت یا رفع‌سکوت.")
+        return True
+    ok, result = (add_alias if verb == "افزودن" else remove_alias)(chat_id, command, alias)
+    bot.send_message(chat_id, ("✅ " if ok else "⚠️ ") + result, parse_mode="HTML")
+    return True
     verb = _normal(parts[0])
     key = _normal(parts[2])
     command_map = {
@@ -232,14 +249,7 @@ def _report_metrics(chat_id, start_utc, end_utc):
             WHERE chat_id=? AND event_at>=? AND event_at<?
             GROUP BY substr(event_at, 12, 2)
         """, (str(chat_id), start_utc.isoformat(), end_utc.isoformat())).fetchall()
-    counts = [0] * 24
-    for item in hourly:
-        try:
-            local_hour = datetime.fromisoformat(start_utc.isoformat()).replace(hour=0, minute=0, second=0, microsecond=0)
-            # Convert each UTC hour bucket to Tehran local hour; use event timestamps for DST-safe grouping.
-            pass
-        except Exception:
-            pass
+    # Convert individual event timestamps to the configured local timezone for DST-safe hourly buckets.
     with connect() as db:
         rows = db.execute("""
             SELECT event_at FROM mg_group_message_events
