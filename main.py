@@ -1044,7 +1044,7 @@ def handle_message(bot, message):
         if not active:
             bot.send_message(
                 chat_id,
-                "⛔ دوره رایگان ۳۰روزه شما قبلاً استفاده شده یا پایان یافته است. "
+                "⛔ دوره رایگان ۳روزه شما قبلاً استفاده شده یا پایان یافته است. "
                 "برای تمدید با مالک ربات تماس بگیرید.",
                 reply_markup=PUBLIC_PANEL_KEYBOARD,
             )
