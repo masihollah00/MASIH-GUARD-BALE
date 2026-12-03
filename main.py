@@ -1060,7 +1060,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
-     if lowered in {"پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
+    if lowered in {"پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
         send_public_panel(bot, chat_id, uid)
         return
 
