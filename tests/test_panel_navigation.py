@@ -106,6 +106,57 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(main.PANEL_MESSAGE_SECTIONS["12345"], "home")
 
 
+    def test_back_after_submenu_edits_same_root_message(self):
+        bot = FakeBot()
+        opened = self.callback("assistant")
+        with patch("main.is_bot_admin", return_value=False):
+            self.assertTrue(main.handle_panel_callback(bot, opened))
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.sent, [])
+
+        back = dict(opened)
+        back["id"] = "callback-back"
+        back["data"] = "mg:home"
+        # The callback originates from the same root panel message.
+        with patch("main.is_bot_admin", return_value=False):
+            self.assertTrue(main.handle_panel_callback(bot, back))
+
+        self.assertEqual(len(bot.edits), 2)
+        self.assertEqual(bot.edits[-1][1], 77)
+        self.assertEqual(bot.edits[-1][2], main.PUBLIC_PANEL_TEXT)
+        self.assertEqual(bot.sent, [])
+        self.assertEqual(bot.deleted, [])
+        self.assertEqual(main.PANEL_MESSAGE_SECTIONS["12345"], "home")
+
+    def test_repeated_back_is_idempotent_and_never_sends_duplicate(self):
+        bot = FakeBot()
+        callback = self.callback("home")
+        with patch("main.is_bot_admin", return_value=False):
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+            callback["id"] = "callback-back-again"
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+
+        self.assertEqual(len(bot.edits), 2)
+        self.assertTrue(all(edit[1] == 77 for edit in bot.edits))
+        self.assertEqual(bot.sent, [])
+        self.assertEqual(bot.deleted, [])
+        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
+
+    def test_back_from_legacy_auxiliary_message_restores_root_and_cleans_aux(self):
+        bot = FakeBot()
+        main.PANEL_AUX_MESSAGE_IDS["12345"] = 88
+        callback = self.callback("home")
+        callback["message"]["message_id"] = 88
+        with patch("main.is_bot_admin", return_value=False):
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.edits[0][1], 77)
+        self.assertEqual(bot.edits[0][2], main.PUBLIC_PANEL_TEXT)
+        self.assertEqual(bot.deleted, [(12345, 88)])
+        self.assertNotIn("12345", main.PANEL_AUX_MESSAGE_IDS)
+        self.assertEqual(bot.sent, [])
+
     def test_panel_button_reuses_existing_root_message(self):
         main.PANEL_MESSAGE_IDS.clear()
         main.PANEL_MESSAGE_SECTIONS.clear()
