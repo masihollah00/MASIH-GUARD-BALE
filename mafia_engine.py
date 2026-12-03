@@ -629,6 +629,9 @@ def handle_message(bot, message):
     if not chat_id or not uid:
         return False
     if text in ("/mafia", "/mafia@MASIH_GUARD_BALE", "مافیا", "مافیای آنلاین"):
+        if (chat or {}).get("type") not in ("group", "supergroup"):
+            _send(bot, chat_id, "🎭 مافیا فقط داخل گروه قابل اجراست؛ ابتدا ربات را به گروه اضافه کنید.")
+            return True
         create_lobby(bot, chat_id, uid, sender.get("first_name", ""))
         return True
     room = _active_for_chat(chat_id)
