@@ -1126,7 +1126,11 @@ def handle_message(bot, message):
             register_group(message)
         except Exception:
             log.exception("Could not register observed group for the group picker")
-    record_new_members(message)
+    try:
+        record_new_members(message)
+    except Exception:
+        # Invite tracking must never prevent welcome/leave messages or other group handlers.
+        log.exception("Group invite tracking failed")
     try:
         record_group_activity(bot, message)
     except Exception:
