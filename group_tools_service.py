@@ -119,8 +119,17 @@ def record_group_activity(bot, message):
     left=message.get("left_chat_member") or message.get("left_member")
     if left and not left.get("is_bot") and settings.get("goodbye_enabled", True):
         name=html.escape(str(left.get("first_name") or "یکی از اعضا"))
-        try: bot.send_message(chat_id,f"🚪 <b>{name}</b> از گروه خارج شد.\n『 Masih Hackring 』",parse_mode="HTML")
-        except Exception: pass
+        try:
+            goodbye_template = str(settings.get("goodbye_text_template") or "").strip()
+            if goodbye_template:
+                rendered = goodbye_template.replace("{name}", name).replace(
+                    "{username}", html.escape(_welcome_identity(left))
+                )
+                bot.send_message(chat_id, rendered[:3500], parse_mode="HTML")
+            else:
+                bot.send_message(chat_id, f"🚪 <b>{name}</b> از گروه خارج شد.\n『 Masih Hackring 』", parse_mode="HTML")
+        except Exception:
+            logging.getLogger("masih-guard-bale").exception("Custom goodbye message failed")
 
 
 def _admin(bot, chat_id, uid):
