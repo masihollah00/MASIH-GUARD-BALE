@@ -478,10 +478,12 @@ def handle_message(bot, message):
         text = "/ping"
     elif lowered in {"آمار ربات", "آمار سامانه"}:
         text = "/owner_stats"
-    elif lowered.startswith("تمدید کاربر "):
-        text = "/grant " + text.split(maxsplit=2)[2]
-    elif lowered.startswith("تمدید گروه "):
-        text = "/grant_group " + text.split(maxsplit=2)[2]
+    elif lowered.startswith("تمدید کاربر"):
+        parts = text.split(maxsplit=2)
+        text = "/grant " + (parts[2] if len(parts) > 2 else "")
+    elif lowered.startswith("تمدید گروه"):
+        parts = text.split(maxsplit=2)
+        text = "/grant_group " + (parts[2] if len(parts) > 2 else "")
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
     record_new_members(message)
