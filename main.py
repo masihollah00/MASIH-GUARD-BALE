@@ -721,6 +721,99 @@ def handle_panel_callback(bot, callback):
             "<b>امنیت:</b> اجرای فرمان مدیریتی همچنان تابع مجوزهای واقعی ربات است؛ دستیار به‌تنهایی مجوز اضافه نمی‌کند.\\n"
             "<b>نکته:</b> قیمت‌های مالی فقط پس از اتصال منبع معتبر و تاریخ ساخت حساب فقط در صورت ارائه API رسمی نمایش داده می‌شود."
         , PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "global_center":
+        rows = [
+            [{"text": "📊 آمار و تحلیل", "callback_data": "mg:global_stats"},
+             {"text": "🏆 رتبه‌بندی اعضا", "callback_data": "mg:global_rank"}],
+            [{"text": "🎁 دعوت دوستان", "callback_data": "mg:global_invite"},
+             {"text": "📈 قیمت رمزارزها", "callback_data": "mg:global_prices"}],
+            [{"text": "🧠 حافظه هوشمند روشن/خاموش", "callback_data": "mg:global_memory"}],
+        ]
+        if is_operator:
+            rows.append([{"text": "👑 سلامت و فرماندهی مرکزی", "callback_data": "mg:global_runtime"}])
+        rows.append([{"text": "↩️ بازگشت", "callback_data": "mg:back"}])
+        show(
+            "🌐 <b>مرکز هوشمند جهانی MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            "📊 تحلیل فعالیت و رتبه‌بندی بر پایه داده‌های ثبت‌شده\n"
+            "🎁 کد دعوت یک‌بارمصرف؛ پاداش ۳۰روزه برای دعوت معتبر کاربر تازه‌وارد\n"
+            "📈 قیمت رمزارزها با زمان به‌روزرسانی و منبع مشخص\n"
+            "🧠 حافظه گفتگو با رضایت و به‌صورت پیش‌فرض خاموش\n"
+            "🛡️ امتیاز ریسک فقط هشدار تحلیلی است و جایگزین فیلترهای فعلی نمی‌شود.",
+            {"inline_keyboard": rows}, "HTML",
+        )
+    elif section == "global_stats":
+        stats = global_stats(chat_id)
+        show(
+            "📊 <b>آمار هوشمند این گفتگو</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            f"👥 کاربران ثبت‌شده: <b>{stats['users']}</b>\n"
+            f"💬 پیام‌های ثبت‌شده: <b>{stats['messages']}</b>\n"
+            f"🟢 کاربران فعال در ۷ روز: <b>{stats['active']}</b>\n"
+            f"⭐ امتیاز فعالیت: <b>{stats['points']}</b>\n"
+            f"⚠️ پروفایل‌های نیازمند بررسی: <b>{stats['flagged']}</b>\n"
+            "ℹ️ آمار از زمان نصب این افزونه جمع‌آوری می‌شود و معادل فهرست کامل اعضای بله نیست.",
+            PANEL_BACK_KEYBOARD, "HTML",
+        )
+    elif section == "global_rank":
+        rank_rows = leaderboard(chat_id, 10)
+        lines = ["🏆 <b>رتبه‌بندی فعالیت این گفتگو</b>", "━━━━━━━━━━━━━━━━━━━━"]
+        if not rank_rows:
+            lines.append("هنوز داده‌ای برای رتبه‌بندی ثبت نشده است.")
+        for index, row in enumerate(rank_rows, 1):
+            lines.append(
+                f"{index}. شناسه <code>{html.escape(str(row['user_id']))}</code> — "
+                f"⭐ {int(row['points'])} امتیاز | 💬 {int(row['message_count'])} پیام"
+            )
+        lines.append("امتیاز روزانه سقف دارد و پیام‌های تکراری/پرتعداد امتیاز نمی‌گیرند.")
+        show("\n".join(lines), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "global_invite":
+        try:
+            code = create_referral_code(uid)
+            show(
+                "🎁 <b>دعوت دوستان MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+                f"کد اختصاصی شما: <code>{html.escape(code)}</code>\n"
+                f"دوست تازه‌وارد باید در شروع خصوصی ربات بنویسد: <code>/start {html.escape(code)}</code>\n"
+                "پس از تأیید دعوت معتبر، ۳۰ روز اعتبار به دعوت‌کننده افزوده می‌شود.\n"
+                "هر کاربر فقط یک‌بار قابل ثبت است؛ دعوت خودتان یا حساب‌های قدیمی پذیرفته نمی‌شود.",
+                PANEL_BACK_KEYBOARD, "HTML",
+            )
+        except Exception:
+            log.exception("Referral code creation failed")
+            show("⚠️ ساخت کد دعوت انجام نشد. کمی بعد دوباره تلاش کن.")
+    elif section == "global_prices":
+        try:
+            snapshot = market_snapshot()
+            show(format_market_message(snapshot), PANEL_BACK_KEYBOARD, "HTML")
+        except Exception:
+            log.exception("Market feed unavailable")
+            show(
+                "⚠️ منبع قیمت رمزارزها موقتاً در دسترس نیست و داده معتبر تازه‌ای برای نمایش وجود ندارد.\n"
+                "قیمت ساختگی نمایش داده نمی‌شود.",
+                PANEL_BACK_KEYBOARD, "HTML",
+            )
+    elif section == "global_memory":
+        enabled = toggle_ai_memory(chat_id)
+        show(
+            "🧠 <b>حافظه گفتگو</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+            + ("🟢 حافظه روشن شد." if enabled else "⚪ حافظه خاموش شد.")
+            + "\nفقط پیام‌هایی که مستقیماً به دستیار فرستاده می‌شوند ذخیره می‌شوند؛ "
+              "در گروه نیز فقط پیام‌های خطاب‌شده به ربات. این تنظیم با زدن همین دکمه قابل تغییر است.",
+            PANEL_BACK_KEYBOARD, "HTML",
+        )
+    elif section == "global_runtime":
+        if not is_operator:
+            show("⛔ این گزارش فقط برای مالک و مدیران مجاز است.")
+        else:
+            metrics = runtime_snapshot()
+            show(
+                "👑 <b>فرماندهی و سلامت سرویس</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+                f"🚀 شروع سرویس: <code>{html.escape(str(metrics.get('started_at') or 'نامشخص'))}</code>\n"
+                f"🔄 آخرین polling: <code>{html.escape(str(metrics.get('last_poll_at') or 'نامشخص'))}</code>\n"
+                f"📨 به‌روزرسانی‌های پردازش‌شده: <b>{int(metrics.get('updates') or 0)}</b>\n"
+                f"⚠️ خطاهای ثبت‌شده: <b>{int(metrics.get('errors') or 0)}</b>\n"
+                f"جزئیات آخرین خطا: <code>{html.escape(str(metrics.get('last_error') or 'بدون خطای ثبت‌شده')[:240])}</code>\n"
+                "ℹ️ این گزارش سلامت polling را نشان می‌دهد؛ تضمین uptime وابسته به هاست و شبکه است.",
+                PANEL_BACK_KEYBOARD, "HTML",
+            )
     elif section == "moderation":
         show(
             "محافظ محتوای گروه\n━━━━━━━━━━━━━━━━━━\n"
