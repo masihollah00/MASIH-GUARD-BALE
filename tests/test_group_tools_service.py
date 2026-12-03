@@ -28,6 +28,12 @@ class GroupToolsAccessTests(unittest.TestCase):
             "text":"پنل گروه",
         }
 
+    def test_bare_panel_command_is_reserved_for_main_panel(self):
+        message=dict(self.message)
+        message["text"]="پنل"
+        self.assertFalse(handle_group_tools_message(self.bot,message))
+        self.assertEqual(self.bot.sent, [])
+
     @patch("group_tools_service.is_group_admin", return_value=True)
     def test_group_admin_can_open_panel(self, _admin):
         self.assertTrue(handle_group_tools_message(self.bot,self.message))
