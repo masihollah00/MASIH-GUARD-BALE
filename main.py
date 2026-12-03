@@ -399,10 +399,27 @@ def send_public_panel(bot, chat_id, controller_id=None):
                     log.debug("Could not remove legacy auxiliary panel page", exc_info=True)
             _clear_panel_aux_message(chat_id)
             return
-        except Exception:
-            # Do not delete the old panel first. If it is unavailable, create
-            # one replacement; subsequent taps will reuse that replacement.
-            log.warning("Stored panel could not be edited; creating one replacement", exc_info=True)
+        except Exception as exc:
+            error_text = str(exc).casefold()
+            if "message is not modified" in error_text:
+                # Bale may reject a no-op edit. The original panel is already
+                # correct, so keep its ID and do not send another message.
+                _save_panel_state(chat_id, existing_id, "home")
+                _save_panel_owner(chat_id, controller_id)
+                _clear_panel_aux_message(chat_id)
+                return
+            missing_message = any(marker in error_text for marker in (
+                "message to edit not found",
+                "message not found",
+                "message_id_invalid",
+                "message id not found",
+            ))
+            if not missing_message:
+                # A timeout/temporary API error is not proof that the message
+                # disappeared. Sending a replacement here can create duplicates.
+                log.warning("Stored panel edit failed; keeping the existing panel ID", exc_info=True)
+                return
+            log.warning("Stored panel no longer exists; creating one replacement", exc_info=True)
 
     result = bot.send_message(
         chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML",
