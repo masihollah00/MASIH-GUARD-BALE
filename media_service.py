@@ -30,6 +30,8 @@ def handle_message(bot,message):
     chat=message.get("chat") or {}
     if chat.get("type") not in ("group","supergroup"):return False
     chat_id=chat.get("id")
+    from moderation_service import ensure_group_trial
+    if not ensure_group_trial(bot,message):return True
     media=None;kind=None;title=None
     for key in ("audio","video","voice"):
         if isinstance(message.get(key),dict):
