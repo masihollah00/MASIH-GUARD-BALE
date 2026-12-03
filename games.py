@@ -142,6 +142,9 @@ def start_game(bot, message):
         _send(bot,chat_id,f"🎲 نتیجه تاس: <b>{value}</b>")
         return True
     if text in ("زنجیره کلمات","/wordchain"):
+        if _active(chat_id):
+            _send(bot,chat_id,"⚠️ ابتدا بازی فعال گروه را تمام یا لغو کنید.")
+            return True
         gid=uuid.uuid4().hex[:8]
         _save(gid,chat_id,"chain","active",{"last":"","used":[],"turn_user":uid})
         _send(bot,chat_id,"🔗 <b>زنجیره کلمات آغاز شد!</b>\nیک کلمه بفرستید؛ نفر بعد باید با حرف آخر آن کلمه‌ای تازه بسازد.")
@@ -150,8 +153,15 @@ def start_game(bot, message):
         game=_active(chat_id)
         if game:
             _save(game["game_id"],chat_id,game["kind"],"finished",game["data"])
-            _send(bot,chat_id,"🛑 بازی فعال لغو شد.")
-        else: _send(bot,chat_id,"بازی فعالی پیدا نشد.")
+            _send(bot,chat_id,"🛑 بازی پایه لغو شد.")
+            return True
+        from extended_games import _active as _extended_active, _save as _extended_save
+        extended=_extended_active(chat_id)
+        if extended:
+            _extended_save(extended["game_id"],chat_id,extended["kind"],"finished",extended["data"])
+            _send(bot,chat_id,"🛑 بازی پیشرفته لغو شد.")
+        else:
+            _send(bot,chat_id,"بازی فعالی پیدا نشد.")
         return True
     if text.startswith("حدس "):
         game=_active(chat_id,"number")
