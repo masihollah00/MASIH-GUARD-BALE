@@ -1,6 +1,6 @@
 import unittest
 
-from command_aliases import translate_persian_command
+from command_aliases import ALIASES, translate_persian_command
 
 
 class PersianCommandAliasTests(unittest.TestCase):
@@ -53,6 +53,18 @@ class PersianCommandAliasTests(unittest.TestCase):
     def test_existing_english_slash_commands_remain_compatible(self):
         self.assertEqual(translate_persian_command("/grant 123 30"), "/grant 123 30")
         self.assertEqual(translate_persian_command("/daily ۱۲"), "/daily 12")
+
+
+    def test_every_registered_alias_has_a_stable_translation(self):
+        for phrase, command in ALIASES:
+            with self.subTest(phrase=phrase):
+                if phrase.endswith(" "):
+                    source = phrase + "123 30"
+                    expected = command + "123 30"
+                else:
+                    source = phrase
+                    expected = command
+                self.assertEqual(translate_persian_command(source), expected)
 
 
 if __name__ == "__main__":
