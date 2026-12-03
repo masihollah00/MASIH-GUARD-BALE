@@ -7,7 +7,6 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
-import requests
 from config import AI_API_KEY, AI_BASE_URL, AI_MODEL
 
 log=logging.getLogger("masih-vision")
@@ -15,6 +14,7 @@ MAX_MEDIA_BYTES=18*1024*1024
 _RESULT_CACHE={}
 
 def _classify(images):
+    import requests
     if not AI_API_KEY or not images:
         return None
     content=[{"type":"text","text":(
