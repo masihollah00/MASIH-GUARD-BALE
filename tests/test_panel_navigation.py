@@ -19,12 +19,15 @@ class FakeBot:
         self.edits = []
         self.sent = []
         self.acknowledged = []
+        self.fail_edit = False
 
     def answer_callback(self, callback_id, *args, **kwargs):
         self.acknowledged.append(callback_id)
 
     def edit_message_text(self, chat_id, message_id, text, **kwargs):
         self.edits.append((chat_id, message_id, text, kwargs))
+        if self.fail_edit:
+            raise RuntimeError("temporary edit failure")
 
     def send_message(self, *args, **kwargs):
         self.sent.append((args, kwargs))
@@ -102,6 +105,51 @@ class PanelNavigationTests(unittest.TestCase):
             bot.edits[0][3]["reply_markup"]["inline_keyboard"][0][0]["url"],
             main.BALE_PROFILE_URL,
         )
+
+    def test_panel_edit_failure_never_sends_duplicate_message(self):
+        main.PANEL_MESSAGE_IDS.clear()
+        main.PANEL_MESSAGE_SECTIONS.clear()
+        main.PANEL_MESSAGE_IDS["12345"] = 77
+        main.PANEL_MESSAGE_SECTIONS["12345"] = "assistant"
+        bot = FakeBot()
+        bot.fail_edit = True
+
+        main.send_public_panel(bot, 12345)
+
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.sent, [])
+
+    def test_unknown_private_message_does_not_trigger_access_spam(self):
+        bot = FakeBot()
+        message = {
+            "text": "سلام چطوری",
+            "chat": {"id": 12345, "type": "private"},
+            "from": {"id": 12345, "username": "regular_user"},
+        }
+        with patch("main.upsert_user"), patch("main.record_new_members"), \
+             patch("main.moderate_group_content", return_value=False), \
+             patch("main.access_status", return_value=(False, None)), \
+             patch("main.handle_group_message", return_value=False), \
+             patch("main.is_bot_admin", return_value=False):
+            main.handle_message(bot, message)
+
+        self.assertEqual(bot.sent, [])
+
+    def test_panel_text_in_group_is_silent(self):
+        bot = FakeBot()
+        message = {
+            "text": "پنل",
+            "chat": {"id": -100, "type": "group"},
+            "from": {"id": 12345, "username": "regular_user"},
+        }
+        with patch("main.upsert_user"), patch("main.record_new_members"), \
+             patch("main.moderate_group_content", return_value=False), \
+             patch("main.handle_group_message", return_value=False), \
+             patch("main.send_public_panel") as panel:
+            main.handle_message(bot, message)
+
+        panel.assert_not_called()
+        self.assertEqual(bot.sent, [])
 
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
