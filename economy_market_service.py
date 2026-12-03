@@ -9,6 +9,7 @@ log = logging.getLogger("masih-guard-economy")
 http = requests.Session()
 http.headers["User-Agent"] = "MASIH-GUARD-BALE/1.0"
 PACKAGES = {30: 30000, 60: 60000, 90: 90000}
+DIAMOND_PACKAGES = {30: 400, 60: 600, 90: 800}
 COINS = {"ton":("the-open-network","TON"),"تون":("the-open-network","TON"),
          "btc":("bitcoin","BTC"),"bitcoin":("bitcoin","BTC"),
          "بیت کوین":("bitcoin","BTC"),"eth":("ethereum","ETH"),
@@ -61,7 +62,7 @@ def start_reward(uid,payload):
         ref=""
         if payload.startswith("ref_"):
             candidate=payload[4:].strip()
-            if candidate.isdigit() and candidate!=str(uid) and not x.execute("SELECT 1 FROM mg_referrals WHERE referred_id=?",(str(uid),)).fetchone():
+            if first and candidate.isdigit() and candidate!=str(uid) and not x.execute("SELECT 1 FROM mg_referrals WHERE referred_id=?",(str(uid),)).fetchone():
                 wallet(x,candidate)
                 x.execute("INSERT INTO mg_referrals VALUES(?,?,?)",(str(uid),candidate,now()))
                 credit(x,candidate,50,"successful_referral",str(uid)); ref=candidate
@@ -78,7 +79,9 @@ def vip_text():
             "🟦 یک ماه: <b>۳۰٬۰۰۰ تومان</b> — <code>/vip 30</code>\n"
             "🟪 دو ماه: <b>۶۰٬۰۰۰ تومان</b> — <code>/vip 60</code>\n"
             "🟨 سه ماه: <b>۹۰٬۰۰۰ تومان</b> — <code>/vip 90</code>\n\n"
-            "درخواست در پیوی ثبت می‌شود. پرداخت آنلاین هنوز متصل نیست؛ اشتراک فقط پس از تأیید مالک فعال می‌شود.")
+            "درخواست پولی در پیوی ثبت می‌شود و فقط پس از تأیید مالک فعال می‌شود.\n"
+            "خرید با الماس: /buyvip 30 (۴۰۰ الماس)، /buyvip 60 (۶۰۰ الماس)، /buyvip 90 (۸۰۰ الماس).\n"
+            "پرداخت آنلاین هنوز متصل نیست.")
 def market_one(q):
     key=q.strip().casefold()
     if key in COINS:
@@ -121,7 +124,7 @@ def handle_economy_market_message(bot,message):
     uid,chat_id=sender.get("id"),chat.get("id"); text=(message.get("text") or "").strip()
     if uid is None or chat_id is None or not text: return False
     is_owner=owner(sender)
-    if text.startswith("/start") or text.startswith(("/diamonds","/daily","/referral","/diamondhistory","/gift ","/tip ","/vip","/market","/diamondtop")):
+    if text.startswith("/start") or text.startswith(("/diamonds","/daily","/referral","/diamondhistory","/gift ","/tip ","/vip","/buyvip","/market","/diamondtop")):
         ensure_tables()
     if text.startswith("/start"):
         payload=text.split(maxsplit=1)[1] if len(text.split(maxsplit=1))>1 else ""
@@ -167,6 +170,29 @@ def handle_economy_market_message(bot,message):
             credit(x,p[1],n,"user_transfer_in",str(uid)); b=balance(x,uid)
         send(bot,chat_id,f"✅ {n:,} الماس ارسال شد. موجودی: <b>{b:,}</b>"); return True
     if text in {"/vip","اشتراک VIP"}: send(bot,chat_id,vip_text()); return True
+    if text.startswith("/buyvip "):
+        if chat.get("type") != "private":
+            send(bot,chat_id,"خرید اشتراک با الماس را در پیوی ربات انجام بده."); return True
+        p=text.split()
+        try: days=int(p[1])
+        except Exception: days=0
+        if days not in DIAMOND_PACKAGES:
+            send(bot,chat_id,"بسته‌های معتبر: /buyvip 30، /buyvip 60، /buyvip 90"); return True
+        cost=DIAMOND_PACKAGES[days]
+        with db() as x:
+            wallet(x,uid)
+            cur=x.execute("UPDATE mg_wallets SET diamonds=diamonds-? WHERE user_id=? AND diamonds>=?",(cost,str(uid),cost))
+            if cur.rowcount != 1:
+                send(bot,chat_id,f"💎 برای این بسته به {cost} الماس نیاز داری. موجودی فعلی: {balance(x,uid):,}"); return True
+            x.execute("INSERT INTO mg_diamond_ledger(user_id,amount,reason,related_user,created_at) VALUES(?,?,'vip_purchase',?,?)",(str(uid),-cost,str(days),now()))
+        try:
+            until=grant_access(uid,days)
+        except Exception:
+            log.exception("VIP diamond purchase activation failed")
+            with db() as x: credit(x,uid,cost,"vip_purchase_refund",str(days))
+            send(bot,chat_id,"⚠️ فعال‌سازی انجام نشد؛ الماس‌ها به حسابت برگشت داده شدند."); return True
+        send(bot,chat_id,f"👑 اشتراک {days} روزه با {cost} الماس فعال شد.\nاعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>")
+        return True
     if text.startswith("/vip "):
         if chat.get("type")!="private": send(bot,chat_id,"درخواست VIP را در پیوی ربات بفرست."); return True
         p=text.split()
@@ -175,7 +201,9 @@ def handle_economy_market_message(bot,message):
         if days not in PACKAGES: send(bot,chat_id,"بسته‌های معتبر: /vip 30، /vip 60، /vip 90"); return True
         with db() as x:
             old=x.execute("SELECT id FROM mg_vip_orders WHERE user_id=? AND status='pending' ORDER BY id DESC LIMIT 1",(str(uid),)).fetchone()
-            if old: oid=int(old["id"]); created=False
+            if old:
+                oid=int(old["id"]); created=False
+                x.execute("UPDATE mg_vip_orders SET days=?,price=?,created_at=? WHERE id=? AND status='pending'",(days,PACKAGES[days],now(),oid))
             else:
                 cur=x.execute("INSERT INTO mg_vip_orders(user_id,days,price,status,created_at) VALUES(?,?,?,'pending',?)",(str(uid),days,PACKAGES[days],now())); oid=cur.lastrowid; created=True
         send(bot,chat_id,f"👑 درخواست VIP شماره <b>#{oid}</b> {'ثبت شد' if created else 'در انتظار بررسی است'}.\nمدت: {days} روز | مبلغ: {PACKAGES[days]:,} تومان\nفعال‌سازی فقط پس از تأیید مالک انجام می‌شود.")
