@@ -48,18 +48,25 @@ def _classify(images):
         log.exception("Vision moderation request failed")
         return None
 
-def _video_frames(raw):
+def _video_frames(raw,duration=0):
     ffmpeg=shutil.which("ffmpeg")
-    if not ffmpeg:return None
+    if not ffmpeg:
+        try:
+            import imageio_ffmpeg
+            ffmpeg=imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            return None
     with tempfile.TemporaryDirectory(prefix="mg-vision-") as tmp:
         source=Path(tmp)/"source.mp4";source.write_bytes(raw)
         frames=[]
-        # Sample four moments. This is screening, not frame-by-frame forensic review.
-        for index,second in enumerate((0,3,8,15)):
+        # Sample four moments across the clip. This is screening, not frame-by-frame review.
+        duration=max(0.0,float(duration or 0))
+        moments=(0, duration*0.25, duration*0.5, duration*0.75) if duration else (0,3,8,15)
+        for index,second in enumerate(moments):
             target=Path(tmp)/f"frame-{index}.jpg"
             try:
                 subprocess.run([ffmpeg,"-loglevel","error","-ss",str(second),"-i",str(source),
-                                "-frames:v","1","-vf","scale='min(640,iw)':-2",str(target)],
+                                "-frames:v","1","-vf","scale=640:-2",str(target)],
                                stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12,check=True)
                 if target.exists() and target.stat().st_size:
                     frames.append((target.read_bytes(),"image/jpeg"))
@@ -83,7 +90,7 @@ def inspect_message(bot,message):
     try:
         raw,info=bot.download_file(file_id,max_bytes=MAX_MEDIA_BYTES)
         if is_video:
-            frames=_video_frames(raw)
+            frames=_video_frames(raw,(video or {}).get("duration",0))
             if frames is None:return None
         else:
             frames=[(raw,"image/jpeg")]
