@@ -18,5 +18,21 @@ jobs:
         run: pip install -r requirements.txt
       - name: Compile Python sources
         run: python -m compileall -q .
-      - name: Run game engine unit tests
+      - name: Run game and Mini App tests
         run: python -m unittest discover -s tests -v
+      - name: Set up Node for Mini App syntax validation
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Extract and validate Mini App JavaScript
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          source = Path("miniapp/index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>(.*?)</script>", source, re.S)
+          if not scripts:
+              raise SystemExit("No inline Mini App script found")
+          Path("/tmp/masih-guard-miniapp.js").write_text(scripts[-1], encoding="utf-8")
+          PY
+          node --check /tmp/masih-guard-miniapp.js
