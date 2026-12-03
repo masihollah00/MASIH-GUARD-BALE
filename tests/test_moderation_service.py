@@ -39,6 +39,14 @@ class ModerationTests(unittest.TestCase):
         message=self.msg(3,3,"در مورد خرید و فروش کتاب صحبت کنیم")
         self.assertFalse(moderation_service.moderate_group_content(self.bot,message))
 
+    def test_slash_command_bursts_are_rate_limited(self):
+        for index in range(8):
+            message=self.msg(9,index+1,f"/fake{index}")
+            self.assertFalse(moderation_service.moderate_group_content(self.bot,message))
+        ninth=self.msg(9,9,"/fake9")
+        self.assertTrue(moderation_service.moderate_group_content(self.bot,ninth))
+        self.assertIn((-800,9),self.bot.deleted)
+
     def test_200_font_outputs_are_unique(self):
         variants=font_variants("Masih Hackring")
         self.assertEqual(len(variants),200)
