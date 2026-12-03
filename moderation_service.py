@@ -168,6 +168,20 @@ def moderate_group_content(bot, message):
     chat = message.get("chat") or {}
     if not _is_group(chat):
         return False
+    # Inspect attached photos/videos when the vision service is configured.
+    if message.get("photo") or message.get("video") or message.get("animation"):
+        try:
+            from vision_moderation import inspect_message
+            unsafe_media = inspect_message(bot, message)
+            if unsafe_media:
+                deleted = _remove_message(bot, chat.get("id"), message)
+                _say(bot, chat.get("id"),
+                     "🛡 محتوای تصویری نامناسب شناسایی شد و " + ("حذف شد." if deleted else "برای حذف به مجوز ربات نیاز دارد."))
+                return True
+        except Exception:
+            # Text moderation must continue even if optional image analysis is unavailable.
+            import logging
+            logging.getLogger("masih-moderation").exception("Image/video moderation unavailable")
     # Do not interfere with slash commands such as /mafia and moderation commands.
     raw_text = (message.get("text") or message.get("caption") or "").strip()
     if raw_text.startswith("/"):
