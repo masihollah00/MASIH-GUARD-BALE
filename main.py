@@ -565,11 +565,19 @@ def handle_panel_callback(bot, callback):
             "برای متن دلخواه: «فونت متن شما»"
         )
     elif section == "media":
+        media_keyboard = {"inline_keyboard": [
+            [{"text": "▶️ پخش / ادامه صف", "callback_data": "md:play"},
+             {"text": "⏭ پخش مورد بعدی", "callback_data": "md:next"}],
+            [{"text": "📃 نمایش فهرست صف", "callback_data": "md:list"},
+             {"text": "⏹ توقف صف", "callback_data": "md:stop"}],
+            [{"text": "↩️ بازگشت به پنل اصلی", "callback_data": "mg:home"}],
+        ]}
         show(
             "مرکز رسانه گروه\n━━━━━━━━━━━━━━━━━━\n"
-            "در گروه، فایل صوتی یا ویدئو را ارسال کن تا به صف اضافه شود. "
-            "سپس از دکمه‌های پخش، بعدی، فهرست و توقف صف استفاده کن.\n"
-            "توقف فقط صف ارسال‌نشده را متوقف می‌کند؛ API بله مکث یا جست‌وجوی زمانی داخل فایل ارسال‌شده را فراهم نمی‌کند."
+            "ابتدا فایل صوتی یا ویدئوی مجاز را در همین گروه ارسال کن تا وارد صف شود.\n"
+            "از دکمه‌های زیر برای مدیریت صف استفاده کن.\n"
+            "توقف فقط فایل‌های منتظر را متوقف می‌کند؛ فایل ارسال‌شده قابل مکث یا جست‌وجوی زمانی نیست.",
+            media_keyboard,
         )
     elif section == "entry":
         show(
@@ -619,13 +627,27 @@ def handle_panel_callback(bot, callback):
     elif section == "fortune":
         active, _ = access_status(uid)
         if not active:
-            show("برای استفاده از فال ابتدا /start را اجرا کن یا اشتراک را تمدید کن.")
+            show("برای دریافت فال تصویری ابتدا /start را در گفت‌وگوی خصوصی ربات اجرا کن یا اشتراک را تمدید کن.")
         else:
-            show(
-                "فال سرگرمی\n━━━━━━━━━━━━━━━━━━\n"
-                "امروز فرصت خوبی برای یک شروع کوچک و سنجیده است. با آرامش تصمیم بگیر و به تلاش خودت تکیه کن.\n"
-                "این فال صرفاً برای سرگرمی و الهام است."
-            )
+            card_path = None
+            try:
+                card_path, title, _fortune_text = create_fortune_card()
+                bot.send_photo(
+                    chat_id,
+                    card_path,
+                    caption=f"🔮 <b>فال تصویری شما | {html.escape(title)}</b>\n『 Masih Hackring 』\n<i>صرفاً برای سرگرمی و الهام</i>",
+                    parse_mode="HTML",
+                )
+                show("✅ فال تصویری با موفقیت در گروه ارسال شد.", PANEL_BACK_KEYBOARD)
+            except Exception:
+                log.exception("Panel fortune image action failed")
+                show("⚠️ ساخت یا ارسال کارت فال انجام نشد. کمی بعد دوباره امتحان کن.")
+            finally:
+                if card_path:
+                    try:
+                        os.remove(card_path)
+                    except OSError:
+                        pass
     elif section == "calendar":
         show(format_today())
     elif section == "help":
