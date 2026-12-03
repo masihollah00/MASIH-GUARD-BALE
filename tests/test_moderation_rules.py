@@ -1,0 +1,43 @@
+import unittest
+
+from moderation_rules import DEFAULTS, RULES, detect_violation, enabled_flags
+from group_controls import _parse_filter_command
+
+
+class ModerationRuleTests(unittest.TestCase):
+    def message(self, text="", **extra):
+        return {"text": text, **extra}
+
+    def test_more_than_twenty_independent_filters_exist(self):
+        self.assertGreaterEqual(len(RULES), 25)
+        self.assertEqual(set(DEFAULTS), set(RULES))
+
+    def test_links_ads_profanity_and_adult_content(self):
+        flags = enabled_flags({})
+        self.assertEqual(detect_violation(self.message("برو https://example.com"), flags), "link")
+        self.assertEqual(detect_violation(self.message("تبلیغ فروش ویژه"), flags), "profanity" if "توهین" in "تبلیغ فروش ویژه" else "ads")
+        self.assertEqual(detect_violation(self.message("این محتوای پورن است"), flags), "adult")
+        self.assertEqual(detect_violation(self.message("تو احمقی"), flags), "profanity")
+
+    def test_shortlinks_scams_and_bulk_mentions(self):
+        flags = enabled_flags({"moderation_filters": {"link": False}})
+        self.assertEqual(detect_violation(self.message("https://bit.ly/abc"), flags), "shortlink")
+        self.assertEqual(detect_violation(self.message("سود تضمینی و برداشت فوری"), flags), "scam")
+        self.assertEqual(detect_violation(self.message("@a1 @b2 @c3 @d4 @e5"), flags), "mention_spam")
+
+    def test_each_filter_can_be_disabled(self):
+        flags = enabled_flags({"moderation_filters": {"adult": False}})
+        self.assertFalse(flags["adult"])
+        self.assertEqual(detect_violation(self.message("محتوای پورن"), flags), None)
+
+    def test_persian_admin_commands_parse(self):
+        self.assertEqual(_parse_filter_command("قفل لینک"), ("on", "link"))
+        self.assertEqual(_parse_filter_command("قفل لینگ"), ("on", "link"))
+        self.assertEqual(_parse_filter_command("قفل فحش"), ("on", "profanity"))
+        self.assertEqual(_parse_filter_command("قفل پورن"), ("on", "adult"))
+        self.assertEqual(_parse_filter_command("بازکردن تبلیغات"), ("off", "ads"))
+        self.assertEqual(_parse_filter_command("وضعیت فیلترها"), ("status", None))
+
+
+if __name__ == "__main__":
+    unittest.main()
