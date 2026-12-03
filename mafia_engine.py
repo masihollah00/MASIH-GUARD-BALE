@@ -12,8 +12,9 @@ import uuid
 from datetime import datetime, timezone
 from pathlib import Path
 
-from config import DB_PATH
-from database import access_status
+from config import DB_PATH, OWNER_ID, OWNER_USERNAME
+from database import access_status, is_bot_admin
+from moderation_service import is_group_admin
 
 log = logging.getLogger("masih-mafia")
 
@@ -115,6 +116,16 @@ def _active_for_chat(chat_id):
 
 def _button(text, data):
     return {"text": text, "callback_data": data}
+
+
+def _can_manage_mafia(bot, chat_id, actor):
+    uid = str((actor or {}).get("id", ""))
+    username = str((actor or {}).get("username") or (actor or {}).get("user_name") or "").lstrip("@").casefold()
+    if (OWNER_ID and uid == str(OWNER_ID)) or (OWNER_USERNAME and username == OWNER_USERNAME):
+        return True
+    if uid and is_bot_admin(uid):
+        return True
+    return is_group_admin(bot, chat_id, uid) is True
 
 
 def _keyboard(rows):
@@ -535,6 +546,9 @@ def handle_callback(bot, callback):
             return True
         msg = callback.get("message") or {}
         chat = msg.get("chat") or {}
+        if chat.get("type") not in ("group", "supergroup") or not _can_manage_mafia(bot, chat.get("id"), actor):
+            _send(bot, chat.get("id") or uid, "⛔ ساخت اتاق مافیا فقط برای مالک ربات، مدیر ربات یا مدیر همین گروه مجاز است.")
+            return True
         create_lobby(bot, chat.get("id"), uid, actor.get("first_name", ""))
         return True
     if action in ("size", "join", "refresh", "cancel", "start"):
@@ -631,6 +645,9 @@ def handle_message(bot, message):
     if text in ("/mafia", "/mafia@MASIH_GUARD_BALE", "مافیا", "مافیای آنلاین"):
         if (chat or {}).get("type") not in ("group", "supergroup"):
             _send(bot, chat_id, "🎭 مافیا فقط داخل گروه قابل اجراست؛ ابتدا ربات را به گروه اضافه کنید.")
+            return True
+        if not _can_manage_mafia(bot, chat_id, sender):
+            _send(bot, chat_id, "⛔ شروع مافیا فقط برای مالک ربات، مدیر ربات یا مدیر همین گروه مجاز است.")
             return True
         create_lobby(bot, chat_id, uid, sender.get("first_name", ""))
         return True
