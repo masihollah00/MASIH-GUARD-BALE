@@ -45,6 +45,13 @@ class PanelNavigationTests(unittest.TestCase):
     def setUpClass(cls):
         main.init_db()
 
+    def setUp(self):
+        main.PANEL_MESSAGE_IDS.clear()
+        main.PANEL_MESSAGE_SECTIONS.clear()
+        main.PANEL_MESSAGE_OWNERS.clear()
+        with main.connect() as db:
+            db.execute("DELETE FROM settings WHERE key LIKE 'panel_%'")
+
     def callback(self, section, chat_type="private", user_id=12345):
         main.PANEL_MESSAGE_IDS["12345"] = 77
         main.PANEL_MESSAGE_SECTIONS["12345"] = "home"
