@@ -44,6 +44,10 @@ class GroupAccessTests(unittest.TestCase):
         self.assertTrue(group_access.handle_admin_command(self.bot,msg))
         self.assertEqual(group_access._config(-100)["required_channel"],"@required_channel")
 
+    def test_nested_admin_status_is_recognized(self):
+        self.bot.members[("-100", "7")] = {"status": {"name": "administrator"}}
+        self.assertIs(group_access._is_admin(self.bot, -100, 7), True)
+
     def test_non_member_is_blocked_with_join_button(self):
         group_access._save_config(-100,{"required_channel":"@required_channel"})
         msg={"chat":{"id":-100,"type":"supergroup"},"from":{"id":8},"text":"سلام"}
