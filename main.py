@@ -279,7 +279,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, "منوی سریع:", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
-    if lowered in {"ربات", "پنل", "پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
+    if lowered in {"ربات", "پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
         bot.send_message(chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
