@@ -14,7 +14,7 @@ from config import (
     AI_API_KEY, AI_BASE_URL, AI_MODEL, DB_PATH,
 )
 from fortune_service import create_fortune_card
-from owner_payments import init_owner_payments_db, create_request as create_owner_payment_request, get_request as get_owner_payment_request, decide_request as decide_owner_payment_request, PLANS as OWNER_PAYMENT_PLANS
+from owner_payments import init_owner_payments_db, create_request as create_owner_payment_request, get_request as get_owner_payment_request, decide_request as decide_owner_payment_request, approve_and_extend_group as approve_owner_payment_and_extend, cancel_undelivered_request, PLANS as OWNER_PAYMENT_PLANS
 from diamond_wallet import (
     init_diamond_db, get_balance as diamond_balance, claim_first_start,
     claim_daily, reward_referral, send_owner_gift, redeem_group_subscription,
@@ -75,7 +75,8 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
     """Minimal HTTP health endpoint required by Render Web Services."""
 
     def do_GET(self):
-        if parsed.path not in ("/", "/health", "/healthz"):
+        request_path = self.path.split("?", 1)[0]
+        if request_path not in ("/", "/health", "/healthz"):
             self.send_response(404)
             self.end_headers()
             self.wfile.write(b"not found")
@@ -608,6 +609,88 @@ def handle_panel_callback(bot, callback):
         except Exception:
             log.debug("Could not acknowledge panel callback", exc_info=True)
 
+    # VIP purchase buttons are real actions, not decorative plan labels.
+    if data.startswith("mg:vipcash:"):
+        raw_months = data.rsplit(":", 1)[-1]
+        if not raw_months.isdigit() or int(raw_months) not in OWNER_PAYMENT_PLANS:
+            bot.send_message(chat_id, "طرح اشتراک معتبر نیست؛ فروشگاه را دوباره باز کن.")
+            return True
+        if chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای خرید اشتراک یک گروه، پنل را داخل همان گروه باز کن و دکمه طرح موردنظر را بزن.")
+            return True
+        if not (is_owner or is_group_admin(bot, chat_id, uid) is True):
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند درخواست اشتراک ثبت کند.")
+            return True
+        if not OWNER_ID:
+            bot.send_message(chat_id, "⚠️ شناسه عددی سازنده در تنظیمات هاست ثبت نشده است؛ درخواست پرداخت فعلاً در دسترس نیست.")
+            return True
+        months = int(raw_months)
+        plan = OWNER_PAYMENT_PLANS[months]
+        request_id = None
+        try:
+            request_id = create_owner_payment_request(DB_PATH, uid, chat_id, months)
+            owner_text = (
+                "💎 <b>MASIH GUARD VIP | درخواست جدید</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━\n"
+                f"🧾 شماره درخواست: <code>#{request_id}</code>\n"
+                f"👤 شناسه درخواست‌دهنده: <code>{html.escape(str(uid))}</code>\n"
+                f"👥 شناسه گروه: <code>{html.escape(str(chat_id))}</code>\n"
+                f"⭐ پلن: <b>{months} ماه / {plan['days']} روز</b>\n"
+                f"💳 مبلغ: <b>{plan['amount_toman']:,} تومان</b>\n\n"
+                "پس از هماهنگی خصوصی و بررسی پرداخت:\n"
+                f"<code>/approve_payment {request_id}</code>\n"
+                f"<code>/reject_payment {request_id}</code>"
+            )
+            bot.send_message(OWNER_ID, owner_text, parse_mode="HTML")
+            bot.send_message(
+                chat_id,
+                f"💎 درخواست VIP #{request_id} برای سازنده ارسال شد.\n"
+                f"پلن {months} ماهه | {plan['amount_toman']:,} تومان\n"
+                "هماهنگی و پرداخت فقط در پیوی سازنده انجام می‌شود. فعال‌سازی پس از تأیید دستی مالک است.\n"
+                "درگاه و لینک پرداخت خودکار وجود ندارد."
+            )
+            log_action(uid, "owner_payment_request_created", f"request={request_id} group={chat_id} months={months} amount={plan['amount_toman']}")
+        except Exception:
+            log.exception("VIP private payment request delivery failed")
+            if request_id is not None:
+                try:
+                    cancel_undelivered_request(DB_PATH, request_id)
+                except Exception:
+                    log.exception("Could not mark undelivered VIP request")
+            bot.send_message(chat_id, "⚠️ ارسال درخواست به پیوی سازنده انجام نشد. از مسیر ارتباط با سازنده در فروشگاه VIP پیام بده.")
+        return True
+
+    if data.startswith("mg:vipdiamond:"):
+        raw_months = data.rsplit(":", 1)[-1]
+        if not raw_months.isdigit() or not 1 <= int(raw_months) <= 12:
+            bot.send_message(chat_id, "مدت اشتراک الماسی معتبر نیست.")
+            return True
+        if chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای خرید با الماس، پنل را داخل گروه موردنظر باز کن.")
+            return True
+        if not (is_owner or is_group_admin(bot, chat_id, uid) is True):
+            bot.send_message(chat_id, "⛔ فقط مالک یا مدیر تأییدشده همین گروه می‌تواند اشتراک بخرد.")
+            return True
+        months = int(raw_months)
+        try:
+            result = redeem_group_subscription(DB_PATH, uid, chat_id, months)
+            if not result["ok"]:
+                if result["reason"] == "insufficient":
+                    bot.send_message(chat_id, f"💎 موجودی کافی نیست.\nهزینه: {result['cost']} الماس | موجودی: {result['balance']} الماس")
+                else:
+                    bot.send_message(chat_id, "گروه هنوز ثبت نشده است؛ ابتدا ربات باید در گروه فعال شود.")
+            else:
+                log_action(uid, "diamond_subscription_redeemed", f"group={chat_id} months={months} cost={result['cost']}")
+                bot.send_message(
+                    chat_id,
+                    f"💎 اشتراک با موفقیت تمدید شد.\nپلن: {months} ماه / {result['days']} روز\n"
+                    f"هزینه: {result['cost']} الماس\nموجودی باقی‌مانده: {result['balance']} الماس"
+                )
+        except Exception:
+            log.exception("VIP diamond purchase callback failed")
+            bot.send_message(chat_id, "⚠️ خرید الماسی انجام نشد؛ کمی بعد دوباره تلاش کن.")
+        return True
+
     section = data.split(":", 1)[1]
 
     # Back pops one page from this chat's persisted navigation history.
@@ -941,14 +1024,33 @@ def handle_panel_callback(bot, callback):
     elif section == "commands":
         show(HELP, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "plans":
+        vip_keyboard = {"inline_keyboard": [
+            [{"text": "👑 VIP یک‌ماهه | ۳۰٬۰۰۰ تومان", "callback_data": "mg:vipcash:1"}],
+            [{"text": "💠 VIP دوماهه | ۶۰٬۰۰۰ تومان", "callback_data": "mg:vipcash:2"}],
+            [{"text": "💎 VIP سه‌ماهه | ۹۰٬۰۰۰ تومان", "callback_data": "mg:vipcash:3"}],
+            [{"text": "💎 خرید الماسی | ۱ ماه / ۴۰۰", "callback_data": "mg:vipdiamond:1"},
+             {"text": "۳ ماه / ۸۰۰", "callback_data": "mg:vipdiamond:3"}],
+            [{"text": "۱۲ ماه / ۲۶۰۰ الماس", "callback_data": "mg:vipdiamond:12"}],
+            [{"text": "✉️ پیوی سازنده", "url": CREATOR_PROFILE}],
+            [{"text": "↩️ بازگشت به صفحه قبل", "callback_data": "mg:back"}],
+        ]}
         show(
-            "💎 <b>فروشگاه اشتراک MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
-            "خرید با الماس گروه: یک ماه ۴۰۰، دو ماه ۶۰۰، سه ماه ۸۰۰ الماس؛ تا ۱۲ ماه، هر ماه اضافه ۲۰۰ الماس بیشتر.\n"
-            "در گروه: <code>/buydiamonds 1</code> تا <code>/buydiamonds 12</code>\n\n"
-            "خرید نقدی فقط با هماهنگی خصوصی سازنده: ۳۰ روز ۳۰٬۰۰۰، ۶۰ روز ۶۰٬۰۰۰، ۹۰ روز ۹۰٬۰۰۰ تومان.\n"
-            "در گروه: <code>/buy 1</code>، <code>/buy 2</code> یا <code>/buy 3</code>؛ درخواست مستقیماً برای سازنده ارسال می‌شود.\n"
-            "فعال‌سازی پس از بررسی و تأیید دستی مالک انجام می‌شود. هیچ درگاه یا لینک پرداخت خودکاری وجود ندارد. الماس اعتبار مجازی است و برداشت نقدی یا شرط‌بندی ندارد.",
-            PANEL_BACK_KEYBOARD, "HTML",
+            "𖤐 <b>MASIH GUARD | VIP ELITE</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "💎 <b>مرکز اشتراک و ارتقای گروه</b>\n"
+            "پلن موردنظر را انتخاب کن؛ دکمه‌ها مستقیماً درخواست خرید یا تمدید را اجرا می‌کنند.\n\n"
+            "<b>👑 اشتراک نقدی VIP</b>\n"
+            "▪️ ۳۰ روز — ۳۰٬۰۰۰ تومان\n"
+            "▪️ ۶۰ روز — ۶۰٬۰۰۰ تومان\n"
+            "▪️ ۹۰ روز — ۹۰٬۰۰۰ تومان\n"
+            "پرداخت فقط با هماهنگی خصوصی سازنده انجام می‌شود؛ فعال‌سازی پس از بررسی و تأیید دستی مالک است.\n\n"
+            "<b>💠 اشتراک با MASIH DIAMOND</b>\n"
+            "▪️ ۱ ماه: ۴۰۰ الماس | ۳ ماه: ۸۰۰ الماس\n"
+            "▪️ ۱۲ ماه: ۲۶۰۰ الماس\n"
+            "از ۱ تا ۱۲ ماه قابل خرید است؛ هر ماه اضافه ۲۰۰ الماس به هزینه افزوده می‌شود.\n\n"
+            "برای خرید، پنل را داخل گروه موردنظر باز کن و مدیر تأییدشده باش. موجودی الماس در حساب کاربری نمایش داده می‌شود.\n"
+            "『 Masih Hackring 』",
+            vip_keyboard, "HTML",
         )
     elif section == "account":
         active, until = access_status(uid)
@@ -1441,15 +1543,15 @@ def handle_message(bot, message):
             return
         if text.startswith("/approve_payment"):
             try:
-                until = grant_group_access(request["group_id"], request["days"])
-                changed = decide_owner_payment_request(DB_PATH, request_id, uid, "approved", "تأیید دستی مالک")
-                if not changed:
-                    bot.send_message(chat_id, "این درخواست هم‌زمان بررسی شده و دوباره اعمال نشد.")
+                approved = approve_owner_payment_and_extend(DB_PATH, request_id, uid)
+                if not approved:
+                    bot.send_message(chat_id, "این درخواست پیدا نشد یا قبلاً بررسی شده است؛ تمدید دوباره انجام نشد.")
                     return
-                log_action(uid, "owner_payment_request_approved", f"request={request_id} group={request['group_id']} days={request['days']}")
+                until = datetime.fromisoformat(approved["access_until"])
+                log_action(uid, "owner_payment_request_approved", f"request={request_id} group={approved['group_id']} days={approved['days']}")
                 bot.send_message(chat_id, f"✅ درخواست #{request_id} تأیید شد؛ اشتراک گروه تا {until.strftime('%Y-%m-%d %H:%M UTC')} فعال شد.")
                 try:
-                    bot.send_message(request["user_id"], f"✅ پرداخت اشتراک گروه شما توسط سازنده تأیید شد. درخواست #{request_id}؛ مدت {request['plan_months']} ماه.")
+                    bot.send_message(approved["user_id"], f"✅ پرداخت اشتراک گروه شما توسط سازنده تأیید شد. درخواست #{request_id}؛ مدت {approved['plan_months']} ماه.")
                 except Exception:
                     log.info("Could not notify buyer about approved subscription request")
             except Exception:
