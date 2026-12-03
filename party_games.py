@@ -86,7 +86,13 @@ def start_game(bot,message):
         data={"sequence":seq,"step":0,"scores":{},"board":["▫️"]*9}
         _save(gid,chat_id,kind,"active",data)
         rows=[[_btn("▫️",f"pg:mem:{gid}:{i}") for i in range(r*3,r*3+3)] for r in range(3)]
-        _send(bot,chat_id,"🧩 <b>چالش حافظه</b>\nترتیب خانه‌ها را به خاطر بسپار و همان توالی را انتخاب کن. هر بازیکن جداگانه رکورد می‌زند.\nالگوی این دور برای شروع: "+ "، ".join(str(x+1) for x in seq),rows)
+        try:
+            _send(bot,uid,"🧩 <b>الگوی محرمانه حافظه</b>\\nاین ترتیب را به خاطر بسپار: "+ " ← ".join(str(x+1) for x in seq)+"\\nحالا به گروه برگرد و خانه‌ها را به همان ترتیب انتخاب کن.")
+        except Exception:
+            _save(gid,chat_id,kind,"finished",data)
+            _send(bot,chat_id,"برای بازی حافظه، بازیکن شروع‌کننده باید ابتدا در پیوی ربات /start را بزند.")
+            return True
+        _send(bot,chat_id,"🧩 <b>چالش حافظه شروع شد!</b> بازیکن آغازکننده الگوی محرمانه را در پیوی دریافت کرد. از دکمه‌های زیر برای ثبت توالی استفاده کنید.",rows)
     return True
 
 def _c4_result(board, mark):
@@ -116,8 +122,12 @@ def handle_callback(bot,callback):
         if kind not in ("connect4","rps") or any(p["id"]==uid for p in d["players"]):return True
         if (kind=="connect4" and len(d["players"])>=2) or (kind=="rps" and len(d["players"])>=12):return True
         d["players"].append({"id":uid,"name":actor.get("first_name") or "بازیکن"})
-        _save(gid,chat,kind,"lobby",d)
-        _send(bot,chat,f"✅ بازیکن وارد شد: <b>{len(d['players'])}</b>")
+        new_state = "active" if kind=="connect4" and len(d["players"])==2 else "lobby"
+        _save(gid,chat,kind,new_state,d)
+        _send(bot,chat,f"✅ بازیکن وارد شد: <b>{len(d['players'])}</b>" + ("\\n🔴 بازی چهاردرخط آغاز شد؛ بازیکن اول ستون را انتخاب کند." if new_state=="active" else ""))
+        if new_state=="active":
+            rows=[[_btn("▫️",f"pg:drop:{gid}:{col}") for col in range(7)] for _ in range(6)]
+            _send(bot,chat,"🔴 صفحه چهاردرخط — نوبت "+d["players"][0]["name"],rows)
         return True
     if action=="rstart" and kind=="rps":
         if len(d["players"])<2:return True
