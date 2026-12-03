@@ -187,6 +187,36 @@ def handle_economy_market_message(bot,message):
         try: send(bot,target,f"🎉 اشتراک VIP شما برای {days} روز فعال شد.")
         except Exception: log.exception("VIP user notify failed")
         return True
+    if text == "/viporders":
+        if not is_owner:
+            send(bot,chat_id,"⛔ فقط مالک اجازه مشاهده سفارش‌ها را دارد."); return True
+        with db() as x:
+            rows=x.execute("SELECT id,user_id,days,price,created_at FROM mg_vip_orders WHERE status='pending' ORDER BY id LIMIT 25").fetchall()
+        lines=[f"#{r['id']} | کاربر {r['user_id']} | {r['days']} روز | {r['price']:,} تومان | {r['created_at'][:16]}" for r in rows]
+        send(bot,chat_id,"📋 <b>درخواست‌های VIP در انتظار</b>\\n"+("\\n".join(lines) if lines else "درخواست بازی وجود ندارد.")+"\\n\\nتأیید: /vipapprove ID")
+        return True
+    if text.startswith("/vipreject "):
+        if not is_owner:
+            send(bot,chat_id,"⛔ فقط مالک اجازه رد سفارش را دارد."); return True
+        p=text.split()
+        if len(p)!=2 or not p[1].isdigit():
+            send(bot,chat_id,"فرمت: /vipreject ORDER_ID"); return True
+        with db() as x:
+            row=x.execute("SELECT user_id FROM mg_vip_orders WHERE id=? AND status='pending'",(int(p[1]),)).fetchone()
+            if not row:
+                send(bot,chat_id,"درخواست پیدا نشد یا قبلاً تعیین تکلیف شده."); return True
+            target=str(row["user_id"])
+            x.execute("UPDATE mg_vip_orders SET status='rejected',approved_at=?,approved_by=? WHERE id=?",(now(),str(uid),int(p[1])))
+        send(bot,chat_id,f"درخواست #{p[1]} رد شد.")
+        try: send(bot,target,f"درخواست VIP شماره #{p[1]} تأیید نشد. برای پیگیری با سازنده تماس بگیر.")
+        except Exception: pass
+        return True
+    if text == "/diamondtop":
+        with db() as x:
+            rows=x.execute("SELECT user_id,diamonds FROM mg_wallets ORDER BY diamonds DESC,user_id LIMIT 10").fetchall()
+        lines=[f"{i}. <code>{r['user_id']}</code> — <b>{int(r['diamonds']):,} 💎</b>" for i,r in enumerate(rows,1)]
+        send(bot,chat_id,"🏆 <b>برترین دارندگان MASIH DIAMOND</b>\\n"+("\\n".join(lines) if lines else "هنوز داده‌ای ثبت نشده است."))
+        return True
     if text.startswith("/market"):
         p=text.split(maxsplit=1); send(bot,chat_id,market_all() if len(p)==1 else market_one(p[1])); return True
     aliases={"قیمت":None,"قیمت تون":"ton","قیمت طلا":"gold","قیمت دلار":"usd","قیمت ارز":"usd","قیمت بیت کوین":"btc","قیمت اتریوم":"eth"}
