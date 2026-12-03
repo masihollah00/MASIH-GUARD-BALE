@@ -84,17 +84,22 @@ PUBLIC_PANEL_KEYBOARD = {
     "one_time_keyboard": False,
 }
 PUBLIC_PANEL_TEXT = (
-    "🛡 <b>پنل کاربران MASIH GUARD</b>\n"
-    "━━━━━━━━━━━━━━━━━━\n"
-    "👤 /start — شروع و بررسی دسترسی\n"
-    "📚 /help — راهنمای امکانات و فرمان‌ها\n"
-    "📊 /status — وضعیت اشتراک شخصی\n"
-    "🆔 /myid — شناسه عددی شما\n"
-    "🎮 /games — فهرست بازی‌ها\n"
-    "🔮 فال — دریافت فال سرگرمی\n"
-    "🎨 فونت متن — دریافت سبک‌های نوشتاری\n\n"
-    "برای امکانات مدیریتی گروه، ربات را به گروه اضافه کنید و دسترسی‌های لازم را بدهید."
+    "🛡 <b>MASIH GUARD | مرکز فرماندهی</b>\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "به مرکز خدمات ربات خوش آمدی. از دکمه‌های زیر بخش موردنظرت را انتخاب کن.\n"
+    "『 Masih Hackring 』"
 )
+PANEL_INLINE_KEYBOARD = {
+    "inline_keyboard": [
+        [{"text": "👤 حساب من", "callback_data": "mg:account"}, {"text": "🎮 بازی‌ها", "callback_data": "mg:games"}],
+        [{"text": "🛡 ابزار گروه", "callback_data": "mg:group"}, {"text": "🧰 ابزارها", "callback_data": "mg:tools"}],
+        [{"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}, {"text": "📅 تقویم", "callback_data": "mg:calendar"}],
+        [{"text": "📚 راهنما", "callback_data": "mg:help"}, {"text": "👑 پنل مالک", "callback_data": "mg:owner"}],
+        [{"text": "➕ افزودن به گروه", "url": BALE_PROFILE_URL}],
+        [{"text": "🌐 سایت سازنده", "url": "https://masihollah00.github.io/neon-portfolio/"}],
+    ]
+}
+PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "🔙 بازگشت به پنل", "callback_data": "mg:home"}]]}
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -168,6 +173,80 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code> | <b>GLOBAL GUARD</b>
 👑 سازنده: <a href="https://t.me/masih_Hack">@masih_Hack</a>
 💬 <b>ربات بهتر از این دیدید؟ بگید؛ همین ربات رو بهتون می‌دم!</b>"""
+
+
+def send_public_panel(bot, chat_id):
+    bot.send_message(
+        chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML",
+        reply_markup=PANEL_INLINE_KEYBOARD,
+    )
+
+
+def handle_panel_callback(bot, callback):
+    data = str(callback.get("data") or "")
+    if not data.startswith("mg:"):
+        return False
+    actor = callback.get("from") or callback.get("from_user") or callback.get("user") or {}
+    uid = actor.get("id")
+    message = callback.get("message") or {}
+    chat = message.get("chat") or {}
+    chat_id = chat.get("id") or uid
+    sender_username = str(actor.get("username") or actor.get("user_name") or "").lstrip("@").casefold()
+    is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
+    is_operator = is_owner or is_bot_admin(uid)
+    try:
+        bot.answer_callback(callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id"), "در حال باز کردن بخش…")
+    except Exception:
+        pass
+    section = data.split(":", 1)[1]
+    if section == "home":
+        send_public_panel(bot, chat_id)
+    elif section == "account":
+        active, until = access_status(uid)
+        until_text = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ثبت نشده"
+        text = (f"👤 <b>حساب کاربری</b>\\nوضعیت: <b>{'فعال' if active else 'غیرفعال/پایان‌یافته'}</b>\\nاعتبار تا: <b>{until_text}</b>\\nشناسه: <code>{html.escape(str(uid))}</code>")
+        bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "games":
+        from games import games_menu
+        bot.send_message(chat_id, games_menu(), parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "group":
+        text = ("🛡 <b>ابزار مدیریت گروه</b>\\nروی پیام عضو ریپلای کن و یکی از فرمان‌ها را بفرست:\\n• <code>سکوت 10</code> — محدودیت ۱۰ دقیقه‌ای\\n• <code>رفع سکوت</code> — برداشتن محدودیت\\n• <code>بن</code> — مسدودسازی عضو\\n• <code>اخراج</code> — خروج عضو\\n• <code>لینک</code> — لینک دعوت\\n\\nاین عملیات فقط برای مدیر تأییدشده همان گروه و با مجوزهای لازم ربات اجرا می‌شود.")
+        bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "tools":
+        text = ("🧰 <b>ابزارهای کاربردی</b>\\n• «فونت متن دلخواه» — ۲۰۰ سبک نوشتاری\\n• «فال» — کارت تصویری سرگرمی\\n• <code>/calendar</code> — تاریخ چندگانه\\n• <code>/ping</code> — بررسی پاسخ‌گویی\\n• «هوش [پرسش]» — دستیار؛ نیازمند AI_API_KEY برای پاسخ عمومی")
+        bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "fortune":
+        active, _ = access_status(uid)
+        if not active:
+            bot.send_message(chat_id, "برای استفاده از فال ابتدا /start را اجرا کن یا اشتراک را تمدید کن.", reply_markup=PANEL_BACK_KEYBOARD)
+        else:
+            card_path = None
+            try:
+                card_path, title, fortune = create_fortune_card()
+                bot.send_photo(chat_id, card_path, caption=f"🔮 <b>فال سرگرمی | {html.escape(title)}</b>\\n『 Masih Hackring 』", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+            except Exception:
+                log.exception("Panel fortune generation failed")
+                bot.send_message(chat_id, "🔮 فال امروز: با آرامش یک قدم کوچک و سنجیده بردار. این پیام فقط برای سرگرمی است.", reply_markup=PANEL_BACK_KEYBOARD)
+            finally:
+                if card_path:
+                    try: os.remove(card_path)
+                    except OSError: pass
+    elif section == "calendar":
+        send_calendar(bot, chat_id)
+        bot.send_message(chat_id, "بازگشت به منو:", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "help":
+        bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+    elif section == "owner":
+        if not is_operator:
+            bot.send_message(chat_id, "⛔ این بخش فقط برای مالک و مدیران مجاز است.", reply_markup=PANEL_BACK_KEYBOARD)
+        else:
+            with connect() as db:
+                users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
+                admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
+            text = (f"👑 <b>پنل مدیریت</b>\\nکاربران ثبت‌شده: <b>{users_count}</b>\\nگروه‌های ثبت‌شده: <b>{groups_count}</b>\\nمدیران ربات: <b>{admins_count}</b>\\n\\n<code>/admins</code> — فهرست مدیران\\n<code>/addadmin USER_ID</code> — افزودن مدیر\\n<code>/removeadmin USER_ID</code> — حذف مدیر\\n<code>/grant USER_ID DAYS</code> — تمدید کاربر\\n<code>/grant_group GROUP_ID DAYS</code> — تمدید گروه")
+            bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+    return True
 
 
 def send_calendar(bot, chat_id):
@@ -266,9 +345,10 @@ def handle_message(bot, message):
             parse_mode="HTML",
             reply_markup=ADD_BOT_KEYBOARD,
         )
+        send_public_panel(bot, chat_id)
         bot.send_message(
             chat_id,
-            "برای باز کردن منوی سریع، دکمهٔ «پنل ربات» پایین صفحه را بزن یا کلمهٔ «پنل» را بفرست.",
+            "منوی سریع همیشه پایین صفحه در دسترس است.",
             reply_markup=PUBLIC_PANEL_KEYBOARD,
         )
         log_action(uid, "start", "trial/access checked")
@@ -276,11 +356,13 @@ def handle_message(bot, message):
 
     if text.startswith("/help"):
         bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=ADD_BOT_KEYBOARD)
+        send_public_panel(bot, chat_id)
         bot.send_message(chat_id, "منوی سریع:", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     if lowered in {"ربات", "پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
-        bot.send_message(chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
+        send_public_panel(bot, chat_id)
+        bot.send_message(chat_id, "منوی سریع همیشه پایین صفحه در دسترس است.", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
@@ -521,6 +603,8 @@ def main():
                 callback = update.get("callback_query")
                 if callback:
                     try:
+                        if handle_panel_callback(bot, callback):
+                            continue
                         handle_mafia_callback(bot, callback)
                     except Exception:
                         log.exception("Mafia callback handler failed")
