@@ -63,18 +63,21 @@ def _btn(label, data):
 
 def games_menu():
     return (
-        "🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
-        "🟢 <b>بازی‌های قابل اجرا در همین نسخه</b>\n"
-        "⭕ دوز دونفره: <code>دوز</code>\n"
-        "🔢 حدس عدد: <code>حدس عدد</code>\n"
-        "🔤 حدس واژه: <code>حدس کلمه</code>\n"
-        "🧠 مسابقه اطلاعات عمومی: <code>مسابقه</code>\n"
-        "🎲 تاس: <code>تاس</code>\n"
-        "🔗 زنجیره کلمات: <code>زنجیره کلمات</code>\n"
-        "🕵️ مافیا: <code>/mafia</code> (موتور جداگانه)\n\n"
-        "برای بازی‌های دونفره، هر دو بازیکن باید در گروه حضور داشته باشند.\n"
-        "بازی‌ها سرگرمی هستند و امتیاز یا جایزه مالی ندارند."
+        "🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "یکی از بازی‌ها را از دکمه‌های زیر انتخاب کن.\n"
+        "بازی‌ها در گروه اجرا می‌شوند."
     )
+
+
+def games_keyboard():
+    return [
+        [_btn("⭕ دوز دونفره", "gm:start:tic"), _btn("🔢 حدس عدد", "gm:start:number")],
+        [_btn("🔤 حدس واژه", "gm:start:word"), _btn("🧠 مسابقه", "gm:start:quiz")],
+        [_btn("🔗 زنجیره کلمات", "gm:start:chain"), _btn("🎲 تاس", "gm:start:dice")],
+        [_btn("🛑 لغو بازی فعال", "gm:cancel")],
+        [_btn("🔙 بازگشت به پنل", "mg:home")],
+    ]
 
 def start_game(bot, message):
     chat=(message.get("chat") or {})
@@ -197,6 +200,33 @@ def handle_callback(bot, callback):
         bot.answer_callback(callback.get("id") or callback.get("callback_query_id"),"ثبت شد")
     except Exception: pass
     action=parts[1] if len(parts)>1 else ""
+    if action == "start":
+        if len(parts) < 3:
+            return True
+        chat = (callback.get("message") or {}).get("chat") or {}
+        chat_id = chat.get("id")
+        if chat.get("type") not in ("group", "supergroup"):
+            _send(bot, chat_id, "🎮 برای اجرای بازی، همین پنل را داخل گروه باز کن و بازی را آنجا انتخاب کن.")
+            return True
+        game_names = {
+            "tic": "دوز", "number": "حدس عدد", "word": "حدس کلمه",
+            "quiz": "مسابقه", "chain": "زنجیره کلمات", "dice": "تاس",
+        }
+        command = game_names.get(parts[2])
+        if not command:
+            return True
+        synthetic = {
+            "chat": chat,
+            "from": actor,
+            "text": command,
+        }
+        start_game(bot, synthetic)
+        return True
+    if action == "cancel":
+        chat = (callback.get("message") or {}).get("chat") or {}
+        synthetic = {"chat": chat, "from": actor, "text": "لغو بازی"}
+        start_game(bot, synthetic)
+        return True
     gid=parts[2] if len(parts)>2 else ""
     game=_get(gid)
     if not game or game["state"]!="active": return True
