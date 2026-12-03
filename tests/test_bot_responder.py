@@ -61,7 +61,7 @@ class NativeBotResponderTests(unittest.TestCase):
 
     def test_subscription_keyword_gets_specific_subscription_answer(self):
         answer = reply_for_text("اشتراک")
-        self.assertIn("۳۰روزه", answer)
+        self.assertIn("۳روزه", answer)
         self.assertIn("/status", answer)
         self.assertIn("/grant_group", answer)
         self.assertNotIn("موتور پاسخ‌گوی داخلی", answer)
