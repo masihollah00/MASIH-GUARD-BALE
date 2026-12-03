@@ -528,19 +528,17 @@ def handle_message(bot, message):
             bot.send_message(chat_id, "فرمت صحیح: /grant USER_ID DAYS")
         return
 
-    if handle_group_access_admin_command(bot, message):
-        log_action(uid, "group_entry_setting", text[:150])
-        return
-
-    if check_member_access(bot, message):
-        log_action(uid, "group_entry_requirement", "join or invite requirement")
-        return
-
     if handle_group_message(bot, message):
         log_action(uid, "group_command", text[:150])
         return
 
     if chat.get("type") in ("group", "supergroup"):
+        if handle_group_access_admin_command(bot, message):
+            log_action(uid, "group_entry_setting", text[:150])
+            return
+        if check_member_access(bot, message):
+            log_action(uid, "group_entry_requirement", "join or invite requirement")
+            return
         if text.casefold() in {"بازی", "بازی ها", "بازی‌ها", "گیم"} or text.startswith("/games") or text.startswith("/game"):
             if not ensure_group_trial(bot, message):
                 return
@@ -674,6 +672,13 @@ def main():
                 callback = update.get("callback_query")
                 if callback:
                     try:
+                        callback_message = callback.get("message") or {}
+                        callback_chat = callback_message.get("chat") or {}
+                        callback_actor = callback.get("from") or callback.get("from_user") or {}
+                        if callback_chat.get("type") in ("group", "supergroup") and check_member_access(
+                            bot, {"chat": callback_chat, "from": callback_actor}
+                        ):
+                            continue
                         if handle_panel_callback(bot, callback):
                             continue
                         if handle_extended_games_callback(bot, callback):
