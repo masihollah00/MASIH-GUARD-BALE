@@ -511,39 +511,48 @@ def handle_panel_callback(bot, callback):
     section = data.split(":", 1)[1]
 
     def show(body, keyboard=None, parse_mode=None):
-        # The root panel message is a permanent anchor. Never resize or rewrite
-        # it while navigating: each section is a separate, disposable page.
+        # Keep exactly one detail-page message for this panel. Once created,
+        # every submenu transition edits that same message instead of sending
+        # and deleting messages (which makes Bale jump/flash on every tap).
+        current_aux_id = _load_panel_aux_message(chat_id)
+
         if section == "home":
-            if is_auxiliary_panel_message:
+            # Back always removes the detail page and leaves the root panel
+            # untouched, regardless of which message supplied the callback.
+            if current_aux_id is not None:
                 try:
-                    bot.delete_message(chat_id, message_id)
+                    bot.delete_message(chat_id, current_aux_id)
                 except Exception:
                     log.warning("Could not remove auxiliary panel page on back", exc_info=True)
                 _clear_panel_aux_message(chat_id)
-            elif is_main_panel_message:
-                # One-time recovery for a panel left on a section by an older
-                # release. After this, the root panel stays unchanged.
-                try:
-                    bot.edit_message_text(
-                        chat_id, message_id, PUBLIC_PANEL_TEXT,
-                        parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
-                    )
-                except Exception:
-                    log.warning("Could not restore root panel during migration", exc_info=True)
             _save_panel_state(chat_id, stored_message_id, "home")
             return
 
         kwargs = {"reply_markup": keyboard or PANEL_BACK_KEYBOARD}
         if parse_mode:
             kwargs["parse_mode"] = parse_mode
-        # Anchor the detail page to the root panel when the API supports it.
+
+        if current_aux_id is not None:
+            try:
+                bot.edit_message_text(chat_id, current_aux_id, body, **kwargs)
+                _save_panel_state(chat_id, stored_message_id, section)
+            except Exception:
+                # Never create a replacement message after an edit failure:
+                # that was the source of the visible flicker/message jumping.
+                log.warning("Could not update the existing auxiliary panel page", exc_info=True)
+            return
+
+        # First visit only: create the one reusable detail-page message.
         kwargs["reply_to_message_id"] = stored_message_id
         try:
             result = bot.send_message(chat_id, body, **kwargs)
         except Exception:
-            # Some Bale API deployments may not accept reply_to_message_id.
             kwargs.pop("reply_to_message_id", None)
-            result = bot.send_message(chat_id, body, **kwargs)
+            try:
+                result = bot.send_message(chat_id, body, **kwargs)
+            except Exception:
+                log.exception("Could not create the auxiliary panel page")
+                return
 
         new_aux_id = None
         if isinstance(result, dict):
@@ -554,14 +563,8 @@ def handle_panel_callback(bot, callback):
             log.error("Section page was sent without a message_id; cannot attach safe navigation")
             return
 
-        previous_aux_id = _load_panel_aux_message(chat_id)
         _save_panel_aux_message(chat_id, new_aux_id)
         _save_panel_state(chat_id, stored_message_id, section)
-        if previous_aux_id is not None and str(previous_aux_id) != str(new_aux_id):
-            try:
-                bot.delete_message(chat_id, previous_aux_id)
-            except Exception:
-                log.warning("Could not remove previous auxiliary panel page", exc_info=True)
 
 
     if section == "groups":
