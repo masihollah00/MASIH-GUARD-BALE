@@ -12,6 +12,7 @@ from config import AI_API_KEY, AI_BASE_URL, AI_MODEL
 
 log=logging.getLogger("masih-vision")
 MAX_MEDIA_BYTES=18*1024*1024
+_RESULT_CACHE={}
 
 def _classify(images):
     if not AI_API_KEY or not images:
@@ -85,6 +86,9 @@ def inspect_message(bot,message):
     elif isinstance(video,dict):
         file_id=video.get("file_id");is_video=True
     if not file_id:return False
+    cached=_RESULT_CACHE.get(str(file_id))
+    if cached and __import__("time").monotonic()-cached[0]<300:
+        return cached[1]
     if not AI_API_KEY:
         return None
     try:
@@ -95,7 +99,12 @@ def inspect_message(bot,message):
         else:
             frames=[(raw,"image/jpeg")]
         result=_classify(frames)
-        return bool(result and result.get("unsafe"))
+        if result is None:return None
+        unsafe=bool(result.get("unsafe"))
+        _RESULT_CACHE[str(file_id)]=(__import__("time").monotonic(),unsafe)
+        if len(_RESULT_CACHE)>2000:
+            _RESULT_CACHE.clear()
+        return unsafe
     except Exception:
         log.exception("Could not inspect Bale media file")
         return None
