@@ -4,6 +4,7 @@ import time
 from datetime import datetime, timezone, timedelta
 from database import connect, get_group_settings, set_group_settings
 from moderation_service import is_group_admin
+from advanced_group_features import record_message_event, alias_list_text, group_vip_active, send_daily_group_report
 
 GROUP_TYPES = ("group", "supergroup")
 
@@ -22,6 +23,7 @@ def record_group_activity(bot, message):
         return
     chat_id = chat.get("id")
     _ensure()
+    record_message_event(message)
     now = datetime.now(timezone.utc).isoformat()
     sender = message.get("from") or message.get("from_user") or {}
     if sender.get("id") is not None and not sender.get("is_bot"):
@@ -70,7 +72,8 @@ def _send(bot, chat_id, text, keyboard=None):
 def _keyboard():
     return [
         [{"text":"👋 خوشامدگویی روشن/خاموش","callback_data":"gt:welcome"},{"text":"🚪 خداحافظی روشن/خاموش","callback_data":"gt:goodbye"}],
-        [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📌 راهنمای پین","callback_data":"gt:pinhelp"}],
+        [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📈 گزارش تصویری VIP","callback_data":"gt:report"}],
+        [{"text":"🔧 دستورات سفارشی","callback_data":"gt:aliases"},{"text":"📌 راهنمای پین","callback_data":"gt:pinhelp"}],
         [{"text":"🏷️ تگ اعضای فعال","callback_data":"gt:tag:active"}],
         [{"text":"🏷️ تگ همه اعضای ثبت‌شده","callback_data":"gt:tag:all"}],
         [{"text":"🛡️ تگ مدیران","callback_data":"gt:tag:admins"},{"text":"👑 تگ مالک","callback_data":"gt:tag:owner"}],
@@ -194,6 +197,15 @@ def handle_group_tools_callback(bot, callback):
         label="خوشامدگویی" if action=="welcome" else "خداحافظی"
         _send(bot,chat_id,f"✅ {label} اکنون <b>{'روشن' if settings[key] else 'خاموش'}</b> است.")
     elif action=="stats": _send(bot,chat_id,_stats(chat_id))
+    elif action=="aliases": _send(bot,chat_id,alias_list_text(chat_id))
+    elif action=="report":
+        if not group_vip_active(chat_id):
+            _send(bot,chat_id,"👑 گزارش تصویری روزانه در سطح VIP فعال است. این گروه هنوز اشتراک VIP فعال ندارد.")
+        else:
+            try:
+                send_daily_group_report(bot,chat_id)
+            except Exception:
+                _send(bot,chat_id,"⚠️ گزارش ساخته یا ارسال نشد؛ خطای سرویس ثبت شده است و آمار ساختگی ارسال نمی‌شود.")
     elif action=="pinhelp": _send(bot,chat_id,"📌 برای پین: روی پیام ریپلای کن و «پین» بفرست.\nبرای برداشتن سنجاق: «برداشتن پین»")
     elif action.startswith("tag:"):
         mode=action.split(":",1)[1]
