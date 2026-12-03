@@ -36,6 +36,7 @@ from group_access import handle_admin_command as handle_group_access_admin_comma
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
 from support_service import init_support, handle_support_message, handle_support_callback, support_panel
 from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
+from advanced_group_features import handle_alias_admin_command, run_daily_reports
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1075,6 +1076,16 @@ def handle_message(bot, message):
     except Exception:
         log.exception("Group activity/welcome handler failed")
 
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_alias_admin_command(bot, message):
+                log_action(uid, "custom_moderation_alias", text[:150])
+                return
+        except Exception:
+            log.exception("Custom moderation alias configuration failed")
+            bot.send_message(chat_id, "⚠️ ذخیره نام سفارشی انجام نشد؛ خطا ثبت شد.")
+            return
+
     # Natural-language group settings are handled before content locks so
     # administrators can always unlock a group or change its title.
     if chat.get("type") in ("group", "supergroup"):
@@ -1480,6 +1491,10 @@ def main():
                 mafia_tick(bot)
             except Exception:
                 log.exception("Mafia phase scheduler failed")
+            try:
+                run_daily_reports(bot)
+            except Exception:
+                log.exception("Daily VIP group reports scheduler failed")
         except KeyboardInterrupt:
             SHUTDOWN_REQUESTED = True
         except Exception as exc:
