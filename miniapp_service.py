@@ -19,6 +19,12 @@ ADVANCED_GAME_COMMANDS = {
     "draw": "نقاشی گروهی",
     "family": "اسم و فامیل",
 }
+PARTY_GAME_COMMANDS = {
+    "connect4": "چهاردرخط",
+    "rps": "سنگ کاغذ قیچی گروهی",
+    "quizbattle": "چالش دانستنی",
+    "memory": "چالش حافظه",
+}
 
 
 def parse_game_launch(raw):
@@ -38,4 +44,6 @@ def parse_game_launch(raw):
         return "basic", BASIC_GAME_COMMANDS[game_id], game_id
     if game_id in ADVANCED_GAME_COMMANDS:
         return "advanced", ADVANCED_GAME_COMMANDS[game_id], game_id
+    if game_id in PARTY_GAME_COMMANDS:
+        return "party", PARTY_GAME_COMMANDS[game_id], game_id
     raise ValueError("game is not available")
