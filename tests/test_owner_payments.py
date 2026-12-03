@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from owner_payments import (
-    PLANS, create_request, decide_request, get_request, init_owner_payments_db,
+    PLANS, approve_and_extend_group, create_request, decide_request, get_request, init_owner_payments_db,
 )
 
 
@@ -32,6 +32,29 @@ class OwnerPaymentRequestTests(unittest.TestCase):
     def test_invalid_plan_rejected(self):
         with self.assertRaises(ValueError):
             create_request(self.path, "user-1", "group-1", 4)
+
+    def test_owner_approval_atomically_extends_group_once(self):
+        import sqlite3
+        from datetime import datetime, timezone
+        with sqlite3.connect(self.path) as db:
+            db.execute("""
+                CREATE TABLE groups(
+                    chat_id TEXT PRIMARY KEY, title TEXT NOT NULL DEFAULT '',
+                    owner_id TEXT NOT NULL DEFAULT '', settings_json TEXT NOT NULL DEFAULT '{}',
+                    created_at TEXT NOT NULL, trial_started_at TEXT, trial_ends_at TEXT, access_until TEXT
+                )
+            """)
+            db.execute("INSERT INTO groups(chat_id,created_at) VALUES('group-1','2026-12-01T00:00:00+00:00')")
+        request_id = create_request(self.path, "user-1", "group-1", 1)
+        approved = approve_and_extend_group(self.path, request_id, "owner-1")
+        self.assertIsNotNone(approved)
+        self.assertEqual(approved["days"], 30)
+        self.assertIsNone(approve_and_extend_group(self.path, request_id, "owner-1"))
+        row = get_request(self.path, request_id)
+        self.assertEqual(row["status"], "approved")
+        with sqlite3.connect(self.path) as db:
+            access_until = db.execute("SELECT access_until FROM groups WHERE chat_id='group-1'").fetchone()[0]
+        self.assertGreater(datetime.fromisoformat(access_until), datetime.now(timezone.utc))
 
 
 if __name__ == "__main__":
