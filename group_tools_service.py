@@ -145,7 +145,8 @@ def handle_group_tools_message(bot, message):
     chat=message.get("chat") or {}
     if chat.get("type") not in GROUP_TYPES: return False
     text=str(message.get("text") or "").strip().casefold().replace("ي","ی").replace("ك","ک")
-    actions={"پنل","پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin"}
+    # Bare «پنل» belongs to the main bot panel; group tools open only via explicit group-panel commands.
+    actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin"}
     if text not in actions: return False
     sender=message.get("from") or message.get("from_user") or {}
     uid=sender.get("id"); chat_id=chat.get("id")
