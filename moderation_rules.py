@@ -2,15 +2,15 @@
 import re
 import unicodedata
 
-URL_RE = re.compile(r"(?:https?://|www\\.|t\\.me/|telegram\\.me/|bale\\.ai/|ble\\.ir/)", re.I)
-SHORT_URL_RE = re.compile(r"(?:bit\\.ly|tinyurl\\.com|t\\.co|cutt\\.ly|is\\.gd|rb\\.gy|shorturl\\.at)/", re.I)
-INVITE_RE = re.compile(r"(?:joinchat|\\+)[A-Za-z0-9_-]{5,}|(?:t\\.me|ble\\.ir|bale\\.ai)/(?:joinchat/)?\\S+", re.I)
-EMAIL_RE = re.compile(r"\\b[\\w.+-]+@[\\w.-]+\\.[A-Za-z]{2,}\\b")
-PHONE_RE = re.compile(r"(?<!\\w)(?:\\+?\\d[\\d\\s().-]{8,14}\\d)(?!\\w)")
-MENTION_RE = re.compile(r"(?<!\\w)@[A-Za-z0-9_]{3,}")
-HASHTAG_RE = re.compile(r"(?<!\\w)#[\\wآ-ی]{2,}")
-EMOJI_RE = re.compile("[\\U0001F300-\\U0001FAFF\\U00002600-\\U000027BF]")
-URL_DOMAIN_RE = re.compile(r"(?:https?://)?(?:www\\.)?([a-z0-9.-]+\\.[a-z]{2,})", re.I)
+URL_RE = re.compile(r"(?:https?://|www\.|t\.me/|telegram\.me/|bale\.ai/|ble\.ir/)", re.I)
+SHORT_URL_RE = re.compile(r"(?:bit\.ly|tinyurl\.com|t\.co|cutt\.ly|is\.gd|rb\.gy|shorturl\.at)/", re.I)
+INVITE_RE = re.compile(r"(?:joinchat|\+)[A-Za-z0-9_-]{5,}|(?:t\.me|ble\.ir|bale\.ai)/(?:joinchat/)?\S+", re.I)
+EMAIL_RE = re.compile(r"\b[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}\b")
+PHONE_RE = re.compile(r"(?<!\w)(?:\+?\d[\d\s().-]{8,14}\d)(?!\w)")
+MENTION_RE = re.compile(r"(?<!\w)@[A-Za-z0-9_]{3,}")
+HASHTAG_RE = re.compile(r"(?<!\w)#[\wآ-ی]{2,}")
+EMOJI_RE = re.compile("[\U0001F300-\U0001FAFF\U00002600-\U000027BF]")
+URL_DOMAIN_RE = re.compile(r"(?:https?://)?(?:www\.)?([a-z0-9.-]+\.[a-z]{2,})", re.I)
 
 RULES = {
     "link": {"label":"لینک","aliases":("لینک","لینگ","لینک خارجی","لینک‌ها","لینک ها")},
@@ -87,7 +87,7 @@ def detect_violation(message, flags):
     if flags.get("email_spam") and len(EMAIL_RE.findall(text)) >= 2: return "email_spam"
     if flags.get("mention_spam") and len(MENTION_RE.findall(text)) >= 5: return "mention_spam"
     if flags.get("hashtag_spam") and len(HASHTAG_RE.findall(text)) >= 8: return "hashtag_spam"
-    if flags.get("repeat_chars") and re.search(r"(.)\\1{9,}", text): return "repeat_chars"
+    if flags.get("repeat_chars") and re.search(r"(.)\1{9,}", text): return "repeat_chars"
     letters = [c for c in raw if c.isalpha()]
     if flags.get("caps_spam") and len(letters) >= 20 and sum(c.isupper() for c in letters)/len(letters) > .85: return "caps_spam"
     if flags.get("emoji_spam") and len(EMOJI_RE.findall(raw)) >= 18: return "emoji_spam"
