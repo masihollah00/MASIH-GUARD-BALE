@@ -35,6 +35,12 @@ from bot_responder import extract_addressed_text, reply_for_text
 from group_controls import handle_group_control_message
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
+from global_features import (
+    init_global_features_db, record_global_message, global_stats, leaderboard,
+    toggle_ai_memory, ai_memory_enabled, get_ai_context, save_ai_exchange,
+    create_referral_code, redeem_referral, market_snapshot, format_market_message,
+    record_runtime_poll, record_runtime_error, runtime_snapshot,
+)
 
 logging.basicConfig(
     level=logging.INFO,
@@ -125,6 +131,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "📢 مدیریت کانال", "callback_data": "mg:channel"}, {"text": "🚪 محافظ ورود", "callback_data": "mg:entry"}],
         [{"text": "🔞 محافظ محتوای گروه", "callback_data": "mg:moderation"}, {"text": "🤖 گفت‌وگو با ربات", "callback_data": "mg:assistant"}],
         [{"text": "🧠 MASIH AI پیشرفته", "callback_data": "mg:ai_global"}],
+        [{"text": "🌐 مرکز هوشمند جهانی", "callback_data": "mg:global_center"}],
         [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}, {"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}],
         [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "👑 پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "📋 فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
@@ -970,7 +977,7 @@ def send_calendar(bot, chat_id):
         bot.send_message(chat_id, caption, parse_mode="HTML")
 
 
-def ask_ai(question):
+def ask_ai(question, chat_id=None, user_id=None):
     offline = local_answer(question)
     if offline:
         return "🧠 <b>دستیار MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + offline
@@ -1008,10 +1015,9 @@ def ask_ai(question):
             },
             json={
                 "model": AI_MODEL,
-                "messages": [
-                    {"role": "system", "content": prompt},
-                    {"role": "user", "content": question[:5000]},
-                ],
+                "messages": ([{"role": "system", "content": prompt}]
+                    + (get_ai_context(chat_id, 8) if chat_id is not None else [])
+                    + [{"role": "user", "content": question[:5000]}]),
                 "temperature": 0.6,
                 "max_tokens": 900,
             },
@@ -1022,7 +1028,13 @@ def ask_ai(question):
         answer = data["choices"][0]["message"]["content"].strip()
         if not answer:
             raise ValueError("Empty AI response")
-        return "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + html.escape(answer[:3800])
+        formatted = "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + html.escape(answer[:3800])
+        if chat_id is not None and user_id is not None:
+            try:
+                save_ai_exchange(chat_id, user_id, question, answer)
+            except Exception:
+                log.exception("Could not save opted-in AI conversation memory")
+        return formatted
     except Exception:
         log.exception("AI assistant request failed")
         return "⚠️ دستیار در حال حاضر نتوانست پاسخ بگیرد. کمی بعد دوباره امتحان کنید."
@@ -1098,7 +1110,40 @@ def handle_message(bot, message):
         log_action(uid, "content_moderation", "deleted inappropriate, advertising or duplicate message")
         return
 
+    try:
+        record_global_message(chat_id, uid, text)
+    except Exception:
+        log.exception("Global activity/risk metrics failed; existing message handling continues")
+
+    if chat.get("type") in ("group", "supergroup") and lowered in {
+        "حافظه گروه روشن", "حافظه گروه خاموش", "حافظه گروه وضعیت"
+    }:
+        if is_group_admin(bot, chat_id, uid) is not True:
+            bot.send_message(chat_id, "⛔ فقط مدیر تأییدشده همین گروه می‌تواند تنظیم حافظه را تغییر دهد.")
+        elif lowered == "حافظه گروه وضعیت":
+            bot.send_message(chat_id, "🧠 حافظه گروه: " + ("روشن" if ai_memory_enabled(chat_id) else "خاموش"))
+        else:
+            wanted = lowered.endswith("روشن")
+            current = ai_memory_enabled(chat_id)
+            if current != wanted:
+                toggle_ai_memory(chat_id)
+            bot.send_message(chat_id, "🧠 حافظه گروه اکنون " + ("روشن" if wanted else "خاموش") + " شد. فقط گفتگوهای خطاب‌شده به ربات ذخیره می‌شوند.")
+        return
+
     if text.startswith("/start"):
+        referral_notice = ""
+        start_parts = text.split(maxsplit=1)
+        if len(start_parts) == 2:
+            referral_code = start_parts[1].strip()
+            if referral_code.casefold().startswith("ref_"):
+                referral_code = referral_code[4:]
+            referral_result = redeem_referral(uid, referral_code)
+            if referral_result.get("ok"):
+                referral_notice = "\n🎁 دعوت شما ثبت شد؛ ۳۰ روز اعتبار به دعوت‌کننده افزوده شد."
+                try:
+                    bot.send_message(referral_result["referrer_id"], "🎉 دعوت معتبر ثبت شد و ۳۰ روز اعتبار به حساب شما اضافه شد.")
+                except Exception:
+                    log.info("Referral inviter notification could not be delivered")
         if is_owner:
             active, until = True, None
         else:
@@ -1121,7 +1166,7 @@ def handle_message(bot, message):
             chat_id,
             f"سلام! به <b>{html.escape(BOT_DISPLAY_NAME)}</b> خوش آمدی.\n"
             + start_access_text
-            + "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن.",
+            + "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن." + referral_notice,
             parse_mode="HTML",
             reply_markup=PUBLIC_PANEL_KEYBOARD,
         )
@@ -1382,7 +1427,7 @@ def handle_message(bot, message):
         assistant_question = extract_addressed_text(message, BALE_BOT_USERNAME.lstrip("@"))
         if assistant_question:
             try:
-                assistant_reply = ask_ai(assistant_question)
+                assistant_reply = ask_ai(assistant_question, chat_id=chat_id, user_id=uid)
                 bot.send_message(chat_id, assistant_reply, parse_mode="HTML")
                 log_action(uid, "assistant_reply", assistant_question[:160])
             except Exception:
@@ -1405,6 +1450,10 @@ def main():
         )
     init_db()
     try:
+        init_global_features_db()
+    except Exception:
+        log.exception("Could not initialize additive GLOBAL feature tables")
+    try:
         init_billing_db(DB_PATH)
     except Exception:
         # Billing storage is additive; a billing migration issue must be visible
@@ -1424,6 +1473,10 @@ def main():
             updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
             HEALTH_STATE["last_poll"] = time.monotonic()
             HEALTH_STATE["last_error"] = ""
+            try:
+                record_runtime_poll(len(updates))
+            except Exception:
+                log.exception("Could not update runtime metrics")
             retry_delay = 2
             for update in updates:
                 if SHUTDOWN_REQUESTED:
@@ -1495,6 +1548,10 @@ def main():
         except Exception as exc:
             safe_error = str(exc).replace(TOKEN, "[REDACTED]") if TOKEN else str(exc)
             HEALTH_STATE["last_error"] = safe_error[:300]
+            try:
+                record_runtime_error(safe_error[:300])
+            except Exception:
+                log.exception("Could not persist runtime error metric")
             if "terminated by other getupdates request" in safe_error.casefold():
                 log.error("Polling conflict: another process is using this Bale token. Stop the duplicate deployment.")
             else:
