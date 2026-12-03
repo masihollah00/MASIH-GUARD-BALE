@@ -53,6 +53,7 @@ class PanelNavigationTests(unittest.TestCase):
         main.PANEL_MESSAGE_IDS.clear()
         main.PANEL_MESSAGE_SECTIONS.clear()
         main.PANEL_MESSAGE_OWNERS.clear()
+        main.PANEL_AUX_MESSAGE_IDS.clear()
         with main.connect() as db:
             db.execute("DELETE FROM settings WHERE key LIKE 'panel_%'")
 
@@ -76,10 +77,12 @@ class PanelNavigationTests(unittest.TestCase):
             handled = main.handle_panel_callback(bot, self.callback("assistant"))
 
         self.assertTrue(handled)
-        self.assertEqual(len(bot.edits), 1)
-        self.assertEqual(bot.sent, [])
-        self.assertEqual(bot.edits[0][0:2], (12345, 77))
-        self.assertIn("پاسخ‌گوی داخلی", bot.edits[0][2])
+        self.assertEqual(bot.edits, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertEqual(bot.sent[0][0][0], 12345)
+        self.assertIn("پاسخ‌گوی داخلی", bot.sent[0][0][1])
+        self.assertEqual(bot.sent[0][1]["reply_to_message_id"], 77)
+        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
         self.assertEqual(bot.acknowledged, ["callback-1"])
 
     def test_home_returns_to_same_message(self):
@@ -109,6 +112,39 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 79)
         self.assertEqual(main.PANEL_MESSAGE_OWNERS["12345"], "12345")
 
+
+    def test_section_navigation_keeps_root_panel_unchanged_and_back_deletes_only_page(self):
+        bot = FakeBot()
+        with patch("main.is_bot_admin", return_value=False):
+            main.handle_panel_callback(bot, self.callback("assistant"))
+        aux_id = main.PANEL_AUX_MESSAGE_IDS["12345"]
+        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
+        self.assertEqual(bot.edits, [])
+        self.assertEqual(len(bot.sent), 1)
+
+        back = self.callback("home")
+        back["message"]["message_id"] = aux_id
+        with patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, back)
+
+        self.assertTrue(handled)
+        self.assertIn((12345, aux_id), bot.deleted)
+        self.assertNotIn("12345", main.PANEL_AUX_MESSAGE_IDS)
+        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
+        self.assertEqual(len(bot.edits), 0)
+
+    def test_old_auxiliary_page_cannot_control_current_panel(self):
+        bot = FakeBot()
+        main.PANEL_AUX_MESSAGE_IDS["12345"] = 88
+        stale = self.callback("home")
+        stale["message"]["message_id"] = 87
+        with patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, stale)
+        self.assertTrue(handled)
+        self.assertEqual(bot.sent, [])
+        self.assertEqual(bot.edits, [])
+        self.assertTrue(bot.callback_answers[-1][2].get("show_alert"))
+
     def test_groups_list_opens_without_add_group_or_channel_actions(self):
         bot = FakeBot()
         db = __import__("unittest").mock.MagicMock()
@@ -118,10 +154,10 @@ class PanelNavigationTests(unittest.TestCase):
             handled = main.handle_panel_callback(bot, self.callback("groups"))
 
         self.assertTrue(handled)
-        self.assertEqual(len(bot.edits), 1)
-        self.assertEqual(bot.sent, [])
-        self.assertIn("هنوز گروهی", bot.edits[0][2])
-        markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
+        self.assertEqual(bot.edits, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("هنوز گروهی", bot.sent[0][0][1])
+        markup = bot.sent[0][1]["reply_markup"]["inline_keyboard"]
         self.assertEqual(markup[0][0]["callback_data"], "mg:home")
 
     def test_deleted_panel_is_replaced_if_old_message_cannot_be_reused(self):
@@ -183,8 +219,9 @@ class PanelNavigationTests(unittest.TestCase):
         with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
             handled = main.handle_panel_callback(bot, self.callback("assistant", chat_type="group"))
         self.assertTrue(handled)
-        self.assertEqual(len(bot.edits), 1)
-        self.assertIn("پاسخ‌گوی داخلی", bot.edits[0][2])
+        self.assertEqual(bot.edits, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("پاسخ‌گوی داخلی", bot.sent[0][0][1])
 
     def test_other_group_member_cannot_control_panel(self):
         bot = FakeBot()
@@ -225,13 +262,13 @@ class PanelNavigationTests(unittest.TestCase):
                 with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
                     handled = main.handle_panel_callback(bot, self.callback(data.split(":", 1)[1]))
                 self.assertTrue(handled)
-                self.assertTrue(bot.edits, f"{data} did not update the panel")
+                self.assertTrue(bot.sent, f"{data} did not render a stable section page")
 
     def test_media_section_exposes_real_queue_controls(self):
         bot = FakeBot()
         with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
             main.handle_panel_callback(bot, self.callback("media", chat_type="group"))
-        keyboard = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
+        keyboard = bot.sent[0][1]["reply_markup"]["inline_keyboard"]
         callback_values = [button.get("callback_data") for row in keyboard for button in row]
         self.assertIn("md:play", callback_values)
         self.assertIn("md:next", callback_values)
@@ -259,7 +296,7 @@ class PanelNavigationTests(unittest.TestCase):
                 with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
                     handled = main.handle_panel_callback(bot, self.callback(data.split(":", 1)[1]))
                 self.assertTrue(handled)
-                self.assertTrue(bot.edits, f"{data} did not render a panel section")
+                self.assertTrue(bot.sent, f"{data} did not render a section page")
 
     def test_owner_submenu_buttons_have_live_callback_routes(self):
         for section in ("owner_admins", "owner_stats", "owner_admin_help", "owner_access"):
@@ -268,7 +305,7 @@ class PanelNavigationTests(unittest.TestCase):
                 with patch("main.OWNER_ID", "12345"), patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
                     handled = main.handle_panel_callback(bot, self.callback(section))
                 self.assertTrue(handled)
-                self.assertTrue(bot.edits, f"{section} did not render")
+                self.assertTrue(bot.sent, f"{section} did not render")
 
     def test_observed_group_is_registered_for_add_group_picker(self):
         from group_access import register_group
