@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from miniapp_service import parse_game_launch, BASIC_GAME_COMMANDS, ADVANCED_GAME_COMMANDS, MAFIA_GAME_COMMANDS
+from miniapp_service import parse_game_launch, BASIC_GAME_COMMANDS, ADVANCED_GAME_COMMANDS, MAFIA_GAME_COMMANDS, MINES_GAME_COMMANDS
 
 
 class MiniAppServiceTests(unittest.TestCase):
@@ -10,6 +10,7 @@ class MiniAppServiceTests(unittest.TestCase):
         self.assertEqual(len(BASIC_GAME_COMMANDS), 6)
         self.assertEqual(len(ADVANCED_GAME_COMMANDS), 4)
         self.assertEqual(MAFIA_GAME_COMMANDS, {"mafia": "/mafia"})
+        self.assertEqual(MINES_GAME_COMMANDS, {"mines": "میدان مین"})
         for game_id in BASIC_GAME_COMMANDS:
             engine, command, parsed_id = parse_game_launch(
                 json.dumps({"action": "launch_game", "game": game_id})
@@ -24,6 +25,10 @@ class MiniAppServiceTests(unittest.TestCase):
             self.assertEqual(engine, "advanced")
             self.assertEqual(parsed_id, game_id)
             self.assertTrue(command)
+        engine, command, parsed_id = parse_game_launch(
+            json.dumps({"action": "launch_game", "game": "mines"})
+        )
+        self.assertEqual((engine, command, parsed_id), ("mines", "میدان مین", "mines"))
         engine, command, parsed_id = parse_game_launch(
             json.dumps({"action": "launch_game", "game": "mafia"})
         )
@@ -46,7 +51,7 @@ class MiniAppServiceTests(unittest.TestCase):
         html = page.read_text(encoding="utf-8")
         self.assertIn("https://tapi.bale.ai/miniapp.js?3", html)
         self.assertIn("sendData", html)
-        for game_id in list(BASIC_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS):
+        for game_id in list(BASIC_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS) + list(MINES_GAME_COMMANDS):
             self.assertIn('id:"' + game_id + '"', html)
         # Mini App navigation and primary actions must be wired to handlers.
         for marker in (
