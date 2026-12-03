@@ -128,8 +128,8 @@ def translate_persian_command(text):
     normalized = _norm(raw)
     for phrase, command in ALIASES:
         key = _norm(phrase)
-        if key.endswith(" "):
-            if normalized.startswith(key):
+        if phrase.endswith(" "):
+            if normalized == key or normalized.startswith(key + " "):
                 tail = raw[len(phrase):].translate(_TRANSLATION).strip()
                 return command + tail
         elif normalized == key:
