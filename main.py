@@ -35,6 +35,7 @@ from group_controls import handle_group_control_message
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from miniapp_service import parse_game_launch
+from party_games import start_game as handle_party_game_message, handle_callback as handle_party_game_callback
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1009,9 +1010,11 @@ def handle_message(bot, message):
             synthetic["text"] = game_command
             if engine == "basic":
                 handle_games_message(bot, synthetic)
-            else:
+            elif engine == "advanced":
                 from extended_games import start_game as start_extended_game
                 start_extended_game(bot, synthetic)
+            else:
+                handle_party_game_message(bot, synthetic)
             log_action(uid, "miniapp_launch_game", game)
         except Exception:
             log.exception("Mini-app game launch failed")
@@ -1282,6 +1285,9 @@ def handle_message(bot, message):
         if handle_extended_games_message(bot, message):
             log_action(uid, "extended_chat_game", text[:100])
             return
+        if handle_party_game_message(bot, message):
+            log_action(uid, "party_chat_game", text[:100])
+            return
         if handle_games_message(bot, message):
             log_action(uid, "chat_game", text[:100])
             return
@@ -1436,6 +1442,8 @@ def main():
                         if callback_chat.get("type") in ("group", "supergroup") and check_member_access(
                             bot, {"chat": callback_chat, "from": callback_actor}
                         ):
+                            continue
+                        if handle_party_game_callback(bot, callback):
                             continue
                         if handle_extended_games_callback(bot, callback):
                             continue
