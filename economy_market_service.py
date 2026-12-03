@@ -194,7 +194,7 @@ def handle_economy_market_message(bot,message):
         with db() as x:
             rows=x.execute("SELECT id,user_id,days,price,created_at FROM mg_vip_orders WHERE status='pending' ORDER BY id LIMIT 25").fetchall()
         lines=[f"#{r['id']} | کاربر {r['user_id']} | {r['days']} روز | {r['price']:,} تومان | {r['created_at'][:16]}" for r in rows]
-        send(bot,chat_id,"📋 <b>درخواست‌های VIP در انتظار</b>\\n"+("\\n".join(lines) if lines else "درخواستی وجود ندارد.")+"\\n\\nتأیید: /vipapprove ID")
+        send(bot,chat_id,"📋 <b>درخواست‌های VIP در انتظار</b>\n"+("\n".join(lines) if lines else "درخواستی وجود ندارد.")+"\n\nتأیید: /vipapprove ID")
         return True
     if text.startswith("/vipreject "):
         if not is_owner:
@@ -216,7 +216,7 @@ def handle_economy_market_message(bot,message):
         with db() as x:
             rows=x.execute("SELECT user_id,diamonds FROM mg_wallets ORDER BY diamonds DESC,user_id LIMIT 10").fetchall()
         lines=[f"{i}. <code>{r['user_id']}</code> — <b>{int(r['diamonds']):,} 💎</b>" for i,r in enumerate(rows,1)]
-        send(bot,chat_id,"🏆 <b>برترین دارندگان MASIH DIAMOND</b>\\n"+("\\n".join(lines) if lines else "هنوز داده‌ای ثبت نشده است."))
+        send(bot,chat_id,"🏆 <b>برترین دارندگان MASIH DIAMOND</b>\n"+("\n".join(lines) if lines else "هنوز داده‌ای ثبت نشده است."))
         return True
     if text.startswith("/market"):
         p=text.split(maxsplit=1); send(bot,chat_id,market_all() if len(p)==1 else market_one(p[1])); return True
