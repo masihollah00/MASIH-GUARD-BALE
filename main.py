@@ -337,6 +337,7 @@ def handle_message(bot, message):
                 "برای تمدید با مالک ربات تماس بگیرید.",
                 reply_markup=PUBLIC_PANEL_KEYBOARD,
             )
+            send_public_panel(bot, chat_id)
             return
         bot.send_message(
             chat_id,
