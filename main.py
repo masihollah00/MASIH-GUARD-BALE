@@ -96,12 +96,12 @@ ADD_BOT_KEYBOARD = {
     ]
 }
 PUBLIC_PANEL_KEYBOARD = {
-    "keyboard": [[{"text": "پنل ربات"}]],
+    "keyboard": [[{"text": "پنل"}]],
     "resize_keyboard": True,
     "one_time_keyboard": False,
 }
 PUBLIC_PANEL_TEXT = (
-    "🛡 <b>مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈</b>\n"
+    "<b>مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈</b>\n"
     "━━━━━━━━━━━━━━━━━━━━\n"
     "به مرکز خدمات ربات خوش آمدی. از دکمه‌های زیر بخش موردنظرت را انتخاب کن.\n"
     "『 Masih Hackring 』"
@@ -563,33 +563,24 @@ def handle_message(bot, message):
                 "برای تمدید با مالک ربات تماس بگیرید.",
                 reply_markup=PUBLIC_PANEL_KEYBOARD,
             )
-            send_public_panel(bot, chat_id)
             return
         bot.send_message(
             chat_id,
             f"سلام! به <b>{html.escape(BOT_DISPLAY_NAME)}</b> خوش آمدی.\n"
-            f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n{HELP}",
+            f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n"
+            "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن.",
             parse_mode="HTML",
-            reply_markup=ADD_BOT_KEYBOARD,
-        )
-        send_public_panel(bot, chat_id)
-        bot.send_message(
-            chat_id,
-            "منوی سریع همیشه پایین صفحه در دسترس است.",
             reply_markup=PUBLIC_PANEL_KEYBOARD,
         )
         log_action(uid, "start", "trial/access checked")
         return
 
     if text.startswith("/help"):
-        bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=ADD_BOT_KEYBOARD)
-        send_public_panel(bot, chat_id)
-        bot.send_message(chat_id, "منوی سریع:", reply_markup=PUBLIC_PANEL_KEYBOARD)
+        bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     if lowered in {"ربات", "پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
         send_public_panel(bot, chat_id)
-        bot.send_message(chat_id, "منوی سریع همیشه پایین صفحه در دسترس است.", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
@@ -683,7 +674,6 @@ def handle_message(bot, message):
 
     if text.startswith("/panel"):
         send_public_panel(bot, chat_id)
-        bot.send_message(chat_id, "برای بازگشت سریع، دکمهٔ «پنل ربات» پایین صفحه را بزن.", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     if text.startswith("/grant_group ") and is_owner:
