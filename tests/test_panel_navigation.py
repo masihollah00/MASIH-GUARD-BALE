@@ -28,6 +28,7 @@ class FakeBot:
 
     def send_message(self, *args, **kwargs):
         self.sent.append((args, kwargs))
+        return {"message_id": 77}
 
 
 class PanelNavigationTests(unittest.TestCase):
@@ -64,6 +65,26 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.sent, [])
         self.assertEqual(bot.edits[0][2], main.PUBLIC_PANEL_TEXT)
         self.assertEqual(bot.edits[0][3]["reply_markup"], main.PANEL_INLINE_KEYBOARD)
+
+
+    def test_repeated_bottom_button_taps_reuse_single_panel_message(self):
+        main.PANEL_MESSAGE_IDS.clear()
+        main.PANEL_MESSAGE_SECTIONS.clear()
+        bot = FakeBot()
+
+        main.send_public_panel(bot, 12345)
+        main.send_public_panel(bot, 12345)
+
+        self.assertEqual(len(bot.sent), 1)
+        self.assertEqual(bot.sent[0][0][0], 12345)
+
+        main.PANEL_MESSAGE_SECTIONS["12345"] = "assistant"
+        main.send_public_panel(bot, 12345)
+
+        self.assertEqual(len(bot.sent), 1)
+        self.assertEqual(len(bot.edits), 1)
+        self.assertEqual(bot.edits[0][1], 77)
+        self.assertEqual(bot.edits[0][2], main.PUBLIC_PANEL_TEXT)
 
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
