@@ -1,0 +1,196 @@
+"""Group welcome/leave, pin, stats and permission-checked tag panel."""
+import html
+import time
+from datetime import datetime, timezone, timedelta
+from database import connect, get_group_settings, set_group_settings
+from moderation_service import is_group_admin
+
+GROUP_TYPES = ("group", "supergroup")
+
+
+def _ensure():
+    with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_group_members(
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL, first_name TEXT NOT NULL DEFAULT '',
+            username TEXT NOT NULL DEFAULT '', joined_at TEXT, last_seen TEXT NOT NULL,
+            message_count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_id,user_id))""")
+
+
+def record_group_activity(bot, message):
+    chat = message.get("chat") or {}
+    if chat.get("type") not in GROUP_TYPES:
+        return
+    chat_id = chat.get("id")
+    _ensure()
+    now = datetime.now(timezone.utc).isoformat()
+    sender = message.get("from") or message.get("from_user") or {}
+    if sender.get("id") is not None and not sender.get("is_bot"):
+        with connect() as db:
+            db.execute("""INSERT INTO mg_group_members
+                (chat_id,user_id,first_name,username,last_seen,message_count)
+                VALUES(?,?,?,?,?,1)
+                ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                first_name=excluded.first_name,username=excluded.username,
+                last_seen=excluded.last_seen,message_count=mg_group_members.message_count+1""",
+                (str(chat_id),str(sender["id"]),str(sender.get("first_name") or "عضو"),
+                 str(sender.get("username") or ""),now))
+    settings = get_group_settings(chat_id)
+    for member in message.get("new_chat_members") or []:
+        if member.get("is_bot"):
+            continue
+        with connect() as db:
+            db.execute("""INSERT INTO mg_group_members
+                (chat_id,user_id,first_name,username,joined_at,last_seen,message_count)
+                VALUES(?,?,?,?,?,?,0) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                joined_at=COALESCE(mg_group_members.joined_at,excluded.joined_at),
+                first_name=excluded.first_name,username=excluded.username""",
+                (str(chat_id),str(member.get("id")),str(member.get("first_name") or "عضو"),
+                 str(member.get("username") or ""),now,now))
+        if settings.get("welcome_enabled", True):
+            name=html.escape(str(member.get("first_name") or "دوست جدید"))
+            try: bot.send_message(chat_id,f"👋 به گروه خوش آمدی، <b>{name}</b>!\n『 Masih Hackring 』",parse_mode="HTML")
+            except Exception: pass
+    left=message.get("left_chat_member") or message.get("left_member")
+    if left and not left.get("is_bot") and settings.get("goodbye_enabled", True):
+        name=html.escape(str(left.get("first_name") or "یکی از اعضا"))
+        try: bot.send_message(chat_id,f"🚪 <b>{name}</b> از گروه خارج شد.\n『 Masih Hackring 』",parse_mode="HTML")
+        except Exception: pass
+
+
+def _admin(bot, chat_id, uid):
+    return is_group_admin(bot,chat_id,uid) is True
+
+
+def _send(bot, chat_id, text, keyboard=None):
+    kwargs={"parse_mode":"HTML"}
+    if keyboard: kwargs["reply_markup"]={"inline_keyboard":keyboard}
+    return bot.send_message(chat_id,text,**kwargs)
+
+
+def _keyboard():
+    return [
+        [{"text":"👋 خوشامدگویی روشن/خاموش","callback_data":"gt:welcome"},{"text":"🚪 خداحافظی روشن/خاموش","callback_data":"gt:goodbye"}],
+        [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📌 راهنمای پین","callback_data":"gt:pinhelp"}],
+        [{"text":"🏷️ تگ اعضای فعال","callback_data":"gt:tag:active"}],
+        [{"text":"🏷️ تگ همه اعضای ثبت‌شده","callback_data":"gt:tag:all"}],
+        [{"text":"🛡️ تگ مدیران","callback_data":"gt:tag:admins"},{"text":"👑 تگ مالک","callback_data":"gt:tag:owner"}],
+        [{"text":"👤 تگ اعضای عادی","callback_data":"gt:tag:regular"},{"text":"🆕 تگ تازه‌واردها","callback_data":"gt:tag:new"}]
+    ]
+
+
+def _stats(chat_id):
+    _ensure()
+    cutoff=(datetime.now(timezone.utc)-timedelta(days=7)).isoformat()
+    with connect() as db:
+        row=db.execute("""SELECT COUNT(*) AS members,
+            SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END) AS active,
+            COALESCE(SUM(message_count),0) AS messages
+            FROM mg_group_members WHERE chat_id=?""",(cutoff,str(chat_id))).fetchone()
+    return (f"📊 <b>آمار ثبت‌شده گروه</b>\n👥 اعضای مشاهده‌شده: <b>{row['members'] or 0}</b>\n"
+            f"🟢 فعال در ۷ روز اخیر: <b>{row['active'] or 0}</b>\n"
+            f"💬 پیام‌های ثبت‌شده: <b>{row['messages'] or 0}</b>\n"
+            "ℹ️ آمار از زمان فعال‌شدن ثبت فعالیت محاسبه می‌شود؛ API بله فهرست کامل اعضای قدیمی را ارائه نمی‌کند.")
+
+
+def _targets(bot, chat_id, mode):
+    _ensure()
+    now=datetime.now(timezone.utc)
+    with connect() as db:
+        rows=db.execute("SELECT user_id,first_name,joined_at,last_seen FROM mg_group_members WHERE chat_id=? ORDER BY last_seen DESC",(str(chat_id),)).fetchall()
+    result=[]
+    for row in rows:
+        try: seen=datetime.fromisoformat(row["last_seen"])
+        except Exception: seen=datetime.min.replace(tzinfo=timezone.utc)
+        try: joined=datetime.fromisoformat(row["joined_at"]) if row["joined_at"] else None
+        except Exception: joined=None
+        if mode=="active" and seen < now-timedelta(days=7): continue
+        if mode=="new" and (joined is None or joined < now-timedelta(days=1)): continue
+        try:
+            member=bot.get_chat_member(chat_id,row["user_id"]) or {}
+            status=member.get("status") or member.get("role") or ""
+            if isinstance(status,dict): status=status.get("status") or status.get("name") or ""
+            status=str(status).casefold().split(".")[-1]
+        except Exception: status=""
+        admin=status in ("administrator","admin","creator","owner")
+        owner=status in ("creator","owner")
+        if mode=="admins" and not admin: continue
+        if mode=="owner" and not owner: continue
+        if mode=="regular" and admin: continue
+        if status in ("left","kicked","banned"): continue
+        result.append((str(row["user_id"]),str(row["first_name"] or "عضو")))
+    return result
+
+
+def _tag(bot, chat_id, mode):
+    settings=get_group_settings(chat_id)
+    now=time.time()
+    if now-float(settings.get("last_group_tag_at",0) or 0)<60:
+        return "⏳ برای جلوگیری از مزاحمت، بین تگ‌های گروهی باید ۶۰ ثانیه فاصله باشد."
+    people=_targets(bot,chat_id,mode)
+    if not people: return "ℹ️ عضوی برای این دسته در فهرست مشاهده‌شده ربات پیدا نشد."
+    settings["last_group_tag_at"]=now
+    set_group_settings(chat_id,settings)
+    for start in range(0,min(len(people),30),10):
+        tags=[f'<a href="tg://user?id={html.escape(uid,quote=True)}">{html.escape(name[:48])}</a>' for uid,name in people[start:start+10]]
+        _send(bot,chat_id,"🏷️ <b>اشاره به اعضا</b>\n"+ "، ".join(tags))
+    return f"✅ به {min(len(people),30)} عضو از فهرست ثبت‌شده اشاره شد." + (f"\nℹ️ {len(people)-30} عضو دیگر در این نوبت ارسال نشدند." if len(people)>30 else "")
+
+
+def handle_group_tools_message(bot, message):
+    chat=message.get("chat") or {}
+    if chat.get("type") not in GROUP_TYPES: return False
+    text=str(message.get("text") or "").strip().casefold().replace("ي","ی").replace("ك","ک")
+    actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin"}
+    if text not in actions: return False
+    sender=message.get("from") or message.get("from_user") or {}
+    uid=sender.get("id"); chat_id=chat.get("id")
+    if uid is None or not _admin(bot,chat_id,uid):
+        _send(bot,chat_id,"⛔ فقط مدیران و مالک همین گروه اجازه استفاده از این فرمان را دارند.")
+        return True
+    if text in ("پنل گروه","پنل مدیریت گروه","/gpanel"):
+        _send(bot,chat_id,"🛡️ <b>پنل مدیریت گروه | MASIH GUARD</b>\nدسترسی فقط برای مدیران و مالک همین گروه.",_keyboard())
+    elif text in ("آمار گروه","آمار گپ","/gstats"):
+        _send(bot,chat_id,_stats(chat_id))
+    elif text in ("پین","سنجاق","/pin"):
+        reply=message.get("reply_to_message") or message.get("reply_to") or {}
+        mid=reply.get("message_id") or reply.get("id")
+        if mid is None: _send(bot,chat_id,"برای پین‌کردن، روی پیام موردنظر ریپلای کن و «پین» بفرست.")
+        else:
+            try: bot.pin_chat_message(chat_id,mid,disable_notification=True); _send(bot,chat_id,"📌 پیام سنجاق شد.")
+            except Exception: _send(bot,chat_id,"⚠️ پین انجام نشد؛ مجوز سنجاق پیام ربات را بررسی کن.")
+    else:
+        reply=message.get("reply_to_message") or message.get("reply_to") or {}
+        mid=reply.get("message_id") or reply.get("id")
+        try: bot.unpin_chat_message(chat_id,mid); _send(bot,chat_id,"📌 سنجاق پیام برداشته شد.")
+        except Exception: _send(bot,chat_id,"⚠️ برداشتن سنجاق انجام نشد؛ مجوز ربات یا وجود پیام سنجاق‌شده را بررسی کن.")
+    return True
+
+
+def handle_group_tools_callback(bot, callback):
+    data=str(callback.get("data") or "")
+    if not data.startswith("gt:"): return False
+    message=callback.get("message") or {}; chat=message.get("chat") or {}
+    actor=callback.get("from") or callback.get("from_user") or {}
+    chat_id=chat.get("id"); uid=actor.get("id")
+    callback_id=callback.get("id") or callback.get("callback_query_id")
+    if chat.get("type") not in GROUP_TYPES or uid is None or not _admin(bot,chat_id,uid):
+        if callback_id:
+            try: bot.answer_callback(callback_id,"⛔ فقط مدیران و مالک همین گروه مجازند.",show_alert=True)
+            except Exception: pass
+        return True
+    if callback_id:
+        try: bot.answer_callback(callback_id)
+        except Exception: pass
+    action=data[3:]; settings=get_group_settings(chat_id)
+    if action in ("welcome","goodbye"):
+        key="welcome_enabled" if action=="welcome" else "goodbye_enabled"
+        settings[key]=not settings.get(key,True); set_group_settings(chat_id,settings)
+        label="خوشامدگویی" if action=="welcome" else "خداحافظی"
+        _send(bot,chat_id,f"✅ {label} اکنون <b>{'روشن' if settings[key] else 'خاموش'}</b> است.")
+    elif action=="stats": _send(bot,chat_id,_stats(chat_id))
+    elif action=="pinhelp": _send(bot,chat_id,"📌 برای پین: روی پیام ریپلای کن و «پین» بفرست.\nبرای برداشتن سنجاق: «برداشتن پین»")
+    elif action.startswith("tag:"):
+        mode=action.split(":",1)[1]
+        if mode not in ("active","all","admins","owner","regular","new"): _send(bot,chat_id,"درخواست نامعتبر است.")
+        else: _send(bot,chat_id,_tag(bot,chat_id,mode))
+    return True
