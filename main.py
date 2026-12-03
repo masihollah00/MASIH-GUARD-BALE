@@ -537,6 +537,21 @@ def handle_message(bot, message):
     is_owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
     is_operator = is_owner or is_bot_admin(uid)
 
+    # Persian natural-language aliases for owner-only channel tools.
+    if is_owner and chat.get("type") == "private":
+        channel_aliases = (
+            ("اطلاعات کانال ", "/channel_info "),
+            ("ارسال پست کانال ", "/channel_post "),
+            ("حذف پست کانال ", "/channel_delete "),
+            ("سنجاق پست کانال ", "/channel_pin "),
+            ("برداشتن سنجاق کانال ", "/channel_unpin "),
+        )
+        for phrase, command in channel_aliases:
+            if lowered.startswith(normalize(phrase)):
+                text = command + text[len(phrase):]
+                lowered = normalize(text)
+                break
+
     if is_owner and chat.get("type") == "private" and text.startswith("/channel_"):
         try:
             if owner_channel_command(bot, chat_id, text):
