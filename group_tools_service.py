@@ -140,14 +140,14 @@ def handle_group_tools_message(bot, message):
     chat=message.get("chat") or {}
     if chat.get("type") not in GROUP_TYPES: return False
     text=str(message.get("text") or "").strip().casefold().replace("ي","ی").replace("ك","ک")
-    actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin"}
+    actions={"پنل","پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin"}
     if text not in actions: return False
     sender=message.get("from") or message.get("from_user") or {}
     uid=sender.get("id"); chat_id=chat.get("id")
     if uid is None or not _admin(bot,chat_id,uid):
         _send(bot,chat_id,"⛔ فقط مدیران و مالک همین گروه اجازه استفاده از این فرمان را دارند.")
         return True
-    if text in ("پنل گروه","پنل مدیریت گروه","/gpanel"):
+    if text in ("پنل","پنل گروه","پنل مدیریت گروه","/gpanel"):
         _send(bot,chat_id,"🛡️ <b>پنل مدیریت گروه | MASIH GUARD</b>\nدسترسی فقط برای مدیران و مالک همین گروه.",_keyboard())
     elif text in ("آمار گروه","آمار گپ","/gstats"):
         _send(bot,chat_id,_stats(chat_id))
