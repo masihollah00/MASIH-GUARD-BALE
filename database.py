@@ -46,7 +46,7 @@ def upsert_user(uid, username='', first_name=''):
         db.execute('INSERT INTO users(user_id,username,first_name,created_at) VALUES(?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET username=excluded.username,first_name=excluded.first_name', (str(uid), username or '', first_name or '', now))
 def start_trial_once(uid):
     now = datetime.now(timezone.utc)
-    end = now + timedelta(days=30)
+    end = now + timedelta(days=3)
     with connect() as db:
         row = db.execute('SELECT trial_used,access_until FROM users WHERE user_id=?', (str(uid),)).fetchone()
         if not row: return False, None
@@ -87,12 +87,12 @@ def log_action(actor, action, detail=''):
 
 
 def group_trial_status(chat_id, title="", owner_id=""):
-    """Start one 30-day trial per group, independent of user accounts."""
+    """Start one 3-day trial per group, independent of user accounts."""
     now = datetime.now(timezone.utc)
     with connect() as db:
         row = db.execute("SELECT * FROM groups WHERE chat_id=?", (str(chat_id),)).fetchone()
         if not row:
-            end = now + timedelta(days=30)
+            end = now + timedelta(days=3)
             db.execute(
                 "INSERT INTO groups(chat_id,title,owner_id,settings_json,created_at,trial_started_at,trial_ends_at) VALUES(?,?,?,?,?,?,?)",
                 (str(chat_id), str(title or ""), str(owner_id or ""), "{}", now.isoformat(), now.isoformat(), end.isoformat()),
@@ -102,7 +102,7 @@ def group_trial_status(chat_id, title="", owner_id=""):
             db.execute("UPDATE groups SET title=? WHERE chat_id=?", (str(title), str(chat_id)))
         value = row["access_until"] or row["trial_ends_at"]
         if not value:
-            end = now + timedelta(days=30)
+            end = now + timedelta(days=3)
             db.execute("UPDATE groups SET trial_started_at=?,trial_ends_at=? WHERE chat_id=?",
                        (now.isoformat(), end.isoformat(), str(chat_id)))
             return True, end, True
