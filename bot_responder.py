@@ -22,6 +22,8 @@ def extract_addressed_text(message, bot_username="Masihgardbot"):
 
     chat = message.get("chat") or {}
     if chat.get("type") == "private":
+        if normalize(text) in {"ربات", "bot", "masih", "masih hackring"}:
+            return None
         return text
 
     if chat.get("type") not in ("group", "supergroup"):
