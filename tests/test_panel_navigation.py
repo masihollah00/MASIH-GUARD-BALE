@@ -281,5 +281,56 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
 
 
+    def test_ping_works_without_trial_access(self):
+        bot = FakeBot()
+        message = {
+            "text": "/ping",
+            "chat": {"id": 12345, "type": "private"},
+            "from": {"id": 12345, "username": "regular_user"},
+        }
+        with patch("main.upsert_user"), patch("main.record_new_members"), \
+             patch("main.moderate_group_content", return_value=False), \
+             patch("main.access_status", return_value=(False, None)):
+            main.handle_message(bot, message)
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("فعال است", bot.sent[0][0][1])
+
+    def test_private_chat_gets_native_reply_without_ai(self):
+        bot = FakeBot()
+        message = {
+            "text": "سلام چطوری",
+            "chat": {"id": 12345, "type": "private"},
+            "from": {"id": 12345, "username": "regular_user"},
+        }
+        with patch("main.upsert_user"), patch("main.record_new_members"), \
+             patch("main.moderate_group_content", return_value=False), \
+             patch("main.access_status", return_value=(True, None)), \
+             patch("main.handle_group_message", return_value=False), \
+             patch("main.handle_private_font_message", return_value=False), \
+             patch("main.handle_mafia_message", return_value=False), \
+             patch("main.is_bot_admin", return_value=False), \
+             patch("main.log_action"):
+            main.handle_message(bot, message)
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("سلام", bot.sent[0][0][1])
+        self.assertIn("MASIH GUARD", bot.sent[0][0][1])
+
+    def test_owner_start_does_not_consume_free_trial(self):
+        bot = FakeBot()
+        message = {
+            "text": "/start",
+            "chat": {"id": 555, "type": "private"},
+            "from": {"id": 555, "username": "Masih_Hack"},
+        }
+        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", "masih_hack"), \
+             patch("main.upsert_user"), patch("main.record_new_members"), \
+             patch("main.moderate_group_content", return_value=False), \
+             patch("main.access_status", return_value=(False, None)), \
+             patch("main.start_trial_once") as start_trial, patch("main.log_action"):
+            main.handle_message(bot, message)
+        start_trial.assert_not_called()
+        self.assertIn("دسترسی مالک اصلی", bot.sent[0][0][1])
+
+
 if __name__ == "__main__":
     unittest.main()
