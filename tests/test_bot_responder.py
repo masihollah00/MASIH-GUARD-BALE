@@ -59,6 +59,18 @@ class NativeBotResponderTests(unittest.TestCase):
         self.assertIn("MASIH GUARD", answer)
         self.assertIn("سلام", answer)
 
+    def test_subscription_keyword_gets_specific_subscription_answer(self):
+        answer = reply_for_text("اشتراک")
+        self.assertIn("۳۰روزه", answer)
+        self.assertIn("/status", answer)
+        self.assertIn("/grant_group", answer)
+        self.assertNotIn("موتور پاسخ‌گوی داخلی", answer)
+
+    def test_renewal_keyword_gets_subscription_guidance(self):
+        answer = reply_for_text("تمدید اشتراک چطوریه؟")
+        self.assertIn("@masih_Hack", answer)
+        self.assertIn("/grant USER_ID DAYS", answer)
+
     def test_unknown_question_gets_transparent_offline_fallback(self):
         answer = reply_for_text("یک موضوع خارج از اطلاعات ربات")
         self.assertIn("موتور پاسخ‌گوی داخلی", answer)
