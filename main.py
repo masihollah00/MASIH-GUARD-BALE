@@ -69,6 +69,15 @@ CREATOR_ID = "@masih_Hack"
 CREATOR_PROFILE = "https://t.me/masih_Hack"
 CREATOR_WEBSITE = "https://masihollah00.github.io/neon-portfolio/"
 BALE_BOT_USERNAME = "@Masihgardbot"
+# Bale's public bot profile is the verified destination available in this project.
+# The user completes the final add/permission step inside Bale's own interface.
+BALE_PROFILE_URL = "https://ble.ir/Masihgardbot"
+ADD_BOT_KEYBOARD = {
+    "inline_keyboard": [
+        [{"text": "➕ افزودن به گروه", "url": BALE_PROFILE_URL}],
+        [{"text": "📢 افزودن به کانال", "url": BALE_PROFILE_URL}],
+    ]
+}
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -80,6 +89,8 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ <code>/help</code> — نمایش راهنمای کامل
 ▫️ <code>/status</code> — وضعیت اعتبار شخصی
 ▫️ <code>/ping</code> — بررسی پاسخ‌گویی ربات
+▫️ <code>/myid</code> — نمایش شناسه عددی حساب برای تنظیم امن مالکیت
+▫️ دکمه‌های افزودن به گروه و کانال، صفحه رسمی ربات را باز می‌کنند؛ مرحله افزودن و اعطای دسترسی باید در خود بله تأیید شود.
 
 <b>🛡 امنیت و پاک‌سازی خودکار گروه</b>
 ▫️ حذف پیام‌های دارای اشاره به محتوای بزرگسال و نامناسب
@@ -235,6 +246,7 @@ def handle_message(bot, message):
             f"سلام! به <b>MASIH GUARD BALE</b> خوش آمدی.\n"
             f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n{HELP}",
             parse_mode="HTML",
+            reply_markup=ADD_BOT_KEYBOARD,
         )
         log_action(uid, "start", "trial/access checked")
         return
@@ -289,6 +301,15 @@ def handle_message(bot, message):
             bot.send_message(chat_id, "✅ مدیر حذف شد." if removed else "این شناسه در فهرست مدیران نبود.")
         return
 
+    if text.startswith("/myid"):
+        bot.send_message(
+            chat_id,
+            f"🆔 شناسه عددی شما: <code>{html.escape(str(uid))}</code>\n"
+            "برای مالک اصلی، این مقدار را در Render در متغیر <code>BALE_OWNER_ID</code> ثبت کن؛ توکن ربات را در چت نفرست.",
+            parse_mode="HTML",
+        )
+        return
+
     if text.startswith("/status"):
         active, until = access_status(uid)
         if not active and not until:
@@ -318,7 +339,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, panel_text, parse_mode="HTML")
         return
 
-    if text.startswith("/grant_group ") and OWNER_ID and int(uid) == OWNER_ID:
+    if text.startswith("/grant_group ") and is_owner:
         parts = text.split()
         if len(parts) == 3 and parts[1].lstrip("-").isdigit() and parts[2].isdigit():
             try:
@@ -337,7 +358,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, f"👑 تعداد کاربران ثبت‌شده: <b>{count}</b>", parse_mode="HTML")
         return
 
-    if text.startswith("/grant ") and OWNER_ID and int(uid) == OWNER_ID:
+    if text.startswith("/grant ") and is_owner:
         parts = text.split()
         if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
             until = grant_access(parts[1], int(parts[2]))
