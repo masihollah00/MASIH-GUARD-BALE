@@ -131,6 +131,8 @@ def handle_private_font_message(bot, message):
 # Content moderation is applied to group messages before command handling.
 _DUPLICATES = {}
 _MOD_NOTICE = {}
+_FLOOD = {}
+_FLOOD_NOTICE = {}
 _BAD_LANGUAGE = (
     "احمق", "بی شعور", "بی‌شعور", "عوضی", "کثافت", "حرومزاده",
     "بی ادب", "بی‌ادب", "گمشو", "خفه شو", "گوه", "کسکش",
@@ -141,9 +143,9 @@ _ADULT_TERMS = (
     "برهنه", "لخت", "فیلم غیراخلاقی",
 )
 _AD_TERMS = (
-    "تبلیغ", "تبليغ", "فروش ویژه", "فروش فوری", "عضو شو", "عضو کانال",
-    "سابسکرایب", "فالو کنید", "کسب درآمد", "درآمد میلیونی",
-    "کانال من", "پیج من", "خرید و فروش", "ثبت سفارش", "پورسانت",
+    "تبلیغ", "تبليغ", "فروش ویژه", "فروش فوری", "تبلیغات رایگان",
+    "سابسکرایب کنید", "فالو کنید", "کسب درآمد تضمینی", "درآمد میلیونی",
+    "کانال من", "پیج من", "ثبت سفارش", "پورسانت ویژه",
 )
 _URL_RE = re.compile(r"(?:https?://|www\.|t\.me/|telegram\.me/|bale\.ai/|ble\.ir/)", re.I)
 
@@ -197,18 +199,30 @@ def moderate_group_content(bot, message):
         reason = "advertising"
 
     now = time.monotonic()
+    sender = message.get("from") or message.get("from_user") or {}
+    sender_id = str(sender.get("id") or "unknown")
+    cache_key = f"{chat.get('id')}:{sender_id}"
     key_text = re.sub(r"\s+", " ", normalized)
-    if reason is None and key_text and len(key_text) >= 3:
-        cache_key = str(chat.get("id"))
+    if reason is None and key_text and len(key_text) >= 5:
         previous = _DUPLICATES.get(cache_key)
-        if previous and previous[0] == key_text and now - previous[1] <= 90:
+        # Only repeated identical messages by the same sender are duplicates.
+        if previous and previous[0] == key_text and now - previous[1] <= 20:
             reason = "duplicate"
         _DUPLICATES[cache_key] = (key_text, now)
-        # Keep this cache bounded and discard stale group entries.
-        if len(_DUPLICATES) > 3000:
-            stale = [key for key, value in _DUPLICATES.items() if now - value[1] > 180]
-            for stale_key in stale:
-                _DUPLICATES.pop(stale_key, None)
+
+    if reason is None:
+        # Conservative flood threshold: rapid bursts only; normal conversations are untouched.
+        recent = [stamp for stamp in _FLOOD.get(cache_key, []) if now - stamp <= 6]
+        recent.append(now)
+        _FLOOD[cache_key] = recent
+        if len(recent) > 8:
+            reason = "flood"
+
+    # Bound process-local anti-spam caches.
+    if len(_DUPLICATES) > 4000:
+        _DUPLICATES.clear()
+    if len(_FLOOD) > 4000:
+        _FLOOD.clear()
 
     if reason is None:
         return False
@@ -219,6 +233,7 @@ def moderate_group_content(bot, message):
         "profanity": "توهین و الفاظ نامناسب",
         "advertising": "تبلیغات و لینک غیرمجاز",
         "duplicate": "پیام تکراری",
+        "flood": "ارسال پشت‌سرهم پیام‌ها",
     }
     # Avoid flooding the group with a warning for every message in a spam burst.
     notice_key = str(chat.get("id"))
