@@ -5,8 +5,9 @@ group membership, admin status, or subscription status.
 """
 import json
 
+MINES_GAME_COMMANDS = {"mines": "میدان مین"}
+
 BASIC_GAME_COMMANDS = {
-    "mines": "میدان مین",
     "tic": "دوز",
     "number": "حدس عدد",
     "word": "حدس کلمه",
@@ -39,8 +40,8 @@ def parse_game_launch(raw):
     game_id = payload.get("game")
     if not isinstance(game_id, str):
         raise ValueError("missing game identifier")
-    if game_id == "mines":
-        return "mines", BASIC_GAME_COMMANDS[game_id], game_id
+    if game_id in MINES_GAME_COMMANDS:
+        return "mines", MINES_GAME_COMMANDS[game_id], game_id
     if game_id in BASIC_GAME_COMMANDS:
         return "basic", BASIC_GAME_COMMANDS[game_id], game_id
     if game_id in MAFIA_GAME_COMMANDS:
