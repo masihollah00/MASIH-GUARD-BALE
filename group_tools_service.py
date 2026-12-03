@@ -227,13 +227,17 @@ def handle_group_tools_message(bot, message):
     actions={"پنل","پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin",
              "/setwelcomegif","/unsetwelcomegif","/setwelcometext","/resetwelcometext"}
     prefixes = ("/setwelcomegif", "/unsetwelcomegif", "/setwelcometext", "/resetwelcometext", "/setrules", "/clearrules", "/setgoodbyetext", "/resetgoodbyetext")
+    if text == "پنل": return False
     if text not in actions and not any(text == p or text.startswith(p + " ") for p in prefixes): return False
     sender=message.get("from") or message.get("from_user") or {}
     uid=sender.get("id"); chat_id=chat.get("id")
-    settings=get_group_settings(chat_id)
     if uid is None or not _admin(bot,chat_id,uid):
         _send(bot,chat_id,"⛔ فقط مدیران و مالک همین گروه اجازه استفاده از این فرمان را دارند.")
         return True
+    if any(text == p or text.startswith(p + " ") for p in prefixes):
+        settings=get_group_settings(chat_id)
+    else:
+        settings={}
     if text.startswith("/setrules"):
         value = text[len("/setrules"):].strip()
         if not value or len(value) > 3500:
