@@ -34,8 +34,8 @@ def _get(gid):
 
 def _active(chat, kind=None):
     with _db() as db:
-        if kind: row=db.execute("SELECT * FROM mg_extended_games WHERE chat_id=? AND kind=? AND state='active' ORDER BY updated DESC LIMIT 1",(str(chat),kind)).fetchone()
-        else: row=db.execute("SELECT * FROM mg_extended_games WHERE chat_id=? AND state='active' ORDER BY updated DESC LIMIT 1",(str(chat),)).fetchone()
+        if kind: row=db.execute("SELECT * FROM mg_extended_games WHERE chat_id=? AND kind=? AND state IN ('active','lobby') ORDER BY updated DESC LIMIT 1",(str(chat),kind)).fetchone()
+        else: row=db.execute("SELECT * FROM mg_extended_games WHERE chat_id=? AND state IN ('active','lobby') ORDER BY updated DESC LIMIT 1",(str(chat),)).fetchone()
     if not row:return None
     d=dict(row);d["data"]=json.loads(d["data"]);return d
 
@@ -67,7 +67,8 @@ def start_game(bot,message):
     if not kind:return False
     from moderation_service import ensure_group_trial
     if not ensure_group_trial(bot,message):return True
-    if _active(chat_id):
+    from games import _active as _base_active
+    if _active(chat_id) or _base_active(chat_id):
         _send(bot,chat_id,"⚠️ یک بازی دیگر در این گروه فعال است؛ ابتدا آن را تمام کنید.");return True
     gid=uuid.uuid4().hex[:8]
     name=sender.get("first_name") or sender.get("username") or "بازیکن"
