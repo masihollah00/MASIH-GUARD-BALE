@@ -553,7 +553,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.sent), 2)
         self.assertEqual(bot.sent[0][0][0], 987654)
         self.assertIn("/approve_payment 4321", bot.sent[0][0][1])
-        self.assertIn("۶۰٬۰۰۰", bot.sent[1][0][1])
+        self.assertIn("60,000", bot.sent[1][0][1])
 
     def test_vip_diamond_button_redeems_subscription_for_group_admin(self):
         bot = FakeBot()
@@ -567,7 +567,7 @@ class PanelNavigationTests(unittest.TestCase):
             handled = main.handle_panel_callback(bot, self.callback("vipdiamond:3", chat_type="group"))
         self.assertTrue(handled)
         redeem.assert_called_once_with(main.DB_PATH, 12345, 12345, 3)
-        self.assertTrue(any("۸۰۰" in item[0][1] for item in bot.sent))
+        self.assertTrue(any("800" in item[0][1] for item in bot.sent))
 
 
 if __name__ == "__main__":
