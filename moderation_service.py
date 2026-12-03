@@ -259,6 +259,7 @@ def handle_group_message(bot, message):
     text = (message.get("text") or "").strip()
     if not text:
         return False
+    chat_id = chat.get("id")
     normalized = _norm(text)
     alias_command = resolve_custom_alias(chat_id, text)
     if alias_command:
@@ -269,7 +270,6 @@ def handle_group_message(bot, message):
             "unmute": "رفع سکوت",
         }[alias_command]
     uid = sender.get("id")
-    chat_id = chat.get("id")
     if uid is None or chat_id is None:
         return False
 
@@ -358,7 +358,7 @@ def handle_group_message(bot, message):
             _say(bot, chat_id, f"⛔ <b>عضو مسدود شد</b>\n👤 {target_name}\n🛡️ توسط مدیر گروه.")
         elif is_unban:
             bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
-            _say(bot, chat_id, f"✅ <b>مسدودیت عضو برداشته شد</b>\\n👤 {target_name}")
+            _say(bot, chat_id, f"✅ <b>مسدودیت عضو برداشته شد</b>\n👤 {target_name}")
         elif is_kick:
             bot.ban_chat_member(chat_id, target_id)
             try:
