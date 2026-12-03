@@ -158,3 +158,35 @@ def is_bot_admin(uid):
 def list_bot_admins():
     with connect() as db:
         return db.execute("SELECT user_id,added_by,added_at,role FROM bot_admins ORDER BY added_at").fetchall()
+
+
+def get_poll_offset():
+    with connect() as db:
+        row=db.execute("SELECT value FROM settings WHERE key='bale_poll_offset'").fetchone()
+    if not row:return None
+    try:return int(row["value"])
+    except (TypeError,ValueError):return None
+
+
+def set_poll_offset(offset):
+    with connect() as db:
+        db.execute("INSERT INTO settings(key,value) VALUES('bale_poll_offset',?) "
+                   "ON CONFLICT(key) DO UPDATE SET value=excluded.value",(str(int(offset)),))
+
+
+def get_group_settings(chat_id):
+    import json
+    with connect() as db:
+        row=db.execute("SELECT settings_json FROM groups WHERE chat_id=?",(str(chat_id),)).fetchone()
+    if not row:return {}
+    try:return json.loads(row["settings_json"] or "{}")
+    except (TypeError,ValueError):return {}
+
+
+def set_group_settings(chat_id, settings):
+    import json
+    now=datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        db.execute("INSERT INTO groups(chat_id,title,owner_id,settings_json,created_at) VALUES(?,?,?,?,?) "
+                   "ON CONFLICT(chat_id) DO UPDATE SET settings_json=excluded.settings_json",
+                   (str(chat_id),"","",json.dumps(settings,ensure_ascii=False),now))
