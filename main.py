@@ -204,16 +204,16 @@ def handle_panel_callback(bot, callback):
     elif section == "account":
         active, until = access_status(uid)
         until_text = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ثبت نشده"
-        text = (f"👤 <b>حساب کاربری</b>\\nوضعیت: <b>{'فعال' if active else 'غیرفعال/پایان‌یافته'}</b>\\nاعتبار تا: <b>{until_text}</b>\\nشناسه: <code>{html.escape(str(uid))}</code>")
+        text = (f"👤 <b>حساب کاربری</b>\nوضعیت: <b>{'فعال' if active else 'غیرفعال/پایان‌یافته'}</b>\nاعتبار تا: <b>{until_text}</b>\nشناسه: <code>{html.escape(str(uid))}</code>")
         bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "games":
         from games import games_menu
         bot.send_message(chat_id, games_menu(), parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "group":
-        text = ("🛡 <b>ابزار مدیریت گروه</b>\\nروی پیام عضو ریپلای کن و یکی از فرمان‌ها را بفرست:\\n• <code>سکوت 10</code> — محدودیت ۱۰ دقیقه‌ای\\n• <code>رفع سکوت</code> — برداشتن محدودیت\\n• <code>بن</code> — مسدودسازی عضو\\n• <code>اخراج</code> — خروج عضو\\n• <code>لینک</code> — لینک دعوت\\n\\nاین عملیات فقط برای مدیر تأییدشده همان گروه و با مجوزهای لازم ربات اجرا می‌شود.")
+        text = ("🛡 <b>ابزار مدیریت گروه</b>\nروی پیام عضو ریپلای کن و یکی از فرمان‌ها را بفرست:\n• <code>سکوت 10</code> — محدودیت ۱۰ دقیقه‌ای\n• <code>رفع سکوت</code> — برداشتن محدودیت\n• <code>بن</code> — مسدودسازی عضو\n• <code>اخراج</code> — خروج عضو\n• <code>لینک</code> — لینک دعوت\n\nاین عملیات فقط برای مدیر تأییدشده همان گروه و با مجوزهای لازم ربات اجرا می‌شود.")
         bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "tools":
-        text = ("🧰 <b>ابزارهای کاربردی</b>\\n• «فونت متن دلخواه» — ۲۰۰ سبک نوشتاری\\n• «فال» — کارت تصویری سرگرمی\\n• <code>/calendar</code> — تاریخ چندگانه\\n• <code>/ping</code> — بررسی پاسخ‌گویی\\n• «هوش [پرسش]» — دستیار؛ نیازمند AI_API_KEY برای پاسخ عمومی")
+        text = ("🧰 <b>ابزارهای کاربردی</b>\n• «فونت متن دلخواه» — ۲۰۰ سبک نوشتاری\n• «فال» — کارت تصویری سرگرمی\n• <code>/calendar</code> — تاریخ چندگانه\n• <code>/ping</code> — بررسی پاسخ‌گویی\n• «هوش [پرسش]» — دستیار؛ نیازمند AI_API_KEY برای پاسخ عمومی")
         bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     elif section == "fortune":
         active, _ = access_status(uid)
@@ -223,7 +223,7 @@ def handle_panel_callback(bot, callback):
             card_path = None
             try:
                 card_path, title, fortune = create_fortune_card()
-                bot.send_photo(chat_id, card_path, caption=f"🔮 <b>فال سرگرمی | {html.escape(title)}</b>\\n『 Masih Hackring 』", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
+                bot.send_photo(chat_id, card_path, caption=f"🔮 <b>فال سرگرمی | {html.escape(title)}</b>\n『 Masih Hackring 』", parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
             except Exception:
                 log.exception("Panel fortune generation failed")
                 bot.send_message(chat_id, "🔮 فال امروز: با آرامش یک قدم کوچک و سنجیده بردار. این پیام فقط برای سرگرمی است.", reply_markup=PANEL_BACK_KEYBOARD)
@@ -244,7 +244,7 @@ def handle_panel_callback(bot, callback):
                 users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
                 groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
                 admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
-            text = (f"👑 <b>پنل مدیریت</b>\\nکاربران ثبت‌شده: <b>{users_count}</b>\\nگروه‌های ثبت‌شده: <b>{groups_count}</b>\\nمدیران ربات: <b>{admins_count}</b>\\n\\n<code>/admins</code> — فهرست مدیران\\n<code>/addadmin USER_ID</code> — افزودن مدیر\\n<code>/removeadmin USER_ID</code> — حذف مدیر\\n<code>/grant USER_ID DAYS</code> — تمدید کاربر\\n<code>/grant_group GROUP_ID DAYS</code> — تمدید گروه")
+            text = (f"👑 <b>پنل مدیریت</b>\nکاربران ثبت‌شده: <b>{users_count}</b>\nگروه‌های ثبت‌شده: <b>{groups_count}</b>\nمدیران ربات: <b>{admins_count}</b>\n\n<code>/admins</code> — فهرست مدیران\n<code>/addadmin USER_ID</code> — افزودن مدیر\n<code>/removeadmin USER_ID</code> — حذف مدیر\n<code>/grant USER_ID DAYS</code> — تمدید کاربر\n<code>/grant_group GROUP_ID DAYS</code> — تمدید گروه")
             bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=PANEL_BACK_KEYBOARD)
     return True
 
