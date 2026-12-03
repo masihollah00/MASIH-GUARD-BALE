@@ -78,6 +78,23 @@ ADD_BOT_KEYBOARD = {
         [{"text": "📢 افزودن به کانال", "url": BALE_PROFILE_URL}],
     ]
 }
+PUBLIC_PANEL_KEYBOARD = {
+    "keyboard": [[{"text": "🛡 پنل ربات"}]],
+    "resize_keyboard": True,
+    "one_time_keyboard": False,
+}
+PUBLIC_PANEL_TEXT = (
+    "🛡 <b>پنل کاربران MASIH GUARD</b>\n"
+    "━━━━━━━━━━━━━━━━━━\n"
+    "👤 /start — شروع و بررسی دسترسی\n"
+    "📚 /help — راهنمای امکانات و فرمان‌ها\n"
+    "📊 /status — وضعیت اشتراک شخصی\n"
+    "🆔 /myid — شناسه عددی شما\n"
+    "🎮 /games — فهرست بازی‌ها\n"
+    "🔮 فال — دریافت فال سرگرمی\n"
+    "🎨 فونت متن — دریافت سبک‌های نوشتاری\n\n"
+    "برای امکانات مدیریتی گروه، ربات را به گروه اضافه کنید و دسترسی‌های لازم را بدهید."
+)
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -239,6 +256,7 @@ def handle_message(bot, message):
                 chat_id,
                 "⛔ دوره رایگان ۳۰روزه شما قبلاً استفاده شده یا پایان یافته است. "
                 "برای تمدید با مالک ربات تماس بگیرید.",
+                reply_markup=PUBLIC_PANEL_KEYBOARD,
             )
             return
         bot.send_message(
@@ -248,11 +266,21 @@ def handle_message(bot, message):
             parse_mode="HTML",
             reply_markup=ADD_BOT_KEYBOARD,
         )
+        bot.send_message(
+            chat_id,
+            "برای باز کردن منوی سریع، دکمهٔ «پنل ربات» پایین صفحه را بزن یا کلمهٔ «پنل» را بفرست.",
+            reply_markup=PUBLIC_PANEL_KEYBOARD,
+        )
         log_action(uid, "start", "trial/access checked")
         return
 
     if text.startswith("/help"):
         bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=ADD_BOT_KEYBOARD)
+        bot.send_message(chat_id, "منوی سریع:", reply_markup=PUBLIC_PANEL_KEYBOARD)
+        return
+
+    if lowered in {"ربات", "پنل", "پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
+        bot.send_message(chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
@@ -321,7 +349,7 @@ def handle_message(bot, message):
 
     if text.startswith("/panel"):
         if not is_operator:
-            bot.send_message(chat_id, "این بخش مخصوص مالک و مدیران مجاز ربات است.")
+            bot.send_message(chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
             return
         panel_text = (
             "👑 <b>پنل مدیریت MASIH GUARD</b>\n"
