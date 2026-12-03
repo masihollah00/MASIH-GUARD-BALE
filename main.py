@@ -23,6 +23,7 @@ from mafia_engine import (
 )
 from moderation_service import handle_group_message, handle_private_font_message, ensure_group_trial, is_group_admin, moderate_group_content
 from assistant_service import knowledge_text, detect_mafia_start, normalize, local_answer
+from games import handle_callback as handle_games_callback, start_game as handle_games_message
 
 logging.basicConfig(
     level=logging.INFO,
@@ -476,6 +477,11 @@ def handle_message(bot, message):
         return
 
     if chat.get("type") in ("group", "supergroup"):
+        if handle_games_message(bot, message):
+            log_action(uid, "chat_game", text[:100])
+            return
+
+    if chat.get("type") in ("group", "supergroup"):
         mafia_requested = text.startswith("/mafia") or detect_mafia_start(text) or lowered in {"مافیا", "مافیای آنلاین"}
         games_requested = text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}
         if mafia_requested or games_requested:
@@ -595,7 +601,8 @@ def main():
                     try:
                         if handle_panel_callback(bot, callback):
                             continue
-                        handle_mafia_callback(bot, callback)
+                        if not handle_games_callback(bot, callback):
+                            handle_mafia_callback(bot, callback)
                     except Exception:
                         log.exception("Mafia callback handler failed")
                 message = update.get("message") or update.get("edited_message")
