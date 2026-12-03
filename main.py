@@ -38,6 +38,7 @@ from economy_market_service import init_economy_market, handle_economy_market_me
 from support_service import init_support, handle_support_message, handle_support_callback, support_panel
 from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
 from advanced_group_features import handle_alias_admin_command, run_daily_reports
+from miniapp_service import parse_game_launch
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1057,28 +1058,13 @@ def handle_message(bot, message):
     web_app_data = message.get("web_app_data") or {}
     if web_app_data:
         try:
-            payload = json.loads(str(web_app_data.get("data") or "{}"))
-            game = str(payload.get("game") or "")
-            if payload.get("action") != "launch_game":
-                bot.send_message(chat_id, "درخواست مینی‌اپ شناخته نشد.")
-                return
+            engine, game_command, game = parse_game_launch(web_app_data.get("data"))
             if chat.get("type") not in ("group", "supergroup"):
                 bot.send_message(chat_id, "🎮 برای اجرای بازی، مینی‌اپ را از دکمه‌ای که داخل گروه ارسال می‌شود باز کن.")
                 return
-            basic_games = {
-                "tic": "دوز", "number": "حدس عدد", "word": "حدس کلمه",
-                "quiz": "مسابقه", "chain": "زنجیره کلمات", "dice": "تاس",
-            }
-            advanced_games = {
-                "hokm": "حکم", "panto": "پانتومیم",
-                "draw": "نقاشی گروهی", "family": "اسم و فامیل",
-            }
             synthetic = dict(message)
-            synthetic["text"] = basic_games.get(game) or advanced_games.get(game) or ""
-            if not synthetic["text"]:
-                bot.send_message(chat_id, "این بازی در فهرست اجرایی مینی‌اپ وجود ندارد.")
-                return
-            if game in basic_games:
+            synthetic["text"] = game_command
+            if engine == "basic":
                 handle_games_message(bot, synthetic)
             else:
                 from extended_games import start_game as start_extended_game
