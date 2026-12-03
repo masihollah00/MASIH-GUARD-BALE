@@ -1,0 +1,67 @@
+import unittest
+from unittest.mock import patch
+
+from group_tools_service import handle_group_tools_message, handle_group_tools_callback
+
+
+class FakeBot:
+    def __init__(self):
+        self.sent=[]
+        self.answered=[]
+        self.pinned=[]
+    def send_message(self, chat_id, text, **kwargs):
+        self.sent.append((chat_id,text,kwargs))
+        return {"message_id":123}
+    def answer_callback(self, callback_id, text="", **kwargs):
+        self.answered.append((callback_id,text,kwargs))
+    def pin_chat_message(self, chat_id, message_id, **kwargs):
+        self.pinned.append((chat_id,message_id,kwargs))
+        return True
+
+
+class GroupToolsAccessTests(unittest.TestCase):
+    def setUp(self):
+        self.bot=FakeBot()
+        self.message={
+            "chat":{"id":-100,"type":"supergroup"},
+            "from":{"id":55,"first_name":"Admin"},
+            "text":"پنل گروه",
+        }
+
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    def test_group_admin_can_open_panel(self, _admin):
+        self.assertTrue(handle_group_tools_message(self.bot,self.message))
+        self.assertIn("پنل مدیریت گروه",self.bot.sent[0][1])
+        self.assertTrue(self.bot.sent[0][2]["reply_markup"]["inline_keyboard"])
+
+    @patch("group_tools_service.is_group_admin", return_value=False)
+    def test_regular_member_cannot_open_panel(self, _admin):
+        self.assertTrue(handle_group_tools_message(self.bot,self.message))
+        self.assertIn("فقط مدیران",self.bot.sent[0][1])
+        self.assertNotIn("reply_markup",self.bot.sent[0][2])
+
+    @patch("group_tools_service.is_group_admin", return_value=False)
+    def test_regular_member_cannot_use_tag_callback(self, _admin):
+        callback={
+            "id":"cb1","data":"gt:tag:all",
+            "from":{"id":55},
+            "message":{"chat":{"id":-100,"type":"supergroup"},"message_id":10},
+        }
+        self.assertTrue(handle_group_tools_callback(self.bot,callback))
+        self.assertTrue(self.bot.answered[0][2]["show_alert"])
+
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    def test_admin_can_pin_replied_message(self, _admin):
+        message=dict(self.message)
+        message["text"]="پین"
+        message["reply_to_message"]={"message_id":77}
+        self.assertTrue(handle_group_tools_message(self.bot,message))
+        self.assertEqual(self.bot.pinned[0][1],77)
+
+    def test_non_group_callback_is_ignored(self):
+        callback={"data":"mg:home","message":{"chat":{"id":1,"type":"private"}}}
+        self.assertFalse(handle_group_tools_callback(self.bot,callback))
+
+
+if __name__=="__main__":
+    unittest.main()
