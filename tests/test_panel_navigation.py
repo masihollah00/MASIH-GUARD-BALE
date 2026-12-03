@@ -258,6 +258,25 @@ class PanelNavigationTests(unittest.TestCase):
                 self.assertTrue(handled)
                 self.assertTrue(bot.edits, f"{section} did not render")
 
+    def test_observed_group_is_registered_for_add_group_picker(self):
+        from group_access import register_group
+        message = {"chat": {"id": -777, "type": "supergroup", "title": "گروه آزمایشی"}}
+        self.assertTrue(register_group(message))
+        with main.connect() as db:
+            row = db.execute("SELECT chat_id,title FROM groups WHERE chat_id=?", ("-777",)).fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(row["title"], "گروه آزمایشی")
+
+    def test_add_channel_page_has_profile_link_and_back_button(self):
+        bot = FakeBot()
+        with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, self.callback("add_channel"))
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.edits), 1)
+        self.assertIn("@Masihgardbot", bot.edits[0][2])
+        values = [button.get("callback_data") for row in bot.edits[0][3]["reply_markup"]["inline_keyboard"] for button in row]
+        self.assertIn("mg:home", values)
+
     def test_bottom_quick_button_is_short_persian_label(self):
         self.assertEqual(main.PUBLIC_PANEL_KEYBOARD["keyboard"][0][0]["text"], "پنل")
 
