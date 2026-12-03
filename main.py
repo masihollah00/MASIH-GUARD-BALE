@@ -1053,26 +1053,43 @@ def handle_message(bot, message):
     if chat_id is None or uid is None:
         return
 
-    # Mini-app payloads are untrusted input. Accept only a fixed game allowlist,
-    # and only launch in the group that opened the WebApp button.
+    # Mini-app payloads are untrusted. Only explicit, allowlisted actions are accepted.
     web_app_data = message.get("web_app_data") or {}
     if web_app_data:
         try:
-            engine, game_command, game = parse_game_launch(web_app_data.get("data"))
-            if chat.get("type") not in ("group", "supergroup"):
-                bot.send_message(chat_id, "🎮 برای اجرای بازی، مینی‌اپ را از دکمه‌ای که داخل گروه ارسال می‌شود باز کن.")
+            raw_payload = web_app_data.get("data")
+            if not isinstance(raw_payload, str) or len(raw_payload.encode("utf-8")) > 4096:
+                raise ValueError("invalid mini-app payload")
+            payload = json.loads(raw_payload)
+            if not isinstance(payload, dict):
+                raise ValueError("invalid mini-app action")
+            action = payload.get("action")
+            if action == "ask_assistant":
+                question = payload.get("question")
+                if not isinstance(question, str) or not question.strip() or len(question) > 1500:
+                    raise ValueError("invalid assistant question")
+                answer = ask_ai(question.strip()) if AI_API_KEY else reply_for_text(question.strip(), owner=False)
+                bot.send_message(chat_id, answer, parse_mode="HTML")
+                log_action(uid, "miniapp_assistant_question", question[:120])
                 return
-            synthetic = dict(message)
-            synthetic["text"] = game_command
-            if engine == "basic":
-                handle_games_message(bot, synthetic)
-            else:
-                from extended_games import start_game as start_extended_game
-                start_extended_game(bot, synthetic)
-            log_action(uid, "miniapp_launch_game", game)
+            if action == "launch_game":
+                if chat.get("type") not in ("group", "supergroup"):
+                    bot.send_message(chat_id, "🎮 برای اجرای بازی، مینی‌اپ را از دکمه‌ای که داخل گروه ارسال می‌شود باز کن.")
+                    return
+                engine, game_command, game = parse_game_launch(raw_payload)
+                synthetic = dict(message)
+                synthetic["text"] = game_command
+                if engine == "basic":
+                    handle_games_message(bot, synthetic)
+                else:
+                    from extended_games import start_game as start_extended_game
+                    start_extended_game(bot, synthetic)
+                log_action(uid, "miniapp_launch_game", game)
+                return
+            raise ValueError("unsupported mini-app action")
         except Exception:
-            log.exception("Mini-app game launch failed")
-            bot.send_message(chat_id, "⚠️ اجرای بازی از مینی‌اپ انجام نشد. دوباره تلاش کن.")
+            log.exception("Mini-app action failed")
+            bot.send_message(chat_id, "⚠️ درخواست مینی‌اپ انجام نشد. صفحه را دوباره باز کن و مجدداً تلاش کن.")
         return
 
     text = (message.get("text") or "").strip()
@@ -1193,7 +1210,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, HELP, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
-    if lowered in {"پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
+    if lowered in {"پنل", "پنل ربات", "ربات پنل", "پنل مدیریت", "منوی پنل", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
         send_public_panel(bot, chat_id, uid)
         return
 
@@ -1381,6 +1398,23 @@ def handle_message(bot, message):
                 if handle_mafia_message(bot, mafia_message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
+
+    # Reply to any private text, or to group messages explicitly addressed to the bot.
+    # This prevents ordinary questions from being silently dropped.
+    if not text.startswith("/"):
+        addressed_text = extract_addressed_text(message)
+        if addressed_text is not None:
+            try:
+                answer = ask_ai(addressed_text) if AI_API_KEY else reply_for_text(addressed_text, owner=is_owner)
+                bot.send_message(chat_id, answer, parse_mode="HTML")
+                log_action(uid, "assistant_reply", addressed_text[:150])
+            except Exception:
+                log.exception("Assistant response delivery failed")
+                try:
+                    bot.send_message(chat_id, "پیامت دریافت شد؛ پاسخ‌گو موقتاً با خطا روبه‌رو شده است. دوباره تلاش کن.")
+                except Exception:
+                    log.exception("Fallback assistant reply delivery failed")
+            return
 
     # Only recognized commands and active game actions are handled below.
     active, _ = access_status(uid)
