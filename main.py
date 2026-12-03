@@ -162,6 +162,7 @@ PUBLIC_PANEL_TEXT = (
 PANEL_INLINE_KEYBOARD = {
     "inline_keyboard": [
         [{"text": "👤 حساب کاربری", "callback_data": "mg:account"}, {"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
+        [{"text": "💎 فروشگاه اشتراک", "callback_data": "mg:plans"}],
         [{"text": "🛡️ مدیریت گروه", "callback_data": "mg:group"}, {"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
         [{"text": "✍️ ۲۰۰ سبک نوشتاری", "callback_data": "mg:fonts"}, {"text": "🎧 مرکز رسانه", "callback_data": "mg:media"}],
         [{"text": "📢 مدیریت کانال", "callback_data": "mg:channel"}, {"text": "🚪 محافظ ورود", "callback_data": "mg:entry"}],
@@ -967,6 +968,16 @@ def handle_panel_callback(bot, callback):
         )
     elif section == "commands":
         show(HELP, PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "plans":
+        show(
+            "💎 <b>فروشگاه اشتراک MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
+            "خرید با الماس گروه: یک ماه ۴۰۰، دو ماه ۶۰۰، سه ماه ۸۰۰ الماس؛ تا ۱۲ ماه، هر ماه اضافه ۲۰۰ الماس بیشتر.\n"
+            "در گروه: <code>/buydiamonds 1</code> تا <code>/buydiamonds 12</code>\n\n"
+            "خرید نقدی زرین‌پال: ۳۰ روز ۳۰٬۰۰۰، ۶۰ روز ۶۰٬۰۰۰، ۹۰ روز ۹۰٬۰۰۰ تومان.\n"
+            "در گروه: <code>/buy 1</code>، <code>/buy 2</code> یا <code>/buy 3</code>\n"
+            "فقط مالک یا مدیر تأییدشده گروه می‌تواند خرید را انجام دهد. الماس اعتبار مجازی است و برداشت نقدی یا شرط‌بندی ندارد.",
+            PANEL_BACK_KEYBOARD, "HTML",
+        )
     elif section == "account":
         active, until = access_status(uid)
         until_text = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ثبت نشده"
