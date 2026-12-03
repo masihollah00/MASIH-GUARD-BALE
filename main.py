@@ -36,6 +36,9 @@ from group_controls import handle_group_control_message
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from global_platform import init_platform_db
+from enterprise_platform import (
+    init_enterprise_db, enterprise_snapshot, list_incidents, list_audit, feature_catalog,
+)
 from global_features import (
     init_global_features_db, record_global_message, global_stats, leaderboard,
     toggle_ai_memory, ai_memory_enabled, get_ai_context, save_ai_exchange,
@@ -133,6 +136,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "🔞 محافظ محتوای گروه", "callback_data": "mg:moderation"}, {"text": "🤖 گفت‌وگو با ربات", "callback_data": "mg:assistant"}],
         [{"text": "🧠 MASIH AI پیشرفته", "callback_data": "mg:ai_global"}],
         [{"text": "🌐 مرکز هوشمند جهانی", "callback_data": "mg:global_center"}],
+        [{"text": "🏛️ مرکز فرماندهی سازمانی GLOBAL", "callback_data": "mg:enterprise"}],
         [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}, {"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}],
         [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "👑 پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "📋 فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
@@ -822,6 +826,96 @@ def handle_panel_callback(bot, callback):
                 "ℹ️ این گزارش سلامت polling را نشان می‌دهد؛ تضمین uptime وابسته به هاست و شبکه است.",
                 PANEL_BACK_KEYBOARD, "HTML",
             )
+    elif section == "enterprise":
+        if not is_owner:
+            show("⛔ مرکز فرماندهی سراسری فقط در اختیار سازنده اصلی است.")
+        else:
+            metrics = enterprise_snapshot()
+            rows = [
+                [{"text": "📊 نمای کلی سازمانی", "callback_data": "mg:enterprise_overview"}],
+                [{"text": "🚨 رخدادهای عملیاتی", "callback_data": "mg:enterprise_incidents"},
+                 {"text": "🧾 ممیزی و رویدادها", "callback_data": "mg:enterprise_audit"}],
+                [{"text": "🧩 کاتالوگ ۵۰ قابلیت", "callback_data": "mg:enterprise_catalog"}],
+                [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+            ]
+            show(
+                "🏛️ <b>MASIH GUARD | GLOBAL ENTERPRISE COMMAND</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏢 سازمان‌های ثبت‌شده: <b>{metrics['tenants']}</b>\n"
+                f"🚨 رخدادهای باز: <b>{metrics['incidents_open']}</b>\n"
+                f"⏳ درخواست‌های تأیید: <b>{metrics['approvals']}</b>\n"
+                f"📥 وظایف صف: <b>{metrics['queue_pending']}</b>\n"
+                f"📡 رویدادهای ثبت‌شده: <b>{metrics['events']}</b>\n"
+                "این مرکز به دیتابیس سازمانی متصل است؛ داده‌ای که ثبت نشده باشد به‌صورت ساختگی نمایش داده نمی‌شود.",
+                {"inline_keyboard": rows}, "HTML",
+            )
+    elif section == "enterprise_overview":
+        if not is_owner:
+            show("⛔ دسترسی فقط برای سازنده اصلی مجاز است.")
+        else:
+            metrics = enterprise_snapshot()
+            show(
+                "📊 <b>گزارش زنده هسته سازمانی</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏢 سازمان‌ها: <b>{metrics['tenants']}</b>\n"
+                f"🚨 رخدادهای حل‌نشده: <b>{metrics['incidents_open']}</b>\n"
+                f"⏳ تأییدهای در انتظار: <b>{metrics['approvals']}</b>\n"
+                f"📥 وظایف در صف/درحال اجرا: <b>{metrics['queue_pending']}</b>\n"
+                f"📡 رویدادهای ممیزی‌شده: <b>{metrics['events']}</b>\n"
+                f"🧾 رکوردهای ممیزی: <b>{metrics['audit']}</b>\n"
+                "ℹ️ صفر بودن شمارنده به معنی خطا نیست؛ یعنی هنوز داده‌ای برای آن بخش ثبت نشده است.",
+                PANEL_BACK_KEYBOARD, "HTML",
+            )
+    elif section == "enterprise_incidents":
+        if not is_owner:
+            show("⛔ دسترسی فقط برای سازنده اصلی مجاز است.")
+        else:
+            rows = list_incidents(limit=12)
+            lines = ["🚨 <b>مرکز رخدادهای سازمانی</b>", "━━━━━━━━━━━━━━━━━━━━"]
+            if not rows:
+                lines.append("هنوز رخداد عملیاتی ثبت نشده است.")
+            for item in rows:
+                lines.append(
+                    f"#{int(item['id'])} | <b>{html.escape(str(item['severity']))}</b> | "
+                    f"{html.escape(str(item['status']))}\n"
+                    f"{html.escape(str(item['title'])[:100])}\n"
+                    f"<code>{html.escape(str(item['created_at'])[:19])}</code>"
+                )
+            show("\n".join(lines), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "enterprise_audit":
+        if not is_owner:
+            show("⛔ دسترسی فقط برای سازنده اصلی مجاز است.")
+        else:
+            rows = list_audit(limit=12)
+            lines = ["🧾 <b>دفتر ممیزی سازمانی</b>", "━━━━━━━━━━━━━━━━━━━━"]
+            if not rows:
+                lines.append("هنوز رویدادی در هسته سازمانی ثبت نشده است.")
+            for item in rows:
+                lines.append(
+                    f"#{int(item['id'])} | <b>{html.escape(str(item['action_key']))}</b>\n"
+                    f"بازیگر: <code>{html.escape(str(item['actor_id']))}</code>\n"
+                    f"{html.escape(str(item['detail'])[:100])} | {html.escape(str(item['created_at'])[:19])}"
+                )
+            show("\n".join(lines), PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "enterprise_catalog":
+        if not is_owner:
+            show("⛔ دسترسی فقط برای سازنده اصلی مجاز است.")
+        else:
+            catalog = feature_catalog()
+            areas = {}
+            for item in catalog:
+                areas[item["area"]] = areas.get(item["area"], 0) + 1
+            labels = {
+                "command": "مرکز فرماندهی",
+                "customers": "مدیریت مشتریان",
+                "intelligence": "تحلیل هوشمند",
+                "infrastructure": "زیرساخت و صف",
+                "integrations": "API و یکپارچه‌سازی",
+                "global_special": "۱۰ قابلیت ویژه GLOBAL",
+            }
+            lines = ["🧩 <b>کاتالوگ ۵۰ قابلیت سازمانی</b>", "━━━━━━━━━━━━━━━━━━━━"]
+            lines.extend(f"▫️ {labels.get(key,key)}: <b>{count}</b> قابلیت" for key,count in areas.items())
+            lines.append("ثبت در کاتالوگ به معنی فعال‌بودن کامل نیست؛ وضعیت هر ماژول باید پس از اتصال سرویس و تست انتها‌به‌انتها تأیید شود.")
+            show("\n".join(lines), PANEL_BACK_KEYBOARD, "HTML")
     elif section == "moderation":
         show(
             "محافظ محتوای گروه\n━━━━━━━━━━━━━━━━━━\n"
@@ -1561,6 +1655,10 @@ def main():
         init_platform_db()
     except Exception:
         log.exception("Could not initialize additive GLOBAL platform tables")
+    try:
+        init_enterprise_db()
+    except Exception:
+        log.exception("Could not initialize additive enterprise control-plane tables")
     try:
         init_billing_db(DB_PATH)
     except Exception:
