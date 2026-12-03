@@ -79,7 +79,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.edits), 1)
         self.assertEqual(bot.sent, [])
         self.assertEqual(bot.edits[0][0:2], (12345, 77))
-        self.assertIn("دستیار فارسی", bot.edits[0][2])
+        self.assertIn("پاسخ‌گوی داخلی", bot.edits[0][2])
         self.assertEqual(bot.acknowledged, ["callback-1"])
 
     def test_home_returns_to_same_message(self):
@@ -173,7 +173,7 @@ class PanelNavigationTests(unittest.TestCase):
             handled = main.handle_panel_callback(bot, self.callback("assistant", chat_type="group"))
         self.assertTrue(handled)
         self.assertEqual(len(bot.edits), 1)
-        self.assertIn("دستیار فارسی", bot.edits[0][2])
+        self.assertIn("پاسخ‌گوی داخلی", bot.edits[0][2])
 
     def test_other_group_member_cannot_control_panel(self):
         bot = FakeBot()
