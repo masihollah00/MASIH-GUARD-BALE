@@ -1179,6 +1179,7 @@ def handle_message(bot, message):
 
 
 def main():
+    global SHUTDOWN_REQUESTED
     if not TOKEN:
         raise SystemExit(
             "خطا: متغیر محیطی BALE_BOT_TOKEN تنظیم نشده است؛ "
