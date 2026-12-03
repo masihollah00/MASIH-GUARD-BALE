@@ -360,6 +360,35 @@ def send_public_panel(bot, chat_id, controller_id=None):
         log.error("Bale sendMessage returned no message_id; panel message state was not saved")
 
 
+
+def reject_non_controller_panel_callback(bot, callback):
+    """Protect every interactive button attached to the active panel message."""
+    message = callback.get("message") or {}
+    chat = message.get("chat") or {}
+    chat_id = chat.get("id")
+    message_id = message.get("message_id")
+    actor = callback.get("from") or callback.get("from_user") or callback.get("user") or {}
+    uid = actor.get("id")
+    if chat_id is None or message_id is None:
+        return False
+    active_message_id, _ = _load_panel_state(chat_id)
+    if active_message_id is None or str(active_message_id) != str(message_id):
+        return False
+    controller_id = _load_panel_owner(chat_id)
+    if controller_id is not None and uid is not None and str(uid) == str(controller_id):
+        return False
+    callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
+    if callback_id:
+        try:
+            bot.answer_callback(
+                callback_id,
+                "فقط کاربری که پنل را باز کرده اجازه استفاده از دکمه‌های آن را دارد.",
+                show_alert=True,
+            )
+        except Exception:
+            log.debug("Could not reject unauthorized panel interaction", exc_info=True)
+    return True
+
 def handle_panel_callback(bot, callback):
     """Navigate the panel by editing its existing message; never stack menu messages."""
     data = str(callback.get("data") or "")
@@ -1090,6 +1119,8 @@ def main():
                         # Panel callbacks must be authorized against their opener
                         # before any unrelated group-entry gate can consume them.
                         if handle_panel_callback(bot, callback):
+                            continue
+                        if reject_non_controller_panel_callback(bot, callback):
                             continue
                         if callback_chat.get("type") in ("group", "supergroup") and check_member_access(
                             bot, {"chat": callback_chat, "from": callback_actor}
