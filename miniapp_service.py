@@ -25,6 +25,7 @@ PARTY_GAME_COMMANDS = {
     "quizbattle": "چالش دانستنی",
     "memory": "چالش حافظه",
 }
+MAFIA_GAME_COMMANDS = {"mafia": "/mafia"}
 
 
 def parse_game_launch(raw):
@@ -46,4 +47,6 @@ def parse_game_launch(raw):
         return "advanced", ADVANCED_GAME_COMMANDS[game_id], game_id
     if game_id in PARTY_GAME_COMMANDS:
         return "party", PARTY_GAME_COMMANDS[game_id], game_id
+    if game_id in MAFIA_GAME_COMMANDS:
+        return "mafia", MAFIA_GAME_COMMANDS[game_id], game_id
     raise ValueError("game is not available")
