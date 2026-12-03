@@ -101,7 +101,7 @@ def handle_group_control_message(bot, message):
     if action in ("all_on","all_off"):
         flags={name:(action=="all_on") for name in RULES}
         _save_flags(chat_id,flags)
-        _send(bot,chat_id,"✅ همه ۲۵ فیلتر محافظت "+("فعال شدند." if action=="all_on" else "غیرفعال شدند."))
+        _send(bot,chat_id,f"✅ همه {len(RULES)} فیلتر محافظت "+("فعال شدند." if action=="all_on" else "غیرفعال شدند."))
         return True
     flags[key]=(action=="on")
     _save_flags(chat_id,flags)
