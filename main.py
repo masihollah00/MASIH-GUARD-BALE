@@ -1013,6 +1013,15 @@ def handle_message(bot, message):
             elif engine == "advanced":
                 from extended_games import start_game as start_extended_game
                 start_extended_game(bot, synthetic)
+            elif engine == "mafia":
+                sender_username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
+                owner = bool((OWNER_ID and str(uid) == str(OWNER_ID)) or (OWNER_USERNAME and sender_username == OWNER_USERNAME))
+                group_admin = is_group_admin(bot, chat_id, uid)
+                if not (owner or is_bot_admin(uid) or group_admin is True):
+                    bot.send_message(chat_id, "⛔ شروع اتاق مافیا از مینی‌اپ فقط برای مالک ربات یا مدیر گروه مجاز است.")
+                    return
+                synthetic["text"] = "/mafia"
+                handle_mafia_message(bot, synthetic)
             else:
                 handle_party_game_message(bot, synthetic)
             log_action(uid, "miniapp_launch_game", game)
