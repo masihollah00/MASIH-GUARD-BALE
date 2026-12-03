@@ -80,7 +80,7 @@ def market_one(q):
         try:
             r=http.get("https://api.coingecko.com/api/v3/simple/price",params={"ids":coin,"vs_currencies":"usd","include_24hr_change":"true"},timeout=10)
             r.raise_for_status(); d=r.json()[coin]; p=d["usd"]; ch=d.get("usd_24h_change")
-            return f"📈 <b>{symbol}</b>\nقیمت: <code>{float(p):,.8f} USD</code>\nتغییر ۲۴ساعت: <b>{float(ch):+.2f}٪</b>\nمنبع: CoinGecko | {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
+            return f"📈 <b>{symbol}</b>\nقیمت: <code>{float(p):,.8f} USD</code>\nتغییر ۲۴ساعت: <b>{(float(ch) if ch is not None else 0.0):+.2f}٪</b>\nمنبع: CoinGecko | {datetime.now(timezone.utc):%Y-%m-%d %H:%M UTC}"
         except Exception:
             return "⚠️ منبع قیمت رمزارز فعلاً پاسخ نمی‌دهد؛ عدد حدسی نمایش داده نمی‌شود."
     if key in {"gold","طلا","طلای جهانی","xau"}:
@@ -193,7 +193,7 @@ def handle_economy_market_message(bot,message):
         with db() as x:
             rows=x.execute("SELECT id,user_id,days,price,created_at FROM mg_vip_orders WHERE status='pending' ORDER BY id LIMIT 25").fetchall()
         lines=[f"#{r['id']} | کاربر {r['user_id']} | {r['days']} روز | {r['price']:,} تومان | {r['created_at'][:16]}" for r in rows]
-        send(bot,chat_id,"📋 <b>درخواست‌های VIP در انتظار</b>\\n"+("\\n".join(lines) if lines else "درخواست بازی وجود ندارد.")+"\\n\\nتأیید: /vipapprove ID")
+        send(bot,chat_id,"📋 <b>درخواست‌های VIP در انتظار</b>\\n"+("\\n".join(lines) if lines else "درخواستی وجود ندارد.")+"\\n\\nتأیید: /vipapprove ID")
         return True
     if text.startswith("/vipreject "):
         if not is_owner:
