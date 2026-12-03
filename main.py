@@ -1003,7 +1003,7 @@ def ask_ai(question):
         answer = data["choices"][0]["message"]["content"].strip()
         if not answer:
             raise ValueError("Empty AI response")
-        return "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + answer[:3800]
+        return "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + html.escape(answer[:3800])
     except Exception:
         log.exception("AI assistant request failed")
         return "⚠️ دستیار در حال حاضر نتوانست پاسخ بگیرد. کمی بعد دوباره امتحان کنید."
