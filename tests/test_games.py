@@ -47,11 +47,29 @@ class GamesTests(unittest.TestCase):
         self.assertEqual(save.call_args.args[3],"finished")
         self.assertIn("پاسخ درست",self.bot.sent[-1][1])
 
-    def test_catalog_only_titles_are_not_advertised_as_playable(self):
+    def test_games_menu_has_clickable_buttons_for_real_games(self):
         menu=games.games_menu()
-        self.assertIn("بازی‌های قابل اجرا",menu)
-        self.assertNotIn("🃏 حکم",menu)
-        self.assertNotIn("🎭 پانتومیم",menu)
+        keyboard=games.games_keyboard()
+        self.assertIn("مرکز بازی‌های MASIH GUARD",menu)
+        callbacks=[button["callback_data"] for row in keyboard for button in row]
+        for kind in ("tic","number","word","quiz","chain","dice"):
+            self.assertIn("gm:start:"+kind,callbacks)
+        self.assertNotIn("gm:start:mafia",callbacks)
+        labels=[button["text"] for row in keyboard for button in row]
+        self.assertFalse(any("حکم" in label or "پانتومیم" in label for label in labels))
+
+    def test_start_button_dispatches_game_in_group(self):
+        callback={
+            "data":"gm:start:tic",
+            "id":"cb-start",
+            "from":{"id":11,"first_name":"Tester"},
+            "message":{"chat":{"id":-1001,"type":"supergroup"}},
+        }
+        with patch.object(games,"start_game",return_value=True) as start:
+            self.assertTrue(games.handle_callback(self.bot,callback))
+        self.assertEqual(start.call_args.args[1]["text"],"دوز")
+        self.assertEqual(start.call_args.args[1]["chat"]["id"],-1001)
+
 
 
 if __name__=="__main__":
