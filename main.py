@@ -879,11 +879,15 @@ def handle_message(bot, message):
                 reply_markup=PUBLIC_PANEL_KEYBOARD,
             )
             return
+        start_access_text = (
+            f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n"
+            if until else "دسترسی مالک اصلی: <b>فعال</b>\n\n"
+        )
         bot.send_message(
             chat_id,
             f"سلام! به <b>{html.escape(BOT_DISPLAY_NAME)}</b> خوش آمدی.\n"
-            (f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n" if until else "دسترسی مالک اصلی: <b>فعال</b>\n\n")
-            "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن.",
+            + start_access_text
+            + "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن.",
             parse_mode="HTML",
             reply_markup=PUBLIC_PANEL_KEYBOARD,
         )
