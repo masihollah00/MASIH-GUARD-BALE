@@ -1029,7 +1029,12 @@ def handle_message(bot, message):
 
     # A bare "ربات" is a conversational call; panel commands stay explicit.
     if lowered in {"ربات", "ربات جونم", "ربات کجایی"}:
-        bot.send_message(chat_id, "جونم مسیح! 😎🔥 چی می‌خوای؟ بگو ببینم چه کاری برات انجام بدم.")
+        call_reply = (
+            "جونم مسیح! 😎🔥 چی می‌خوای؟ بگو ببینم چه کاری برات انجام بدم."
+            if is_owner else
+            "جانم! 🤖 بفرمایید، چه کمکی از دستم برمی‌آید؟"
+        )
+        bot.send_message(chat_id, call_reply)
         return
 
     if lowered in {"پنل", "پنل ربات", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
