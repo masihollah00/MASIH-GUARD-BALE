@@ -642,6 +642,18 @@ def handle_panel_callback(bot, callback):
                 f"<code>/reject_payment {request_id}</code>"
             )
             bot.send_message(OWNER_ID, owner_text, parse_mode="HTML")
+        except Exception:
+            log.exception("VIP owner notification failed")
+            if request_id is not None:
+                try:
+                    cancel_undelivered_request(DB_PATH, request_id)
+                except Exception:
+                    log.exception("Could not mark undelivered VIP request")
+            bot.send_message(chat_id, "⚠️ ارسال درخواست به پیوی سازنده انجام نشد. از مسیر ارتباط با سازنده در فروشگاه VIP پیام بده.")
+            return True
+
+        log_action(uid, "owner_payment_request_created", f"request={request_id} group={chat_id} months={months} amount={plan['amount_toman']}")
+        try:
             bot.send_message(
                 chat_id,
                 f"💎 درخواست VIP #{request_id} برای سازنده ارسال شد.\n"
@@ -649,15 +661,8 @@ def handle_panel_callback(bot, callback):
                 "هماهنگی و پرداخت فقط در پیوی سازنده انجام می‌شود. فعال‌سازی پس از تأیید دستی مالک است.\n"
                 "درگاه و لینک پرداخت خودکار وجود ندارد."
             )
-            log_action(uid, "owner_payment_request_created", f"request={request_id} group={chat_id} months={months} amount={plan['amount_toman']}")
         except Exception:
-            log.exception("VIP private payment request delivery failed")
-            if request_id is not None:
-                try:
-                    cancel_undelivered_request(DB_PATH, request_id)
-                except Exception:
-                    log.exception("Could not mark undelivered VIP request")
-            bot.send_message(chat_id, "⚠️ ارسال درخواست به پیوی سازنده انجام نشد. از مسیر ارتباط با سازنده در فروشگاه VIP پیام بده.")
+            log.exception("Buyer notification failed after owner received VIP request")
         return True
 
     if data.startswith("mg:vipdiamond:"):
@@ -1500,6 +1505,7 @@ def handle_message(bot, message):
             return
         months = int(parts[1])
         plan = OWNER_PAYMENT_PLANS[months]
+        request_id = None
         try:
             request_id = create_owner_payment_request(DB_PATH, uid, chat_id, months)
             owner_text = (
@@ -1514,6 +1520,18 @@ def handle_message(bot, message):
                 "برای رد درخواست: <code>/reject_payment " + str(request_id) + "</code>"
             )
             bot.send_message(OWNER_ID, owner_text, parse_mode="HTML")
+        except Exception:
+            log.exception("Could not create or deliver owner payment request")
+            if request_id is not None:
+                try:
+                    cancel_undelivered_request(DB_PATH, request_id)
+                except Exception:
+                    log.exception("Could not mark undelivered owner payment request")
+            bot.send_message(chat_id, "⚠️ درخواست به پیوی سازنده ارسال نشد. از طریق پیوی @masih_Hack هماهنگ کن.")
+            return
+
+        log_action(uid, "owner_payment_request_created", f"request={request_id} group={chat_id} months={months} amount={plan['amount_toman']}")
+        try:
             bot.send_message(
                 chat_id,
                 f"✅ درخواست اشتراک #{request_id} برای سازنده ارسال شد.\n"
@@ -1522,10 +1540,8 @@ def handle_message(bot, message):
                 "پس از بررسی پرداخت، سازنده اشتراک را دستی فعال می‌کند.\n"
                 "هیچ لینک پرداخت یا درگاه خودکاری در ربات وجود ندارد."
             )
-            log_action(uid, "owner_payment_request_created", f"request={request_id} group={chat_id} months={months} amount={plan['amount_toman']}")
         except Exception:
-            log.exception("Could not create or deliver owner payment request")
-            bot.send_message(chat_id, "⚠️ درخواست ساخته نشد یا پیام به سازنده نرسید. لطفاً از طریق پیوی @masih_Hack هماهنگ کن.")
+            log.exception("Buyer notification failed after owner received payment request")
         return
 
     if text.startswith("/approve_payment") or text.startswith("/reject_payment"):
