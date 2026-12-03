@@ -261,7 +261,7 @@ class PanelNavigationTests(unittest.TestCase):
         message = {
             "text": "سلام چطوری",
             "chat": {"id": 12345, "type": "private"},
-            "from": {"id": 12345, "username": "regular_user"},
+            "from": {"id": 12345, "username": "masih_Hack"},
         }
         with patch("main.upsert_user"), patch("main.record_new_members"), \
              patch("main.moderate_group_content", return_value=False), \
