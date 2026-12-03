@@ -680,11 +680,13 @@ def main():
     offset = get_poll_offset()
     HEALTH_STATE["last_poll"] = time.monotonic()
     log.info("MASIH GUARD BALE polling started (saved offset=%s)", offset)
+    retry_delay = 2
     while True:
         try:
             updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
             HEALTH_STATE["last_poll"] = time.monotonic()
             HEALTH_STATE["last_error"] = ""
+            retry_delay = 2
             for update in updates:
                 next_offset = int(update.get("update_id", 0)) + 1
                 callback = update.get("callback_query")
@@ -731,8 +733,9 @@ def main():
             break
         except Exception as exc:
             HEALTH_STATE["last_error"] = str(exc)[:300]
-            log.exception("Polling error: %s", exc)
-            time.sleep(4)
+            log.exception("Polling error: %s; retrying in %s seconds", exc, retry_delay)
+            time.sleep(retry_delay)
+            retry_delay = min(60, retry_delay * 2)
 
 
 if __name__ == "__main__":
