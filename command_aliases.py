@@ -136,7 +136,7 @@ def translate_persian_command(text):
         if phrase.endswith(" "):
             if normalized == key or normalized.startswith(key + " "):
                 tail = normalized[len(key):].strip().translate(_TRANSLATION)
-                return command + (" " + tail if tail else "")
+                return command.rstrip() + (" " + tail if tail else "")
         elif normalized == key:
             return command
     return raw
