@@ -114,7 +114,7 @@ def panel_content(section,uid):
         with db() as x: wallet(x,uid); b=balance(x,uid)
         return (f"💎 <b>MASIH DIAMOND</b>\n━━━━━━━━━━━━━━━━━━━━\nموجودی: <b>{b:,} الماس</b>\n"
                 "🎁 شروع اول: ۵۰ | 👥 دعوت موفق: ۵۰ | 📅 روزانه: ۵\n"
-                "فرمان‌ها: /diamonds، /daily، /referral، /diamondhistory\nهدیه مالک: /gift USER_ID AMOUNT")
+                "فرمان‌ها: /diamonds، /daily، /referral، /diamondhistory، /diamondtop\nخرید VIP: /buyvip 30، /buyvip 60، /buyvip 90\nهدیه مالک: /gift USER_ID AMOUNT | انتقال: /tip USER_ID AMOUNT")
     if section=="vip": return vip_text()
     if section=="market": return market_all()
     return "بخش معتبر نیست."
@@ -145,7 +145,7 @@ def handle_economy_market_message(bot,message):
         username=os.getenv("BALE_BOT_PUBLIC_USERNAME","Masihgardbot").lstrip("@")
         send(bot,chat_id,f"👥 لینک دعوت اختصاصی:\n<code>https://ble.ir/{html.escape(username)}?start=ref_{uid}</code>\nهر کاربر جدید فقط یک‌بار ۵۰ الماس برای معرف می‌آورد."); return True
     if text=="/diamondhistory":
-        labels={"first_start":"شروع","successful_referral":"دعوت","daily_reward":"روزانه","owner_gift":"هدیه مالک","user_transfer_in":"دریافت","user_transfer_out":"ارسال"}
+        labels={"first_start":"شروع","successful_referral":"دعوت","daily_reward":"روزانه","owner_gift":"هدیه مالک","user_transfer_in":"دریافت","user_transfer_out":"ارسال","vip_purchase":"خرید VIP","vip_purchase_refund":"بازگشت خرید VIP"}
         with db() as x: rows=x.execute("SELECT amount,reason,created_at FROM mg_diamond_ledger WHERE user_id=? ORDER BY id DESC LIMIT 8",(str(uid),)).fetchall()
         lines=[f"• {r['amount']:+} 💎 | {labels.get(r['reason'],r['reason'])} | {r['created_at'][:16]}" for r in rows] or ["تراکنشی ثبت نشده."]
         send(bot,chat_id,"📜 <b>تاریخچه الماس</b>\n"+"\n".join(lines)); return True
