@@ -1230,13 +1230,16 @@ def handle_message(bot, message):
             referral_code = start_parts[1].strip()
             if referral_code.casefold().startswith("ref_"):
                 referral_code = referral_code[4:]
-            referral_result = redeem_referral(uid, referral_code)
-            if referral_result.get("ok"):
-                referral_notice = "\n🎁 دعوت شما ثبت شد؛ ۳۰ روز اعتبار به دعوت‌کننده افزوده شد."
-                try:
-                    bot.send_message(referral_result["referrer_id"], "🎉 دعوت معتبر ثبت شد و ۳۰ روز اعتبار به حساب شما اضافه شد.")
-                except Exception:
-                    log.info("Referral inviter notification could not be delivered")
+            try:
+                referral_result = redeem_referral(uid, referral_code)
+                if referral_result.get("ok"):
+                    referral_notice = "\n🎁 دعوت شما ثبت شد؛ ۳۰ روز اعتبار به دعوت‌کننده افزوده شد."
+                    try:
+                        bot.send_message(referral_result["referrer_id"], "🎉 دعوت معتبر ثبت شد و ۳۰ روز اعتبار به حساب شما اضافه شد.")
+                    except Exception:
+                        log.info("Referral inviter notification could not be delivered")
+            except Exception:
+                log.exception("Referral redemption failed; continuing normal /start flow")
         if is_owner:
             active, until = True, None
         else:
