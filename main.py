@@ -1299,6 +1299,28 @@ def handle_panel_callback(bot, callback):
             )
     return True
 
+def send_admin_welcome(bot, user_id, first_name=""):
+    """Send a private Persian appointment greeting; caller handles delivery fallback."""
+    display_name = html.escape(str(first_name or "").strip()[:80] or "مدیر ارجمند")
+    welcome = (
+        "𖤐 <b>به جمع مدیران MASIH GUARD خوش آمدید</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"جناب/سرکار <b>{display_name}</b>،\n"
+        "با تصمیم مالک اصلی، دسترسی مدیریت ربات برای حساب شما فعال شد.\n\n"
+        "👑 <b>جایگاه:</b> مدیر ربات\n"
+        f"🆔 <b>شناسه کاربری:</b> <code>{html.escape(str(user_id))}</code>\n"
+        "🛡 <b>مسئولیت:</b> استفاده مسئولانه از ابزارهای مدیریتی و رعایت حقوق کاربران\n\n"
+        "برای مشاهده راهنما، ربات را باز کنید و «راهنما» را بفرستید.\n"
+        "『 Masih Hackring 』"
+    )
+    try:
+        bot.send_message(user_id, welcome, parse_mode="HTML")
+        return True
+    except Exception:
+        log.info("Could not deliver private bot-admin welcome to user %s", user_id, exc_info=True)
+        return False
+
+
 def send_calendar(bot, chat_id):
     caption = format_today()
     try:
@@ -1732,9 +1754,28 @@ def handle_message(bot, message):
             bot.send_message(chat_id, "مالک اصلی از قبل بالاترین سطح دسترسی را دارد.")
             return
         if command == "/addadmin":
+            if is_bot_admin(target_id):
+                bot.send_message(
+                    chat_id,
+                    f"ℹ️ شناسه <code>{html.escape(target_id)}</code> از قبل در فهرست مدیران ربات ثبت شده است.",
+                    parse_mode="HTML",
+                )
+                return
             add_bot_admin(target_id, uid)
             log_action(uid, "add_bot_admin", target_id)
-            bot.send_message(chat_id, f"✅ مدیر ربات با شناسه <code>{html.escape(target_id)}</code> اضافه شد.", parse_mode="HTML")
+            delivered = send_admin_welcome(
+                bot,
+                target_id,
+                replied_user.get("first_name") or replied_user.get("name") or "",
+            )
+            confirmation = (
+                f"👑 مدیر جدید با شناسه <code>{html.escape(target_id)}</code> با موفقیت منصوب شد."
+            )
+            if delivered:
+                confirmation += "\n✉️ پیام تبریک خصوصی برای مدیر جدید ارسال شد."
+            else:
+                confirmation += "\n⚠️ پیام خصوصی ارسال نشد؛ کاربر باید ابتدا پیوی ربات را باز کند و «شروع» را بزند."
+            bot.send_message(chat_id, confirmation, parse_mode="HTML")
         else:
             removed = remove_bot_admin(target_id)
             log_action(uid, "remove_bot_admin", target_id)
