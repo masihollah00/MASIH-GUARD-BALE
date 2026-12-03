@@ -464,5 +464,31 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertIn("دسترسی مالک اصلی", bot.sent[0][0][1])
 
 
+    def test_back_pops_one_page_at_a_time_through_nested_sections(self):
+        bot = FakeBot()
+        callback = self.callback("assistant")
+        with patch("main.is_bot_admin", return_value=False):
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+
+            callback["id"] = "callback-commands"
+            callback["data"] = "mg:commands"
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+            self.assertEqual(main.PANEL_MESSAGE_SECTIONS["12345"], "commands")
+
+            callback["id"] = "callback-back-1"
+            callback["data"] = "mg:back"
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+            self.assertEqual(main.PANEL_MESSAGE_SECTIONS["12345"], "assistant")
+            self.assertIn("پاسخ‌گوی داخلی", bot.edits[-1][2])
+
+            callback["id"] = "callback-back-2"
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+            self.assertEqual(main.PANEL_MESSAGE_SECTIONS["12345"], "home")
+            self.assertEqual(bot.edits[-1][2], main.PUBLIC_PANEL_TEXT)
+
+        self.assertEqual(len(bot.sent), 0)
+        self.assertTrue(all(edit[1] == 77 for edit in bot.edits))
+
+
 if __name__ == "__main__":
     unittest.main()
