@@ -1,0 +1,99 @@
+"""Offline, rule-based conversation replies for MASIH GUARD.
+
+This module is the bot's own deterministic responder. It does not call an AI
+provider and works without AI_API_KEY.
+"""
+import re
+from assistant_service import local_answer, normalize
+
+BOT_NAME = "MASIH GUARD"
+
+
+def extract_addressed_text(message, bot_username="Masihgardbot"):
+    """Return text only when a group member addresses the bot.
+
+    In private chats, all non-empty text is eligible. In groups, the bot only
+    answers explicit mentions, name prefixes, or replies to its own messages.
+    """
+    message = message or {}
+    text = str(message.get("text") or message.get("caption") or "").strip()
+    if not text:
+        return None
+
+    chat = message.get("chat") or {}
+    if chat.get("type") == "private":
+        return text
+
+    if chat.get("type") not in ("group", "supergroup"):
+        return None
+
+    reply = message.get("reply_to_message") or message.get("reply_to") or {}
+    reply_sender = reply.get("from") or reply.get("from_user") or reply.get("sender") or {}
+    replied_to_bot = (
+        str(reply_sender.get("username") or reply_sender.get("user_name") or "")
+        .lstrip("@").casefold() == bot_username.lstrip("@").casefold()
+        or bool(reply_sender.get("is_bot") and reply_sender.get("username"))
+    )
+
+    mention = "@" + bot_username.lstrip("@")
+    lowered = text.casefold()
+    if mention.casefold() in lowered:
+        text = re.sub(re.escape(mention), "", text, flags=re.IGNORECASE).strip()
+    else:
+        prefixes = ("ربات", "مسیح", "masih hackring", "masih", "bot")
+        matched = False
+        for prefix in prefixes:
+            if lowered == prefix or lowered.startswith(prefix + " ") or lowered.startswith(prefix + "،"):
+                text = text[len(prefix):].lstrip(" ،:؛-")
+                matched = True
+                break
+        if not matched and not replied_to_bot:
+            return None
+
+    return text or "سلام"
+
+
+def reply_for_text(question):
+    """Create a deterministic Persian reply without invoking the AI assistant."""
+    raw = str(question or "").strip()
+    q = normalize(raw)
+    if not q:
+        return "سلام! چه کمکی از دست MASIH GUARD برمی‌آید؟"
+
+    if any(x in q for x in ("سلام", "درود", "صبح بخیر", "عصر بخیر", "شب بخیر")):
+        return "سلام! 👋 من خود ربات MASIH GUARD هستم و آماده پاسخ‌گویی به فرمان‌ها و پرسش‌های مربوط به امکانات رباتم."
+    if any(x in q for x in ("خوبی", "چه خبر", "چطوری")):
+        return "ممنون، فعالم و آماده‌ام! 🟢 اگر درباره امکانات یا مدیریت گروه سؤالی داری بپرس."
+    if any(x in q for x in ("ممنون", "مرسی", "سپاس", "تشکر")):
+        return "خواهش می‌کنم 🌟 هر زمان کمکی درباره امکانات ربات خواستی، پیام بده."
+    if any(x in q for x in ("فعالی", "آنلاینی", "جواب میدی", "جواب می دهی", "کار میکنی")):
+        return "🟢 بله، موتور اصلی ربات در حال پاسخ‌گویی است. برای آزمایش اتصال هم /ping را بفرست."
+    if any(x in q for x in ("چه کسی ساخت", "سازنده", "مالک ربات", "خالق")):
+        return local_answer("سازنده ربات")
+    if any(x in q for x in ("قابلیت", "امکانات", "چه کار", "چه کاری", "معرفی")):
+        return local_answer("قابلیت‌های ربات")
+    if any(x in q for x in ("راهنما", "دستور", "فرمان", "چطور استفاده")):
+        return local_answer("راهنمای فرمان‌ها")
+    if any(x in q for x in ("افزودن به گروه", "اضافه کردن به گروه", "ربات را به گروه")):
+        return (
+            "برای افزودن ربات، صفحه رسمی @Masihgardbot را در بله باز کن، "
+            "از منوی بازو گزینه افزودن به گروه را انتخاب کن و سپس در گروه به ربات دسترسی ارسال پیام بده. "
+            "ربات نمی‌تواند بدون تأیید خودت به گروه وارد شود."
+        )
+    if any(x in q for x in ("دستیار", "هوش مصنوعی", "هوش")):
+        return (
+            "من پاسخ‌گوی داخلی خود ربات هستم؛ بخش دستیار هوش مصنوعی فعلاً فعال نیست. "
+            "با این حال می‌توانم درباره فرمان‌ها، پنل، مدیریت گروه، بازی‌ها، کانال و تنظیمات ثبت‌شده راهنمایی بدهم."
+        )
+
+    known = local_answer(raw)
+    if known:
+        return known
+
+    excerpt = raw[:180]
+    return (
+        "پیامت دریافت شد. 🤖 من موتور پاسخ‌گوی داخلی MASIH GUARD هستم؛ "
+        "پاسخ‌هایم فعلاً بر اساس اطلاعات و قابلیت‌های ثبت‌شده خود ربات است و از دستیار هوش مصنوعی استفاده نمی‌کنم.\n"
+        "برای اینکه دقیق راهنمایی‌ات کنم، سؤال را مشخص‌تر بپرس یا درباره «فرمان‌ها»، «مدیریت گروه»، "
+        "«بازی‌ها»، «کانال» یا «اشتراک» سؤال کن."
+    )
