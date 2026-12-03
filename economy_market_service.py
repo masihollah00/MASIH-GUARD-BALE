@@ -240,7 +240,11 @@ def _market_intent(text):
         "بیت کوین": "btc", "بیت‌کوین": "btc", "btc": "btc",
         "اتریوم": "eth", "eth": "eth", "ترون": "trx", "trx": "trx",
         "سولانا": "sol", "sol": "sol", "ریپل": "xrp", "xrp": "xrp",
-        "بایننس": "bnb", "bnb": "bnb", "روپیه": "inr", "inr": "inr",\n        "ریال سعودی": "sar", "sar": "sar", "ریال قطر": "qar", "qar": "qar",\n        "دینار کویت": "kwd", "kwd": "kwd", "یوان": "cny", "cny": "cny",\n        "روبل": "rub", "rub": "rub", "کرون": "sek", "sek": "sek",\n        "nzd": "nzd", "sgd": "sgd", "دلار سنگاپور": "sgd",
+        "بایننس": "bnb", "bnb": "bnb", "روپیه": "inr", "inr": "inr",
+        "ریال سعودی": "sar", "sar": "sar", "ریال قطر": "qar", "qar": "qar",
+        "دینار کویت": "kwd", "kwd": "kwd", "یوان": "cny", "cny": "cny",
+        "روبل": "rub", "rub": "rub", "کرون": "sek", "sek": "sek",
+        "nzd": "nzd", "sgd": "sgd", "دلار سنگاپور": "sgd",
     }
     if normalized in aliases:
         return ("one", aliases[normalized])
