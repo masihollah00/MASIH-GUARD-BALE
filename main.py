@@ -116,7 +116,7 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "بازی مافیا", "callback_data": "mg:mafia"}, {"text": "فال تصویری", "callback_data": "mg:fortune"}],
         [{"text": "تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "راهنمای کامل", "callback_data": "mg:help"}],
         [{"text": "پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
-        [{"text": "افزودن ربات به گروه", "url": BALE_PROFILE_URL}, {"text": "افزودن ربات به کانال", "url": BALE_PROFILE_URL}],
+        [{"text": "افزودن ربات به گروه", "callback_data": "mg:add_group"}, {"text": "افزودن ربات به کانال", "url": BALE_PROFILE_URL}],
         [{"text": "وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "ارتباط با سازنده", "url": CREATOR_PROFILE}],
     ]
@@ -293,6 +293,64 @@ def handle_panel_callback(bot, callback):
             log.exception("Could not update existing panel message")
 
     section = data.split(":", 1)[1]
+    if section == "add_group":
+        if not message_id:
+            return True
+        with connect() as db:
+            rows = db.execute(
+                "SELECT chat_id,title FROM groups ORDER BY title COLLATE NOCASE LIMIT 30"
+            ).fetchall()
+        if not rows:
+            keyboard = {"inline_keyboard": [
+                [{"text": "➕ افزودن ربات به یک گروه جدید", "url": BALE_PROFILE_URL}],
+                [{"text": "↩️ بازگشت", "callback_data": "mg:home"}],
+            ]}
+            show(
+                "📂 هنوز گروهی در فهرست ربات ثبت نشده است.\n"
+                "ابتدا ربات را از دکمه زیر به گروه اضافه کن و یک پیام یا فرمان در گروه بفرست؛ "
+                "بعد از شناسایی گروه، نام آن در این فهرست نمایش داده می‌شود.",
+                keyboard,
+            )
+        else:
+            rows_keyboard = [
+                [{"text": "👥 " + (str(row["title"] or "گروه بدون نام")[:35]),
+                  "callback_data": "mg:pickgroup:" + str(row["chat_id"])}]
+                for row in rows
+            ]
+            rows_keyboard.append([{"text": "➕ افزودن گروه جدید", "url": BALE_PROFILE_URL}])
+            rows_keyboard.append([{"text": "↩️ بازگشت", "callback_data": "mg:home"}])
+            show(
+                "📂 <b>فهرست گروه‌های شناخته‌شده</b>\n"
+                "گروهی را انتخاب کن. این فهرست فقط گروه‌هایی را نشان می‌دهد که ربات قبلاً در آن‌ها فعالیت داشته؛ "
+                "بله اجازه دریافت فهرست خصوصی تمام گروه‌های حساب تو را به ربات نمی‌دهد.",
+                {"inline_keyboard": rows_keyboard}, "HTML",
+            )
+        return True
+    if section.startswith("pickgroup:"):
+        selected_id = section.split(":", 1)[1]
+        with connect() as db:
+            row = db.execute(
+                "SELECT chat_id,title,owner_id,trial_ends_at,access_until FROM groups WHERE chat_id=?",
+                (selected_id,),
+            ).fetchone()
+        if not row:
+            show("این گروه دیگر در فهرست ثبت‌شده وجود ندارد.", {
+                "inline_keyboard": [[{"text": "🔄 تازه‌سازی فهرست", "callback_data": "mg:add_group"}],
+                                    [{"text": "↩️ بازگشت", "callback_data": "mg:home"}]]
+            })
+        else:
+            title = html.escape(str(row["title"] or "گروه بدون نام"))
+            show(
+                f"<b>گروه انتخاب‌شده</b>\n👥 {title}\nشناسه: <code>{html.escape(str(row['chat_id']))}</code>\n\n"
+                "برای اجرای فرمان‌های مدیریتی، وارد همین گروه شو و فرمان موردنظر را آنجا بفرست. "
+                "ربات باید در گروه حضور داشته باشد و مجوز لازم را داشته باشد.",
+                {"inline_keyboard": [
+                    [{"text": "📂 بازگشت به فهرست گروه‌ها", "callback_data": "mg:add_group"}],
+                    [{"text": "➕ افزودن گروه جدید", "url": BALE_PROFILE_URL}],
+                    [{"text": "↩️ پنل اصلی", "callback_data": "mg:home"}],
+                ]}, "HTML",
+            )
+        return True
     if section == "home":
         show(PUBLIC_PANEL_TEXT, PANEL_INLINE_KEYBOARD, "HTML")
     elif section == "assistant":
