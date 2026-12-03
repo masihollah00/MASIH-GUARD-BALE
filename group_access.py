@@ -133,6 +133,8 @@ def check_member_access(bot,message):
     if not channel and not required:return False
     admin=_is_admin(bot,chat_id,uid)
     if admin is True:return False
+    # If Bale cannot determine the sender's group role, do not lock anyone out.
+    if admin is None:return False
     if channel:
         key=(str(channel),str(uid));now=time.monotonic()
         cached=_MEMBER_CACHE.get(key)
