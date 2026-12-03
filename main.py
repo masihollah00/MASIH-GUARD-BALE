@@ -1355,7 +1355,7 @@ def handle_message(bot, message):
             else:
                 bot.send_message(
                     chat_id,
-                    "📱 <b>مرکز بازی و خدمات MASIH GUARD</b>\\nبرای اجرای بازی‌های واقعی همین گروه، مینی‌اپ را باز کن.",
+                    "📱 <b>مرکز بازی و خدمات MASIH GUARD</b>\nبرای اجرای بازی‌های واقعی همین گروه، مینی‌اپ را باز کن.",
                     parse_mode="HTML",
                     reply_markup={"inline_keyboard": [[{"text": "🚀 باز کردن مینی‌اپ", "web_app": {"url": MINI_APP_URL}}]]},
                 )
