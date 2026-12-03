@@ -1234,7 +1234,7 @@ def handle_message(bot, message):
         if addressed_text is not None:
             if not ensure_group_trial(bot, message):
                 return
-            bot.send_message(chat_id, reply_for_text(addressed_text), parse_mode="HTML")
+            bot.send_message(chat_id, reply_for_text(addressed_text, owner=is_owner), parse_mode="HTML")
             log_action(uid, "native_bot_reply_group", addressed_text[:150])
             return
 
@@ -1244,7 +1244,7 @@ def handle_message(bot, message):
         # Basic conversation and public help remain available without a trial.
         # Premium commands and entertainment actions still require activation.
         if text and not text.startswith("/") and "فال" not in text:
-            bot.send_message(chat_id, reply_for_text(text), parse_mode="HTML")
+            bot.send_message(chat_id, reply_for_text(text, owner=is_owner), parse_mode="HTML")
             log_action(uid, "native_bot_public_reply", text[:150])
             return
         if text.startswith("/") or "فال" in text:
@@ -1313,7 +1313,7 @@ def handle_message(bot, message):
             if normalized_question.startswith(normalized_trigger):
                 question = question[len(trigger):].strip(" ،:؛؟!?-")
                 break
-        bot.send_message(chat_id, reply_for_text(question), parse_mode="HTML")
+        bot.send_message(chat_id, reply_for_text(question, owner=is_owner), parse_mode="HTML")
         log_action(uid, "native_bot_reply_private", question[:300])
         return
 
