@@ -193,7 +193,7 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 ▫️ در گفت‌وگوی خصوصی به پیام‌های متنی پاسخ می‌دهد؛ برای قابلیت‌های اشتراکی /start را اجرا کن.
 ▫️ در گروه با «ربات ...»، اشاره به @Masihgardbot یا ریپلای به پیام ربات آن را صدا بزن.
 ▫️ فرمان‌ها، هویت سازنده، راهنما و قابلیت‌های ثبت‌شده را بدون سرویس هوش مصنوعی پاسخ می‌دهد.
-▫️ دستیار هوش مصنوعی برای پرسش‌های عمومی هنوز فعال نیست و به AI_API_KEY نیاز دارد.
+▫️ پرسش‌های عمومی دستیار از سرویس AI_API_KEY استفاده می‌کنند؛ بدون کلید فقط دانش داخلی پاسخ می‌دهد.
 
 <b>✨ سرگرمی و ابزارها</b>
 ▫️ نوشتن <b>فال</b> — کارت تصویری سرگرمی و الهام
@@ -687,13 +687,14 @@ def handle_panel_callback(bot, callback):
     if section == "home":
         show(PUBLIC_PANEL_TEXT, PANEL_INLINE_KEYBOARD, "HTML")
     elif section == "assistant":
+        ai_status = "🟢 پاسخ‌گوی هوشمند عمومی آماده اتصال است." if AI_API_KEY else "🟡 پاسخ‌گوی داخلی فعال است؛ برای پاسخ عمومی باید AI_API_KEY در Environment هاست تنظیم شود."
         show(
-            "پاسخ‌گوی داخلی MASIH GUARD\n━━━━━━━━━━━━━━━━━━\n"
-            "این بخش از موتور پاسخ‌گوی خود ربات استفاده می‌کند و برای گفت‌وگوی پایه به کلید هوش مصنوعی نیاز ندارد.\n"
+            "🧠 <b>مرکز دستیار MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
+            + ai_status + "\n"
             "در گفت‌وگوی خصوصی هر پیام متنی را بفرست؛ در گروه با «ربات ...»، @Masihgardbot یا ریپلای به پیام ربات صدایش کن.\n"
-            "فرمان‌ها، راهنمای ربات، قابلیت‌های ثبت‌شده و پرسش‌های متداول پاسخ داده می‌شوند.\n"
-            "دستیار هوش مصنوعی عمومی هنوز فعال نشده است و این بخش ادعای فعال‌بودن آن را ندارد."
-        )
+            "دانش داخلی ربات برای راهنما و فرمان‌ها بدون کلید کار می‌کند؛ پرسش‌های عمومی از سرویس AI_API_KEY پاسخ می‌گیرند.\n"
+            "دستیار فقط راهنمایی می‌کند؛ عملیات مدیریتی را موتور ربات و پس از بررسی دسترسی انجام می‌دهد."
+        , PANEL_BACK_KEYBOARD, "HTML")
     elif section == "moderation":
         show(
             "محافظ محتوای گروه\n━━━━━━━━━━━━━━━━━━\n"
@@ -1355,6 +1356,20 @@ def handle_message(bot, message):
                 except OSError:
                     pass
         return
+
+    # Route ordinary private text and explicitly addressed group messages to the
+    # bot's own assistant. Commands and moderation/game handlers above keep priority.
+    if text and not text.startswith("/"):
+        assistant_question = extract_addressed_text(message, BALE_BOT_USERNAME.lstrip("@"))
+        if assistant_question:
+            try:
+                assistant_reply = ask_ai(assistant_question)
+                bot.send_message(chat_id, assistant_reply, parse_mode="HTML")
+                log_action(uid, "assistant_reply", assistant_question[:160])
+            except Exception:
+                log.exception("Assistant routing failed")
+                bot.send_message(chat_id, "⚠️ دستیار فعلاً نتوانست پاسخ را ارسال کند. کمی بعد دوباره امتحان کن.")
+            return
 
     # Unknown ordinary chat messages are intentionally ignored. Only known commands respond.
 
