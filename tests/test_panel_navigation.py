@@ -139,7 +139,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(len(bot.sent), 1)
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 78)
 
-    def test_unknown_private_message_does_not_trigger_access_spam(self):
+    def test_private_basic_chat_gets_native_reply_without_trial(self):
         bot = FakeBot()
         message = {
             "text": "سلام چطوری",
@@ -150,10 +150,11 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.moderate_group_content", return_value=False), \
              patch("main.access_status", return_value=(False, None)), \
              patch("main.handle_group_message", return_value=False), \
-             patch("main.is_bot_admin", return_value=False):
+             patch("main.is_bot_admin", return_value=False), patch("main.log_action"):
             main.handle_message(bot, message)
 
-        self.assertEqual(bot.sent, [])
+        self.assertEqual(len(bot.sent), 1)
+        self.assertIn("سلام", bot.sent[0][0][1])
 
     def test_panel_text_in_group_publishes_panel_for_command_sender(self):
         bot = FakeBot()
