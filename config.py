@@ -5,9 +5,20 @@ from zoneinfo import ZoneInfo
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
-# Load the Wispbyte .env file when present; host-injected variables remain supported.
+# Load .env from the project directory (and current working directory) when present.
+# Environment variables injected by the host always take precedence.
 load_dotenv(BASE_DIR / ".env", override=False)
-TOKEN = os.getenv("BALE_BOT_TOKEN", "").strip()
+load_dotenv(override=False)
+
+def _first_env(*names: str) -> str:
+    for name in names:
+        value = os.getenv(name)
+        if value and value.strip():
+            return value.strip()
+    return ""
+
+# Accept the documented name plus common legacy names used by hosting panels.
+TOKEN = _first_env("BALE_BOT_TOKEN", "BALE_TOKEN", "BOT_TOKEN", "TOKEN")
 OWNER_RAW = os.getenv("BALE_OWNER_ID", "").strip()
 OWNER_ID = int(OWNER_RAW) if OWNER_RAW.isdigit() else 0
 # Username fallback lets the owner bootstrap access when only their Bale
