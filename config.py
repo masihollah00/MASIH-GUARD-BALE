@@ -2,8 +2,11 @@
 import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent
+# Load the Wispbyte .env file when present; host-injected variables remain supported.
+load_dotenv(BASE_DIR / ".env", override=False)
 TOKEN = os.getenv("BALE_BOT_TOKEN", "").strip()
 OWNER_RAW = os.getenv("BALE_OWNER_ID", "").strip()
 OWNER_ID = int(OWNER_RAW) if OWNER_RAW.isdigit() else 0
