@@ -1,0 +1,91 @@
+import unittest
+from guide_membership import check_guide_membership, handle_join_callback, require_guide_membership
+
+
+class FakeBot:
+    def __init__(self, member=None, error=None):
+        self.member = member
+        self.error = error
+        self.sent = []
+        self.edits = []
+        self.answers = []
+    def get_chat_member(self, chat_id, user_id):
+        if self.error:
+            raise self.error
+        return self.member
+    def send_message(self, chat_id, text, **kwargs):
+        self.sent.append((chat_id, text, kwargs))
+        return {"message_id": 91}
+    def edit_message_text(self, chat_id, message_id, text, **kwargs):
+        self.edits.append((chat_id, message_id, text, kwargs))
+        return True
+    def answer_callback(self, callback_id, text="", **kwargs):
+        self.answers.append((callback_id, text, kwargs))
+        return True
+
+
+class GuideMembershipTests(unittest.TestCase):
+    def test_accepts_confirmed_member_roles(self):
+        for status in ("member", "administrator", "creator", "owner"):
+            bot = FakeBot({"status": status})
+            self.assertEqual(check_guide_membership(bot, 123), (True, "joined"))
+
+    def test_restricted_user_only_passes_when_is_member_true(self):
+        self.assertEqual(check_guide_membership(FakeBot({"status": "restricted", "is_member": True}), 123), (True, "joined"))
+        self.assertEqual(check_guide_membership(FakeBot({"status": "restricted", "is_member": False}), 123), (False, "not_joined"))
+
+    def test_left_kicked_unknown_and_missing_member_fail_closed(self):
+        for member in ({"status": "left"}, {"status": "kicked"}, {"status": "banned"}, {"status": "unknown"}, None, {}):
+            self.assertFalse(check_guide_membership(FakeBot(member), 123)[0])
+
+    def test_api_error_fails_closed_and_prompts_retry(self):
+        bot = FakeBot(error=RuntimeError("channel lookup failed"))
+        self.assertFalse(require_guide_membership(bot, -100, 123))
+        self.assertTrue(any("دسترسی محدود" in item[1] for item in bot.sent))
+        self.assertTrue(any("ربات باید مدیر کانال راهنما باشد" in item[1] for item in bot.sent))
+
+    def test_successful_check_sends_congratulations_and_reprompts_command(self):
+        bot = FakeBot({"status": "member"})
+        callback = {
+            "id": "cb-1", "data": "mgjoin:check", "from": {"id": 123},
+            "message": {"message_id": 50, "chat": {"id": -100, "type": "supergroup"}},
+        }
+        self.assertTrue(handle_join_callback(bot, callback, lambda *_: True))
+        self.assertIn("تبریک", bot.edits[-1][2])
+        self.assertIn("دوباره", bot.edits[-1][2])
+
+    def test_non_admin_cannot_use_join_confirmation_in_group(self):
+        bot = FakeBot({"status": "member"})
+        callback = {
+            "id": "cb-2", "data": "mgjoin:check", "from": {"id": 123},
+            "message": {"message_id": 50, "chat": {"id": -100, "type": "supergroup"}},
+        }
+        self.assertTrue(handle_join_callback(bot, callback, lambda *_: False))
+        self.assertEqual(bot.edits, [])
+        self.assertTrue(bot.answers[-1][2].get("show_alert"))
+
+    def test_panel_action_opens_panel_only_after_membership_confirmed(self):
+        bot = FakeBot({"status": "member"})
+        opened = []
+        callback = {
+            "id": "cb-3", "data": "mgjoin:panel", "from": {"id": 123},
+            "message": {"message_id": 50, "chat": {"id": -100, "type": "supergroup"}},
+        }
+        def open_panel(*args, **kwargs):
+            opened.append((args, kwargs))
+        self.assertTrue(handle_join_callback(bot, callback, lambda *_: True, open_panel=open_panel))
+        self.assertEqual(len(opened), 1)
+
+    def test_panel_action_does_not_open_when_not_joined(self):
+        bot = FakeBot({"status": "left"})
+        opened = []
+        callback = {
+            "id": "cb-4", "data": "mgjoin:panel", "from": {"id": 123},
+            "message": {"message_id": 50, "chat": {"id": -100, "type": "supergroup"}},
+        }
+        self.assertTrue(handle_join_callback(bot, callback, lambda *_: True, open_panel=lambda *a, **k: opened.append(True)))
+        self.assertEqual(opened, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
