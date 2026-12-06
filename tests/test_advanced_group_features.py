@@ -7,7 +7,7 @@ from unittest.mock import patch
 import database
 from advanced_group_features import (
     add_alias, alias_limit, create_daily_report_card,
-    group_vip_active, handle_alias_admin_command, record_message_event, remove_alias,
+    group_vip_active, handle_alias_admin_command, handle_vip_analytics_command, record_message_event, remove_alias,
     resolve_custom_alias, _report_metrics, _top_chatters,
 )
 
@@ -23,6 +23,41 @@ class AdvancedGroupFeatureTests(unittest.TestCase):
     def tearDown(self):
         self.db_path_patch.stop()
         self.temp.cleanup()
+
+    def test_vip_weekly_analytics_sends_observed_counts_and_escaped_names(self):
+        future = (datetime.now(timezone.utc) + timedelta(days=30)).isoformat()
+        with database.connect() as db:
+            db.execute("UPDATE groups SET access_until=? WHERE chat_id=?", (future, "-100"))
+        class FakeBot:
+            def __init__(self):
+                self.sent = []
+            def send_message(self, chat_id, text, **kwargs):
+                self.sent.append((chat_id, text, kwargs))
+        bot = FakeBot()
+        message = {"chat": {"id": -100, "type": "supergroup", "title": "<Group>"},
+                   "from": {"id": 55}, "text": "گزارش هفتگی گروه"}
+        with patch("moderation_service.is_group_admin", return_value=True), \
+             patch("advanced_group_features._report_metrics", return_value=(25, 4, [0] * 24)), \
+             patch("advanced_group_features._top_chatters", return_value=[
+                 {"name": "<عضو>", "messages": 12, "user_id": "9"}
+             ]):
+            self.assertTrue(handle_vip_analytics_command(bot, message))
+        self.assertIn("&lt;Group&gt;", bot.sent[0][1])
+        self.assertIn("&lt;عضو&gt;", bot.sent[0][1])
+        self.assertIn("۲۵", bot.sent[0][1].translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")))
+
+    def test_free_group_cannot_use_vip_analytics(self):
+        class FakeBot:
+            def __init__(self):
+                self.sent = []
+            def send_message(self, chat_id, text, **kwargs):
+                self.sent.append((chat_id, text, kwargs))
+        bot = FakeBot()
+        message = {"chat": {"id": -100, "type": "supergroup"}, "from": {"id": 55},
+                   "text": "گزارش ماهانه گروه"}
+        with patch("moderation_service.is_group_admin", return_value=True):
+            self.assertTrue(handle_vip_analytics_command(bot, message))
+        self.assertIn("اشتراک فعال VIP", bot.sent[0][1])
 
     def test_free_group_has_one_total_alias_not_one_per_command(self):
         self.assertEqual(alias_limit("-100"), 1)
