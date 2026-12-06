@@ -125,7 +125,8 @@ def start_health_server():
     return server
 
 
-MINI_APP_URL = (os.getenv("MINI_APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "").strip().rstrip("/")
+# Bale Web Apps require a public HTTPS URL; the private Wispbyte host address is not a valid Web App URL.
+MINI_APP_URL = (os.getenv("MINI_APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "https://masih-guard-bale.onrender.com").strip().rstrip("/")
 if MINI_APP_URL:
     MINI_APP_URL += "/miniapp/"
 
@@ -168,6 +169,81 @@ PANEL_INLINE_KEYBOARD = {
     ]
 }
 PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}]]}
+
+def _panel_role(bot, chat, sender):
+    """Return the least-privileged panel role for this exact chat context."""
+    uid = sender.get("id")
+    if uid is None:
+        return None
+    username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
+    if ((OWNER_ID and str(uid) == str(OWNER_ID))
+            or (OWNER_USERNAME and username == str(OWNER_USERNAME).lstrip("@").casefold())):
+        return "owner"
+    if is_bot_admin(uid):
+        return "bot_admin"
+    if chat.get("type") in ("group", "supergroup") and _panel_request_allowed(bot, chat, sender):
+        return "group_admin"
+    return None
+
+
+def _panel_home_text(role):
+    if role == "group_admin":
+        return (
+            "<b>🛡️ MASIH GUARD | پنل اختصاصی مدیر گروه</b>\\n"
+            "━━━━━━━━━━━━━━━━━━━━\\n"
+            "مدیریت همین گروه؛ دسترسی با بررسی مدیر بودن شما، مدیر بودن ربات و اشتراک فعال گروه تأیید شده است.\\n"
+            "『 Masih Hackring 』"
+        )
+    if role == "bot_admin":
+        return (
+            "<b>🛡️ MASIH GUARD | پنل مدیر ربات</b>\\n"
+            "━━━━━━━━━━━━━━━━━━━━\\n"
+            "ابزارهای مجاز اپراتوری، پشتیبانی و آمار؛ تنظیمات مخصوص مالک اصلی در دسترس نیست.\\n"
+            "『 Masih Hackring 』"
+        )
+    return PUBLIC_PANEL_TEXT
+
+
+def _panel_home_keyboard(bot, chat, sender):
+    role = _panel_role(bot, chat, sender)
+    mini_row = [[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]]
+    official_rows = [
+        [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
+        [{"text": "✉️ پیوی سازنده و کدنویس", "url": CREATOR_PROFILE}],
+        [{"text": "🛍️ پیوی فروشنده و سفارش VIP", "url": CREATOR_PROFILE}],
+    ]
+    if role == "group_admin":
+        rows = [
+            [{"text": "🛡️ مدیریت و تنظیمات همین گروه", "callback_data": "mg:group"}],
+            [{"text": "🔞 محافظ محتوا و ضداسپم", "callback_data": "mg:moderation"}],
+            [{"text": "🚪 محافظ ورود و عضویت", "callback_data": "mg:entry"}],
+            [{"text": "👥 ابزار اعضا و آمار گروه", "callback_data": "mg:group_tools"}],
+            [{"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
+            [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}],
+            [{"text": "✍️ سبک‌های نوشتاری", "callback_data": "mg:fonts"}],
+            [{"text": "🎧 مرکز رسانه گروه", "callback_data": "mg:media"}],
+            [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}],
+            [{"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
+            [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"}],
+            [{"text": "👑 اشتراک VIP گروه", "callback_data": "mg:vip"}],
+            [{"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
+        ]
+    elif role == "bot_admin":
+        rows = [
+            [{"text": "👤 حساب کاربری", "callback_data": "mg:account"}],
+            [{"text": "📂 گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
+            [{"text": "📊 آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
+            [{"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
+            [{"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
+            [{"text": "💎 الماس و VIP", "callback_data": "mg:diamonds"}],
+            [{"text": "📊 بازار", "callback_data": "mg:market"}],
+            [{"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
+            [{"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
+        ]
+    else:
+        return PANEL_INLINE_KEYBOARD
+    return {"inline_keyboard": rows + mini_row + official_rows}
+
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code>
 ━━━━━━━━━━━━━━━━━━
@@ -577,16 +653,23 @@ def _panel_request_allowed(bot, chat, sender):
         return False
 
 
-def send_public_panel(bot, chat_id, controller_id=None):
+def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
     """Reuse the same root panel message; never delete/repost it on a panel tap."""
+    chat = chat or {"id": chat_id, "type": "private"}
+    sender = sender or {"id": controller_id}
+    role = _panel_role(bot, chat, sender)
+    if role is None:
+        return
+    home_text = _panel_home_text(role)
+    home_keyboard = _panel_home_keyboard(bot, chat, sender)
     existing_id, _ = _load_panel_state(chat_id)
     old_aux_id = _load_panel_aux_message(chat_id)
 
     if existing_id is not None:
         try:
             bot.edit_message_text(
-                chat_id, existing_id, PUBLIC_PANEL_TEXT,
-                parse_mode="HTML", reply_markup=PANEL_INLINE_KEYBOARD,
+                chat_id, existing_id, home_text,
+                parse_mode="HTML", reply_markup=home_keyboard,
             )
             _save_panel_state(chat_id, existing_id, "home")
             _save_panel_owner(chat_id, controller_id)
@@ -621,8 +704,8 @@ def send_public_panel(bot, chat_id, controller_id=None):
             log.warning("Stored panel no longer exists; creating one replacement", exc_info=True)
 
     result = bot.send_message(
-        chat_id, PUBLIC_PANEL_TEXT, parse_mode="HTML",
-        reply_markup=PANEL_INLINE_KEYBOARD,
+        chat_id, home_text, parse_mode="HTML",
+        reply_markup=home_keyboard,
     )
     message_id = None
     if isinstance(result, dict):
@@ -753,8 +836,8 @@ def handle_panel_callback(bot, callback):
         # All panel navigation happens in the original root message.
         # This avoids a second message, scrolling/jumping, and send/delete flicker.
         if section == "home":
-            body = PUBLIC_PANEL_TEXT
-            keyboard = PANEL_INLINE_KEYBOARD
+            body = _panel_home_text(_panel_role(bot, chat, actor))
+            keyboard = _panel_home_keyboard(bot, chat, actor)
             parse_mode = "HTML"
 
         kwargs = {"reply_markup": keyboard or PANEL_BACK_KEYBOARD}
@@ -918,6 +1001,17 @@ def handle_panel_callback(bot, callback):
                 "ربات باید مدیر کانال و دارای مجوزهای مربوط باشد."
             )
             show(body, PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "group_tools":
+        body = (
+            "<b>👥 ابزار اعضا و آمار گروه</b>\\n"
+            "━━━━━━━━━━━━━━━━━━\\n"
+            "• آمار گروه و فعالیت ثبت‌شده اعضا\\n"
+            "• تگ اعضای فعال، اعضای ثبت‌شده، مدیران، مالک و تازه‌واردها\\n"
+            "• خوشامدگویی و خداحافظی اختصاصی\\n"
+            "• مدیریت نام‌های سفارشی فرمان‌های بن و سکوت\\n"
+            "برای اجرای هر ابزار، فرمان فارسی متناظر را در همین گروه بفرست. مجوز مدیر همین گروه در سمت سرور دوباره بررسی می‌شود."
+        )
+        show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "group":
         body = (
             "<b>🛡️ مرکز مدیریت گروه</b>\n"
@@ -1309,7 +1403,7 @@ def handle_message(bot, message):
     if lowered in {"پنل", "پنل ربات", "ربات پنل", "پنل مدیریت", "منوی پنل", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
         # Ordinary members are intentionally ignored: no panel and no denial message.
         if _panel_request_allowed(bot, chat, sender):
-            send_public_panel(bot, chat_id, uid)
+            send_public_panel(bot, chat_id, uid, chat=chat, sender=sender)
         return
 
     is_operator = is_owner or is_bot_admin(uid)
@@ -1417,7 +1511,9 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/panel"):
-        send_public_panel(bot, chat_id, uid)
+        # Slash aliases follow the same authorization policy as Persian panel requests.
+        if _panel_request_allowed(bot, chat, sender):
+            send_public_panel(bot, chat_id, uid, chat=chat, sender=sender)
         return
 
     if text.startswith("/ping"):
