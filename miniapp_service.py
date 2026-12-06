@@ -15,6 +15,11 @@ BASIC_GAME_COMMANDS = {
     "chain": "زنجیره کلمات",
     "dice": "تاس",
 }
+ARCADE_GAME_IDS = {
+    "arc_blackjack", "arc_poker", "arc_roulette", "arc_baccarat", "arc_dice",
+    "arc_craps", "arc_slots", "arc_wheel", "arc_mines", "arc_sports",
+}
+
 MAFIA_GAME_COMMANDS = {
     "mafia": "/mafia",
 }
@@ -46,6 +51,8 @@ def parse_game_launch(raw):
         return "basic", BASIC_GAME_COMMANDS[game_id], game_id
     if game_id in MAFIA_GAME_COMMANDS:
         return "mafia", MAFIA_GAME_COMMANDS[game_id], game_id
+    if game_id in ARCADE_GAME_IDS:
+        return "arcade", game_id, game_id
     if game_id in ADVANCED_GAME_COMMANDS:
         return "advanced", ADVANCED_GAME_COMMANDS[game_id], game_id
     raise ValueError("game is not available")
