@@ -1,0 +1,129 @@
+"""Mandatory channel membership gate for group-management commands."""
+import logging
+
+log = logging.getLogger("masih-guard-subscription")
+
+GUIDE_CHANNEL = "@masih_coder"
+GUIDE_CHANNEL_URL = "https://ble.ir/masih_coder"
+CALLBACK_PREFIX = "mgjoin:"
+
+
+def _member_status(member):
+    if not isinstance(member, dict):
+        return False
+    status = str(member.get("status") or "").casefold()
+    if status in {"member", "administrator", "creator", "owner"}:
+        return True
+    if status == "restricted":
+        return member.get("is_member") is True
+    return False
+
+
+def check_guide_membership(bot, user_id):
+    """Return (True, 'joined') only for a confirmed current channel member.
+
+    API errors and unknown response shapes deliberately fail closed.
+    """
+    if user_id is None:
+        return False, "unknown"
+    try:
+        member = bot.get_chat_member(GUIDE_CHANNEL, user_id)
+    except Exception:
+        log.exception("Guide channel membership lookup failed")
+        return False, "unavailable"
+    return (_member_status(member), "joined" if _member_status(member) else "not_joined")
+
+
+def _keyboard():
+    return {
+        "inline_keyboard": [
+            [{"text": "📢 عضویت در کانال راهنما", "url": GUIDE_CHANNEL_URL}],
+            [{"text": "✅ عضو شدم؛ بررسی کن", "callback_data": CALLBACK_PREFIX + "check"}],
+            [{"text": "🎛 پنل", "callback_data": CALLBACK_PREFIX + "panel"}],
+        ]
+    }
+
+
+def send_join_prompt(bot, chat_id, user_id=None):
+    text = (
+        "🔐 <b>دسترسی محدود</b>\n\n"
+        "• مدیر گرامی، برای استفاده از دستورات مدیریتی مسیح گارد، "
+        "عضویت شما در کانال راهنمای ربات الزامی است.\n\n"
+        "›› ابتدا عضو کانال شوید و سپس «عضو شدم؛ بررسی کن» را بزنید. "
+        "پس از تأیید عضویت، دسترسی شما فعال می‌شود. ✨"
+    )
+    return bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=_keyboard())
+
+
+def require_guide_membership(bot, chat_id, user_id):
+    joined, state = check_guide_membership(bot, user_id)
+    if joined:
+        return True
+    send_join_prompt(bot, chat_id, user_id)
+    if state == "unavailable":
+        try:
+            bot.send_message(
+                chat_id,
+                "⚠️ بررسی عضویت فعلاً از سمت بله پاسخ معتبر نگرفت. "
+                "دسترسی بسته باقی ماند؛ مدیر ربات باید مدیر کانال راهنما باشد و دوباره تلاش کنید."
+            )
+        except Exception:
+            log.exception("Could not send membership lookup failure notice")
+    return False
+
+
+def handle_join_callback(bot, callback, is_group_admin):
+    data = str(callback.get("data") or "")
+    if not data.startswith(CALLBACK_PREFIX):
+        return False
+    callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
+    actor = callback.get("from") or callback.get("from_user") or callback.get("user") or {}
+    user_id = actor.get("id")
+    message = callback.get("message") or {}
+    chat = message.get("chat") or {}
+    chat_id = chat.get("id")
+    message_id = message.get("message_id")
+
+    def answer(value, alert=True):
+        if callback_id:
+            try:
+                bot.answer_callback(callback_id, value, show_alert=alert)
+            except Exception:
+                log.exception("Could not answer guide membership callback")
+
+    if user_id is None or chat_id is None or message_id is None:
+        answer("اطلاعات درخواست کامل نیست؛ دوباره از پیام عضویت اقدام کنید.")
+        return True
+    if chat.get("type") in {"group", "supergroup"} and is_group_admin(bot, chat_id, user_id) is not True:
+        answer("این بررسی فقط برای مدیر یا مالک همین گروه است.")
+        return True
+
+    joined, state = check_guide_membership(bot, user_id)
+    if not joined:
+        if state == "unavailable":
+            answer("بررسی عضویت از سمت بله ناموفق بود. ربات باید مدیر کانال راهنما باشد؛ بعداً دوباره تلاش کنید.")
+        else:
+            answer("هنوز عضویت شما در کانال راهنما تأیید نشده است.")
+        return True
+
+    try:
+        bot.edit_message_text(
+            chat_id,
+            message_id,
+            "🎉 <b>تبریک! عضویت شما با موفقیت تأیید شد.</b>\n\n"
+            "✅ دسترسی دستورات مدیریتی برای حساب شما تأیید شد.\n"
+            "اکنون دستور موردنظر را دوباره ارسال کنید.\n\n"
+            "『 MASIH HACKRING 』",
+            parse_mode="HTML",
+        )
+    except Exception:
+        log.exception("Could not edit guide membership prompt after successful check")
+        try:
+            bot.send_message(
+                chat_id,
+                "🎉 تبریک! عضویت شما در کانال راهنما تأیید شد. اکنون دستور موردنظر را دوباره ارسال کنید."
+            )
+        except Exception:
+            log.exception("Could not send guide membership success notice")
+    answer("عضویت شما تأیید شد؛ دستور را دوباره ارسال کنید.", alert=False)
+    return True
