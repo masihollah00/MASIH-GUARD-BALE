@@ -54,11 +54,19 @@ class GroupAccessTests(unittest.TestCase):
         self.assertTrue(group_access.check_member_access(self.bot,msg))
         self.assertIn("عضو شو",self.bot.sent[-1][1])
 
-    def test_membership_api_error_fails_open(self):
+    def test_membership_api_error_fails_closed_without_claiming_user_is_not_member(self):
         group_access._save_config(-100,{"required_channel":"@required_channel"})
         self.bot.members[("@required_channel","8")]=RuntimeError("API down")
         msg={"chat":{"id":-100,"type":"supergroup"},"from":{"id":8},"text":"سلام"}
-        self.assertFalse(group_access.check_member_access(self.bot,msg))
+        self.assertTrue(group_access.check_member_access(self.bot,msg))
+        self.assertIn("بررسی عضویت",self.bot.sent[-1][1])
+
+    def test_group_role_api_error_does_not_bypass_configured_requirement(self):
+        group_access._save_config(-100,{"required_channel":"@required_channel"})
+        self.bot.members[("-100","8")]=RuntimeError("API down")
+        msg={"chat":{"id":-100,"type":"supergroup"},"from":{"id":8},"text":"سلام"}
+        self.assertTrue(group_access.check_member_access(self.bot,msg))
+        self.assertIn("تأیید نقش",self.bot.sent[-1][1])
 
     def test_invite_requirement_counts_only_recorded_new_members(self):
         group_access._save_config(-100,{"required_invites":1})
