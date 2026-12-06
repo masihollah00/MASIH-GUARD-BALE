@@ -256,11 +256,18 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(bot.edits[-1][2], main.HELP)
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
 
-    def test_old_auxiliary_page_cannot_control_current_panel(self):
+    def test_unknown_old_message_cannot_control_any_panel(self):
         bot = FakeBot()
+        main.PANEL_MESSAGE_IDS["12345"] = 77
+        main.PANEL_MESSAGE_SECTIONS["12345"] = "home"
+        main.PANEL_MESSAGE_OWNERS["12345"] = "12345"
         main.PANEL_AUX_MESSAGE_IDS["12345"] = 88
-        stale = self.callback("home")
-        stale["message"]["message_id"] = 87
+        stale = {
+            "id": "stale-callback",
+            "data": "mg:home",
+            "from": {"id": 12345},
+            "message": {"message_id": 87, "chat": {"id": 12345, "type": "private"}},
+        }
         with patch("main.is_bot_admin", return_value=False):
             handled = main.handle_panel_callback(bot, stale)
         self.assertTrue(handled)
