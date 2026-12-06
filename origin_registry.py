@@ -56,7 +56,7 @@ def handle_origin_message(bot, message, admin_check):
     if chat_id is None or actor_id is None:
         return False
     command = " ".join(str(message.get("text") or "").strip().split())
-    if command not in {"ثبت اصل", "اصل", "اصل من", "حذف اصل"}:
+    if command not in {"ثبت اصل", "اصل", "اصل بده", "اصلشو بده", "اصل من", "اصل منو بده", "حذف اصل"}:
         return False
 
     reply = _reply(message)
@@ -113,7 +113,7 @@ def handle_origin_message(bot, message, admin_check):
         bot.send_message(chat_id, f"✅ اصل {_display_name(target)} در دفتر این گروه ثبت شد.")
         return True
 
-    if command == "اصل من":
+    if command in {"اصل من", "اصل منو بده"}:
         target_id = actor_id
         display = _display_name(actor)
     elif not target_id:
@@ -126,13 +126,12 @@ def handle_origin_message(bot, message, admin_check):
     if not row:
         bot.send_message(chat_id, "برای این کاربر هنوز اصلی در دفتر این گروه ثبت نشده است.")
         return True
-    import html
-    bot.send_message(
-        chat_id,
-        "📘 <b>اصل ثبت‌شده</b>\n"
-        f"👤 <b>نام:</b> {html.escape(row['display_name'] or display)}\n"
-        f"📝 <b>اصل:</b> {html.escape(row['origin_text'])}\n"
-        "🟢 <b>وضعیت:</b> ثبت فعال",
-        parse_mode="HTML",
-    )
+    # Return the exact registered name/age/city text, replying to the
+    # member's message when requested through a reply.
+    reply_target_id = reply.get("message_id") or message.get("message_id")
+    original = str(row["origin_text"] or "").strip()
+    if reply_target_id:
+        bot.send_message(chat_id, original, reply_to_message_id=reply_target_id)
+    else:
+        bot.send_message(chat_id, original)
     return True
