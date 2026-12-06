@@ -5,6 +5,7 @@ from font_service import font_variants
 from moderation_service import handle_font_request, handle_font_callback
 from group_tools_service import _welcome_html
 from datetime import datetime, timezone
+from command_aliases import translate_persian_command, persian_help_text
 
 
 class DummyBot:
@@ -25,6 +26,34 @@ class DummyBot:
 
 
 class PublicTextFeatureTests(unittest.TestCase):
+    def test_persian_owner_subscription_commands_are_copyable_and_translate(self):
+        cases = {
+            "تمدید اعتبار کاربر ۱۲۳۴ ۳۰": "/grant 1234 30",
+            "تمدید اشتراک گروه -۱۰۰۱۲۳ ۹۰": "/grant_group -100123 90",
+            "فعال‌سازی اشتراک ۳۰": "/activate_group 30",
+            "ثبت اشتراک گروه -۱۰۰۱۲۳ ۶۰": "/activate_group -100123 60",
+            "افزودن مدیر ربات ۱۲۳۴": "/addadmin 1234",
+            "حذف مدیر ربات ۱۲۳۴": "/removeadmin 1234",
+            "آمار کاربران ربات": "/owner_stats",
+            "نمایش درخواست‌های ویژه": "/viporders",
+            "تأیید سفارش ویژه ۲۱": "/vipapprove 21",
+            "رد سفارش ویژه ۲۱": "/vipreject 21",
+        }
+        for source, expected in cases.items():
+            with self.subTest(source=source):
+                self.assertEqual(translate_persian_command(source), expected)
+
+    def test_persian_help_contains_copyable_subscription_and_permission_commands(self):
+        help_text = persian_help_text()
+        for command in (
+            "فعال‌سازی ۳۰",
+            "ثبت اشتراک گروه شناسه‌گروه روز",
+            "تمدید اعتبار کاربر شناسه‌کاربر تعدادروز",
+            "فقط مالک اصلی",
+            "فقط مدیر یا مالک همان گروه",
+        ):
+            self.assertIn(command, help_text)
+
     def test_font_styles_are_200_unique_for_arbitrary_names(self):
         for value in ("ALI", "MMD", "MASIH", "AnyName42"):
             variants = font_variants(value)
