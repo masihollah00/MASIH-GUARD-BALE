@@ -19,12 +19,17 @@ class PersianFortuneTypographyTests(unittest.TestCase):
         from pathlib import Path
         from unittest.mock import patch
         from PIL import Image
-        from fortune_service import create_fortune_card
+        from fortune_service import FORTUNES, create_fortune_card
 
-        with patch("fortune_service.random.choice", return_value=(
-            "سپیده‌ی تازه · 12",
-            "امروز با آرامش و برنامه‌ریزی پیش برو."
-        )):
+        # Use a deterministic fortune while allowing star-radius choices
+        # to keep returning integers during card rendering.
+        with patch(
+            "fortune_service.random.choice",
+            side_effect=lambda values: (
+                ("سپیده‌ی تازه · 12", "امروز با آرامش و برنامه‌ریزی پیش برو.")
+                if values is FORTUNES else values[0]
+            ),
+        ):
             path, title, fortune = create_fortune_card()
         try:
             self.assertEqual(title, "سپیده‌ی تازه · ۱۲")
