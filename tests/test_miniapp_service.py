@@ -80,6 +80,18 @@ class MiniAppServiceTests(unittest.TestCase):
             'root.querySelectorAll(".command-card").forEach',
         ):
             self.assertIn(marker, html)
+        for command in (
+            "افزودن واژه ممنوع عبارت", "حذف واژه ممنوع عبارت",
+            "افزودن واژه مجاز عبارت", "حذف واژه مجاز عبارت",
+            "فهرست فیلتر سفارشی", "حالت اضطراری روشن",
+            "حالت اضطراری خاموش", "وضعیت حالت اضطراری",
+            "رتبه‌بندی اعضا", "گزارش هفتگی گروه", "گزارش ماهانه گروه",
+        ):
+            self.assertIn('cmd:"' + command + '"', html)
+        self.assertIn('data-command-category="امنیت VIP"', html)
+        self.assertIn('data-command-category="تحلیل VIP"', html)
+        self.assertIn('data-command-category="الماس و VIP"', html)
+        self.assertNotIn('data-command-category="الماس و اشتراک ویژه"', html)
         self.assertIn("یک مرکز فرماندهی برای گروه‌های بله", html)
         self.assertIn("نمایش یک گزینه در صفحه به‌تنهایی به معنی فعال بودن آن نیست", html)
 
