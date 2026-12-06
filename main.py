@@ -813,6 +813,13 @@ def handle_panel_callback(bot, callback):
             log.debug("Could not acknowledge panel callback", exc_info=True)
 
     section = data.split(":", 1)[1]
+    filter_action = None
+    if section.startswith("toggle_filter:"):
+        filter_action = ("toggle", section.split(":", 1)[1])
+        section = "moderation"
+    elif section.startswith("filters_all:"):
+        filter_action = ("all", section.split(":", 1)[1])
+        section = "moderation"
 
     # Back pops one page from this chat's persisted navigation history.
     history = _load_panel_history(chat_id)
@@ -924,14 +931,44 @@ def handle_panel_callback(bot, callback):
             "دستیار هوش مصنوعی عمومی هنوز فعال نشده است و این بخش ادعای فعال‌بودن آن را ندارد."
         )
     elif section == "moderation":
-        show(
-            "محافظ محتوای گروه\n━━━━━━━━━━━━━━━━━━\n"
-            "فیلتر متن و کپشن نامناسب، توهین و تبلیغات\n"
-            "ضدتکرار پیام یکسان از همان کاربر در بازه ۲۰ ثانیه\n"
-            "ضدفلود بیش از ۸ پیام در ۶ ثانیه از یک کاربر\n"
-            "بررسی عکس و نمونه‌فریم ویدئو با کلید هوش مصنوعی و مدل بینایی\n"
-            "برای حذف پیام، ربات باید مجوز حذف پیام داشته باشد. بررسی تصویری بدون AI_API_KEY فعال نیست."
-        )
+        if chat.get("type") not in ("group", "supergroup"):
+            show("🔐 تنظیم محافظ‌ها فقط از پنل بازشده داخل همان گروه انجام می‌شود.")
+        else:
+            from moderation_rules import RULES, enabled_flags
+            settings = get_group_settings(chat_id)
+            flags = enabled_flags(settings)
+            if filter_action:
+                action, key = filter_action
+                if action == "toggle" and key in RULES:
+                    flags[key] = not flags.get(key, True)
+                elif action == "all" and key in ("on", "off"):
+                    flags = {name: key == "on" for name in RULES}
+                else:
+                    show("درخواست تغییر فیلتر معتبر نیست.")
+                    return True
+                settings["moderation_filters"] = dict(flags)
+                set_group_settings(chat_id, settings)
+                log_action(uid, "panel_moderation_toggle", f"{chat_id}:{action}:{key}")
+            rows = []
+            for key, meta in RULES.items():
+                state = flags.get(key, True)
+                rows.append([{
+                    "text": ("🟢 " if state else "⚪ ") + meta["label"],
+                    "callback_data": "mg:toggle_filter:" + key,
+                }])
+            rows.extend([
+                [{"text": "✅ روشن‌کردن همه محافظ‌ها", "callback_data": "mg:filters_all:on"}],
+                [{"text": "⏸ خاموش‌کردن همه محافظ‌ها", "callback_data": "mg:filters_all:off"}],
+                [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+            ])
+            show(
+                "<b>🛡️ محافظ محتوای گروه | تنظیم زنده</b>\\n"
+                "روی هر گزینه بزن تا همان فیلتر روشن/خاموش شود.\\n"
+                "🟢 فعال | ⚪ خاموش\\n"
+                "تغییرات برای همین گروه ذخیره می‌شوند.",
+                {"inline_keyboard": rows},
+                "HTML",
+            )
     elif section == "mafia":
         show(
             "مرکز بازی مافیا\n━━━━━━━━━━━━━━━━━━\n"
