@@ -101,6 +101,16 @@ class MemberLevelTests(unittest.TestCase):
             ).fetchone()
         self.assertEqual(row["message_count"], 1)
 
+    def test_activity_leaderboard_command_is_available_to_regular_members(self):
+        message = {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 7, "first_name": "Member"},
+            "text": "جدول فعالیت",
+        }
+        with patch("group_tools_service.is_group_admin", return_value=False):
+            self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertIn("برترین اعضای فعال", self.bot.sent[0][1])
+
     def test_level_command_is_available_to_regular_members(self):
         message = {
             "chat": {"id": -100, "type": "supergroup"},
