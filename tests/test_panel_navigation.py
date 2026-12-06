@@ -163,9 +163,10 @@ class PanelNavigationTests(unittest.TestCase):
         main.PANEL_MESSAGE_OWNERS.clear()
         bot = FakeBot()
 
-        main.send_public_panel(bot, 12345, 12345)
-        first_id = main.PANEL_MESSAGE_IDS["12345"]
-        main.send_public_panel(bot, 12345, 12345)
+        with patch("main._panel_role", return_value="owner"):
+            main.send_public_panel(bot, 12345, 12345, chat={"id": 12345, "type": "private"}, sender={"id": 12345})
+            first_id = main.PANEL_MESSAGE_IDS["12345"]
+            main.send_public_panel(bot, 12345, 12345, chat={"id": 12345, "type": "private"}, sender={"id": 12345})
 
         self.assertEqual(len(bot.sent), 1)
         self.assertEqual(len(bot.edits), 1)
@@ -248,7 +249,8 @@ class PanelNavigationTests(unittest.TestCase):
         main.PANEL_MESSAGE_SECTIONS["12345"] = "assistant"
         bot = FakeBot()
 
-        main.send_public_panel(bot, 12345)
+        with patch("main._panel_role", return_value="owner"):
+            main.send_public_panel(bot, 12345, 12345, chat={"id": 12345, "type": "private"}, sender={"id": 12345})
 
         self.assertEqual(bot.deleted, [])
         self.assertEqual(bot.sent, [])
