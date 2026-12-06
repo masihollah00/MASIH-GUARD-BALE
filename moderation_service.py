@@ -2,10 +2,13 @@
 import html
 import re
 import time
+import secrets
 from datetime import datetime
 from database import group_trial_status
 from config import TIMEZONE
 from font_service import font_variants
+
+_FONT_SESSIONS = {}
 from advanced_group_features import resolve_custom_alias
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -89,22 +92,119 @@ def _minutes(text):
     return max(1, min(527_039, number))
 
 
-def _send_fonts(bot, chat_id, raw_text):
+def _font_page_content(session, page):
+    variants = session["variants"]
+    start = page * 10
+    lines = [
+        f"🎨 <b>فونت‌های «{html.escape(session['text'])}»</b>",
+        f"صفحه <b>{page + 1}/20</b> | نمونه‌های {start + 1} تا {min(start + 10, len(variants))}",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    for index, (name, value) in enumerate(variants[start:start + 10], start + 1):
+        lines.append(f"<b>{index}. {html.escape(name)}</b>\n<code>{html.escape(value)}</code>")
+    return "\n".join(lines)
+
+
+def _font_page_keyboard(user_id, token, page):
+    row = []
+    if page > 0:
+        row.append({"text": "⬅️ قبلی", "callback_data": f"mgfont:{user_id}:{token}:{page - 1}"})
+    if page < 19:
+        row.append({"text": "بعدی ➡️", "callback_data": f"mgfont:{user_id}:{token}:{page + 1}"})
+    return {"inline_keyboard": [row] if row else []}
+
+
+def _send_fonts(bot, chat_id, raw_text, user_id=None):
     raw_text = (raw_text or "").strip()
     if not raw_text:
-        _say(bot, chat_id, "🔤 متن یا نام موردنظرت را بعد از «فونت» بنویس.\nمثال: <code>فونت مسیح</code>")
+        _say(bot, chat_id, "🔤 اسم یا متن انگلیسی موردنظرت را بعد از «فونت» بنویس.\nمثال: <code>فونت MASIH</code>")
         return True
-    variants = font_variants(raw_text[:80])
-    if len(variants) != 200:
-        raise RuntimeError(f"Expected 200 font variants, got {len(variants)}")
-    _say(bot, chat_id, f"🎨 <b>۲۰۰ مدل فونت برای «{html.escape(raw_text[:80])}»</b>\nهر نمونه داخل کادر جداگانه قابل کپی است.")
-    for page in range(20):
-        lines = [f"🔹 <b>بخش {page+1}/20</b>"]
-        for index, (name, value) in enumerate(variants[page*10:(page+1)*10], page*10+1):
-            lines.append(f"{index}. <b>{html.escape(name)}</b>\n<code>{html.escape(value)}</code>")
-        _say(bot, chat_id, "\n".join(lines))
-        time.sleep(0.2)
+    raw_text = raw_text[:80]
+    variants = font_variants(raw_text)
+    if len(variants) < 200:
+        raise RuntimeError(f"Only {len(variants)} unique font styles could be generated")
+    token = secrets.token_hex(4)
+    session = {"user_id": str(user_id or ""), "chat_id": str(chat_id), "text": raw_text, "variants": variants[:200]}
+    _FONT_SESSIONS[token] = session
+    while len(_FONT_SESSIONS) > 500:
+        _FONT_SESSIONS.pop(next(iter(_FONT_SESSIONS)))
+    result = bot.send_message(
+        chat_id,
+        _font_page_content(session, 0),
+        parse_mode="HTML",
+        reply_markup=_font_page_keyboard(user_id, token, 0),
+    )
+    session["message_id"] = (result or {}).get("message_id") if isinstance(result, dict) else None
     return True
+
+
+def handle_font_request(bot, message):
+    chat = message.get("chat") or {}
+    chat_id = chat.get("id")
+    sender = message.get("from") or message.get("from_user") or {}
+    user_id = sender.get("id")
+    if chat_id is None or user_id is None:
+        return False
+    text = str(message.get("text") or "").strip()
+    match = re.fullmatch(r"(?:فونت|font)(?:\\s+(.+))?", text, flags=re.IGNORECASE)
+    if not match:
+        return False
+    _send_fonts(bot, chat_id, match.group(1) or "", user_id=user_id)
+    return True
+
+
+def handle_font_callback(bot, callback):
+    data = str(callback.get("data") or "")
+    if not data.startswith("mgfont:"):
+        return False
+    callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
+    actor = callback.get("from") or callback.get("from_user") or {}
+    message = callback.get("message") or {}
+    chat = message.get("chat") or {}
+    parts = data.split(":")
+    try:
+        _, owner_id, token, page_raw = parts
+        page = int(page_raw)
+    except (ValueError, TypeError):
+        if callback_id:
+            try: bot.answer_callback(callback_id, "درخواست صفحه معتبر نیست.", show_alert=True)
+            except Exception: pass
+        return True
+    session = _FONT_SESSIONS.get(token)
+    if not session or str(actor.get("id")) != owner_id or session["user_id"] != owner_id:
+        if callback_id:
+            try: bot.answer_callback(callback_id, "این فهرست منقضی شده یا متعلق به کاربر دیگری است؛ دوباره «فونت نام» را بفرست.", show_alert=True)
+            except Exception: pass
+        return True
+    if page < 0 or page > 19 or str(chat.get("id")) != session["chat_id"]:
+        if callback_id:
+            try: bot.answer_callback(callback_id, "صفحه درخواستی معتبر نیست.", show_alert=True)
+            except Exception: pass
+        return True
+    if callback_id:
+        try: bot.answer_callback(callback_id)
+        except Exception: pass
+    message_id = message.get("message_id")
+    if message_id is None:
+        return True
+    try:
+        bot.edit_message_text(
+            chat.get("id"), message_id, _font_page_content(session, page),
+            parse_mode="HTML",
+            reply_markup=_font_page_keyboard(owner_id, token, page),
+        )
+    except Exception:
+        if callback_id:
+            try: bot.answer_callback(callback_id, "نمایش صفحه انجام نشد؛ دوباره درخواست فونت بده.", show_alert=True)
+            except Exception: pass
+    return True
+
+
+def handle_private_font_message(bot, message):
+    # Backward-compatible public entry point; now works in groups and private chats.
+    if (message.get("chat") or {}).get("type") != "private":
+        return False
+    return handle_font_request(bot, message)
 
 
 def ensure_group_trial(bot, message):
