@@ -595,7 +595,8 @@ def _load_panel_session(chat_id, message_id):
                 "SELECT value FROM settings WHERE key=?",
                 ("panel_session:" + key,),
             ).fetchone()
-        session = json.loads(row["value"]) if row and row["value"] else {}
+        raw_value = row["value"] if row else None
+        session = json.loads(raw_value) if isinstance(raw_value, (str, bytes, bytearray)) and raw_value else {}
         if not isinstance(session, dict):
             session = {}
         session.setdefault("section", "home")
@@ -926,18 +927,18 @@ def reject_non_controller_panel_callback(bot, callback):
     if chat_id is None or message_id is None:
         return False
     session = _load_panel_session(chat_id, message_id)
-    if not session:
+    controller_id = session.get("controller_id") if session else None
+    if not session or controller_id is None:
         active_message_id, _ = _load_panel_state(chat_id)
         active_aux_id = _load_panel_aux_message(chat_id)
         is_legacy_active = (
             (active_message_id is not None and str(active_message_id) == str(message_id))
             or (active_aux_id is not None and str(active_aux_id) == str(message_id))
         )
-        if not is_legacy_active:
+        if is_legacy_active:
+            controller_id = _load_panel_owner(chat_id)
+        elif not session:
             return False
-        controller_id = _load_panel_owner(chat_id)
-    else:
-        controller_id = session.get("controller_id")
     if controller_id is not None and uid is not None and str(uid) == str(controller_id):
         return False
     callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
@@ -975,7 +976,7 @@ def handle_panel_callback(bot, callback):
     session = _load_panel_session(chat_id, message_id) if message_id is not None else {}
     auxiliary_message_id = _load_panel_aux_message(chat_id)
     legacy_root_message_id = None
-    if not session and message_id is not None:
+    if (not session or not session.get("controller_id")) and message_id is not None:
         legacy_message_id, legacy_section = _load_panel_state(chat_id)
         legacy_aux_id = auxiliary_message_id
         if (
@@ -994,7 +995,7 @@ def handle_panel_callback(bot, callback):
             }
             _save_panel_session(chat_id, message_id, **session)
     is_auxiliary_panel_message = auxiliary_message_id is not None and str(auxiliary_message_id) == str(message_id)
-    controller_id = session.get("controller_id") if session else None
+    controller_id = (session.get("controller_id") if session else None) or _load_panel_owner(chat_id)
     if (
         uid is None
         or message_id is None
