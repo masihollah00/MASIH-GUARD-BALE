@@ -127,9 +127,12 @@ def start_health_server():
 
 
 # Bale Web Apps require a public HTTPS URL; the private Wispbyte host address is not a valid Web App URL.
-MINI_APP_URL = (os.getenv("MINI_APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "https://masih-guard-bale.onrender.com").strip().rstrip("/")
-if MINI_APP_URL:
-    MINI_APP_URL += "/miniapp/"
+MINI_APP_BASE_URL = (os.getenv("MINI_APP_URL") or os.getenv("RENDER_EXTERNAL_URL") or "https://masih-guard-bale.onrender.com").strip().rstrip("/")
+MINI_APP_URL = (
+    MINI_APP_BASE_URL
+    if MINI_APP_BASE_URL.endswith("/miniapp")
+    else MINI_APP_BASE_URL + "/miniapp"
+) + "/"
 
 BRAND = "『 Masih Hackring 』"
 BOT_DISPLAY_NAME = "مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈"
@@ -137,6 +140,8 @@ CREATOR_ID = "@masih_Hack"
 # Bale-native profile URL so the button opens the creator's private chat/profile.
 CREATOR_PROFILE = "https://ble.ir/masih_Hack"
 CREATOR_WEBSITE = "https://masihollah00.github.io/neon-portfolio/"
+# Configure this only after the actual Bale seller account is confirmed.
+SELLER_PROFILE = os.getenv("SELLER_PROFILE_URL", "").strip()
 BALE_BOT_USERNAME = "@Masihgardbot"
 PUBLIC_PANEL_KEYBOARD = {
     "keyboard": [[{"text": "پنل"}]],
@@ -211,8 +216,9 @@ def _panel_home_keyboard(bot, chat, sender):
     official_rows = [
         [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ پیوی سازنده و کدنویس", "url": CREATOR_PROFILE}],
-        [{"text": "🛍️ پیوی فروشنده و سفارش VIP", "url": CREATOR_PROFILE}],
     ]
+    if SELLER_PROFILE:
+        official_rows.append([{"text": "🛍️ پیوی فروشنده و سفارش VIP", "url": SELLER_PROFILE}])
     if role == "group_admin":
         rows = [
             [{"text": "🛡️ مدیریت و تنظیمات همین گروه", "callback_data": "mg:group"}],
@@ -241,6 +247,11 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
             [{"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
         ]
+    elif role == "owner":
+        # The owner gets the complete legacy feature catalog plus the official links.
+        rows = [row for row in PANEL_INLINE_KEYBOARD["inline_keyboard"] if not any(
+            button.get("web_app") or button.get("url") for button in row
+        )]
     else:
         return PANEL_INLINE_KEYBOARD
     return {"inline_keyboard": rows + mini_row + official_rows}
