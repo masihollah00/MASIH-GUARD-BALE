@@ -378,6 +378,36 @@ class PanelNavigationTests(unittest.TestCase):
             main.handle_message(bot, message)
         public_panel.assert_called_once()
 
+    def test_group_admin_home_contains_dashboard_and_vip_sections(self):
+        bot = FakeBot()
+        chat = {"id": -100, "type": "supergroup", "title": "گروه آزمایشی"}
+        sender = {"id": 456, "username": "group_manager"}
+        with patch("main._panel_role", return_value="group_admin"):
+            keyboard = main._panel_home_keyboard(bot, chat, sender)
+        callbacks = [button.get("callback_data") for row in keyboard["inline_keyboard"] for button in row]
+        self.assertIn("mg:group_dashboard", callbacks)
+        self.assertIn("mg:group_vip", callbacks)
+
+    def test_group_dashboard_callback_renders_status_page(self):
+        bot = FakeBot()
+        callback = self.callback("group_dashboard", chat_type="supergroup", user_id=12345)
+        with patch("main.is_bot_admin", return_value=False), \
+             patch("main.is_group_admin", return_value=True), \
+             patch("main._group_dashboard_text", return_value="داشبورد آزمایشی"):
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+        self.assertEqual(len(bot.edits), 1)
+        self.assertIn("داشبورد آزمایشی", bot.edits[0][2])
+
+    def test_group_vip_callback_renders_group_entitlement(self):
+        bot = FakeBot()
+        callback = self.callback("group_vip", chat_type="supergroup", user_id=12345)
+        with patch("main.is_bot_admin", return_value=False), \
+             patch("main.is_group_admin", return_value=True), \
+             patch("main._group_vip_text", return_value="وضعیت VIP آزمایشی"):
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+        self.assertEqual(len(bot.edits), 1)
+        self.assertIn("وضعیت VIP آزمایشی", bot.edits[0][2])
+
     def test_group_panel_controller_can_navigate(self):
         bot = FakeBot()
         with patch("main._load_panel_state", return_value=(77, "home")), patch("main._load_panel_owner", return_value="12345"), patch("main.is_bot_admin", return_value=False):
