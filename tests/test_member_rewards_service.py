@@ -74,7 +74,7 @@ class MemberRewardsTests(unittest.TestCase):
 
     def test_profile_command_shows_badges(self):
         self.assertTrue(handle_member_rewards_message(self.bot, self.message("نشان‌های من")))
-        self.assertIn("ستاره گروه", self.bot.sent[-1][1])
+        self.assertIn("عضو پرتلاش", self.bot.sent[-1][1])
 
 
 if __name__ == "__main__":
