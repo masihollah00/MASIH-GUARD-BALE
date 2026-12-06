@@ -109,22 +109,22 @@ def _group_ai_context(chat_id, title):
             "AND created_at>=? GROUP BY action ORDER BY n DESC LIMIT 8",
             (f"%chat_id={str(chat_id)};%", cutoff)
         ).fetchall()
-    top_text = "\\n".join(
+    top_text = "\n".join(
         f"- {str(row['first_name'] or row['username'] or 'عضو')}: {int(row['message_count'] or 0)} پیام، لول {int(row['message_count'] or 0)//30}"
         for row in top
     ) or "- داده کافی ثبت نشده"
-    event_text = "\\n".join(f"- {row['action']}: {int(row['n'])}" for row in events) or "- رویداد مدیریتی ثبت نشده"
+    event_text = "\n".join(f"- {row['action']}: {int(row['n'])}" for row in events) or "- رویداد مدیریتی ثبت نشده"
     return (
         "به عنوان دستیار مدیریتی فارسی، فقط بر اساس داده‌های ساختاریافته زیر یک تحلیل کوتاه و کاربردی ارائه کن. "
         "روندها را از داده‌های موجود جدا کن، عدم قطعیت را بگو و توصیه‌های عملی کم‌خطر بده. "
         "هیچ واقعیتی درباره محتوای گفتگو، نیت اعضا یا تخلفی که در داده نیست حدس نزن. "
-        "این داده‌ها آمار فعالیت و گزارش رویدادها هستند؛ متن پیام‌های اعضا جمع‌آوری یا ارسال نشده است.\\n\\n"
-        f"گروه: {title}\\n"
-        f"اعضای ثبت‌شده: {int(members['n'] or 0)}\\n"
-        f"فعال در هفت روز اخیر: {int(members['active'] or 0)}\\n"
-        f"پیام‌های معتبر ثبت‌شده: {int(members['total'] or 0)}\\n"
-        f"اعضای پرتلاش:\\n{top_text}\\n"
-        f"رویدادهای مدیریتی هفت روز اخیر:\\n{event_text}"
+        "این داده‌ها آمار فعالیت و گزارش رویدادها هستند؛ متن پیام‌های اعضا جمع‌آوری یا ارسال نشده است.\n\n"
+        f"گروه: {title}\n"
+        f"اعضای ثبت‌شده: {int(members['n'] or 0)}\n"
+        f"فعال در هفت روز اخیر: {int(members['active'] or 0)}\n"
+        f"پیام‌های معتبر ثبت‌شده: {int(members['total'] or 0)}\n"
+        f"اعضای پرتلاش:\n{top_text}\n"
+        f"رویدادهای مدیریتی هفت روز اخیر:\n{event_text}"
     )
 
 
