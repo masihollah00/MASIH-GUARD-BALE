@@ -6,6 +6,7 @@ import html
 import os
 import signal
 import json
+import re
 
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
@@ -24,7 +25,8 @@ from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
     handle_message as handle_mafia_message, tick as mafia_tick,
 )
-from moderation_service import handle_group_message, handle_private_font_message, ensure_group_trial, is_group_admin, moderate_group_content
+from moderation_service import handle_group_message, handle_private_font_message, handle_font_request, handle_font_callback, ensure_group_trial, is_group_admin, moderate_group_content
+from bio_service import handle_bio_request
 from assistant_service import knowledge_text, detect_mafia_start, normalize, local_answer
 from games import handle_callback as handle_games_callback, start_game as handle_games_message
 from extended_games import handle_callback as handle_extended_games_callback, handle_message as handle_extended_games_message, menu as extended_games_menu, keyboard as extended_games_keyboard
@@ -1109,6 +1111,22 @@ def handle_message(bot, message):
     message["text"] = text
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+    # Public text utilities are routed before group filters, trial gates and panel commands.
+    # Each request produces one Persian bio or a user-bound, paginated font list.
+    try:
+        if handle_bio_request(bot, message):
+            log_action(uid, "bio_request", text[:80])
+            return
+        if handle_font_request(bot, message):
+            log_action(uid, "font_variants", text[:100])
+            return
+    except Exception:
+        log.exception("Public bio/font utility failed")
+        try:
+            bot.send_message(chat_id, "⚠️ این درخواست کامل نشد؛ کمی بعد دوباره تلاش کن.")
+        except Exception:
+            pass
+        return
     try:
         if handle_economy_market_message(bot, message):
             log_action(uid, "economy_market", text[:150])
@@ -1303,6 +1321,25 @@ def handle_message(bot, message):
 
     if text.startswith("/ping"):
         bot.send_message(chat_id, "🟢 MASIH GUARD فعال است و پیام را دریافت می‌کند.")
+        return
+
+    activation_match = re.fullmatch(r"فعال(?:‌| )سازی\\s+(\\d{1,5})", text)
+    if activation_match:
+        days = int(activation_match.group(1))
+        if not is_owner:
+            bot.send_message(chat_id, "⛔ فعال‌سازی اشتراک گروه فقط در اختیار مالک اصلی ربات است.")
+        elif days < 1 or days > 36500:
+            bot.send_message(chat_id, "تعداد روز باید بین ۱ تا ۳۶۵۰۰ باشد.")
+        elif chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای تعیین گروه مقصد، دستور را داخل همان گروه بفرست؛ از گفت‌وگوی خصوصی نمی‌توان گروه را حدس زد.")
+        else:
+            try:
+                until = grant_group_access(chat_id, days)
+                log_action(uid, "grant_group_access", f"{chat_id} +{days} days")
+                bot.send_message(chat_id, f"✅ اشتراک همین گروه برای <b>{days}</b> روز تمدید شد.\\nاعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>", parse_mode="HTML")
+            except Exception:
+                log.exception("Persian group activation failed")
+                bot.send_message(chat_id, "⚠️ گروه در پایگاه داده ثبت نشده است؛ یک‌بار دیگر پس از ثبت گروه تلاش کن.")
         return
 
     if text.startswith("/grant_group ") and is_owner:
@@ -1530,6 +1567,8 @@ def main():
                 callback = update.get("callback_query")
                 if callback:
                     try:
+                        if handle_font_callback(bot, callback):
+                            continue
                         if handle_support_callback(bot, callback):
                             continue
                     except Exception:
