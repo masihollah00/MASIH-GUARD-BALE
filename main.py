@@ -666,7 +666,7 @@ def _panel_request_allowed(bot, chat, sender):
 
 
 def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
-    """Reuse the same root panel message; never delete/repost it on a panel tap."""
+    """Post the panel at the bottom on every request, then remove the previous copy."""
     chat = chat or {"id": chat_id, "type": "private"}
     sender = sender or {"id": controller_id}
     role = _panel_role(bot, chat, sender)
@@ -677,44 +677,7 @@ def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
     existing_id, _ = _load_panel_state(chat_id)
     old_aux_id = _load_panel_aux_message(chat_id)
 
-    if existing_id is not None:
-        try:
-            bot.edit_message_text(
-                chat_id, existing_id, home_text,
-                parse_mode="HTML", reply_markup=home_keyboard,
-            )
-            _save_panel_state(chat_id, existing_id, "home")
-            _save_panel_owner(chat_id, controller_id)
-            _clear_panel_history(chat_id)
-            if old_aux_id is not None and str(old_aux_id) != str(existing_id):
-                try:
-                    bot.delete_message(chat_id, old_aux_id)
-                except Exception:
-                    log.debug("Could not remove legacy auxiliary panel page", exc_info=True)
-            _clear_panel_aux_message(chat_id)
-            return
-        except Exception as exc:
-            error_text = str(exc).casefold()
-            if "message is not modified" in error_text:
-                # Bale may reject a no-op edit. The original panel is already
-                # correct, so keep its ID and do not send another message.
-                _save_panel_state(chat_id, existing_id, "home")
-                _save_panel_owner(chat_id, controller_id)
-                _clear_panel_aux_message(chat_id)
-                return
-            missing_message = any(marker in error_text for marker in (
-                "message to edit not found",
-                "message not found",
-                "message_id_invalid",
-                "message id not found",
-            ))
-            if not missing_message:
-                # A timeout/temporary API error is not proof that the message
-                # disappeared. Sending a replacement here can create duplicates.
-                log.warning("Stored panel edit failed; keeping the existing panel ID", exc_info=True)
-                return
-            log.warning("Stored panel no longer exists; creating one replacement", exc_info=True)
-
+    # Send first so a temporary send failure never destroys the last working panel.
     result = bot.send_message(
         chat_id, home_text, parse_mode="HTML",
         reply_markup=home_keyboard,
@@ -724,14 +687,23 @@ def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
         message_id = result.get("message_id")
         if message_id is None and isinstance(result.get("message"), dict):
             message_id = result["message"].get("message_id")
-    if message_id is not None:
-        _save_panel_state(chat_id, message_id, "home")
-        _save_panel_owner(chat_id, controller_id)
-        _clear_panel_history(chat_id)
-        _clear_panel_aux_message(chat_id)
-    else:
-        log.error("Bale sendMessage returned no message_id; panel message state was not saved")
+    if message_id is None:
+        log.error("Bale sendMessage returned no message_id; previous panel was kept")
+        return
 
+    _save_panel_state(chat_id, message_id, "home")
+    _save_panel_owner(chat_id, controller_id)
+    _clear_panel_history(chat_id)
+    _clear_panel_aux_message(chat_id)
+
+    # Remove the previous panel only after the new one has been posted.
+    for stale_id in (existing_id, old_aux_id):
+        if stale_id is None or str(stale_id) == str(message_id):
+            continue
+        try:
+            bot.delete_message(chat_id, stale_id)
+        except Exception:
+            log.debug("Could not remove previous panel message %s", stale_id, exc_info=True)
 
 def reject_non_controller_panel_callback(bot, callback):
     """Protect every interactive button attached to the active panel message."""
