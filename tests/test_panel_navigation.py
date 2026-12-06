@@ -346,17 +346,28 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertTrue(any("🎮" in label for label in labels))
         self.assertTrue(any("👑" in label for label in labels))
 
-    def test_group_panel_shortcut_is_restricted_to_group_admins(self):
+    def test_bare_panel_request_is_ignored_for_ordinary_group_member(self):
         bot = FakeBot()
         message = {
             "text": "پنل",
             "chat": {"id": -100, "type": "group"},
             "from": {"id": 12345, "username": "regular_user"},
         }
-        with patch("main.upsert_user"), patch("main.record_new_members"), patch("main.record_group_activity"), patch("main.moderate_group_content", return_value=False), patch("main.handle_group_tools_message", return_value=True) as group_panel, patch("main.send_public_panel") as public_panel:
+        with patch("main.upsert_user"), patch("main.send_public_panel") as public_panel, patch("main._panel_request_allowed", return_value=False):
             main.handle_message(bot, message)
-        group_panel.assert_called_once()
         public_panel.assert_not_called()
+        self.assertEqual(bot.sent, [])
+
+    def test_panel_request_phrase_opens_main_panel_for_authorized_group_admin(self):
+        bot = FakeBot()
+        message = {
+            "text": "پنل رو بیار بالا",
+            "chat": {"id": -100, "type": "group"},
+            "from": {"id": 12345, "username": "group_admin"},
+        }
+        with patch("main.upsert_user"), patch("main._panel_request_allowed", return_value=True), patch("main.send_public_panel") as public_panel:
+            main.handle_message(bot, message)
+        public_panel.assert_called_once()
 
     def test_group_panel_controller_can_navigate(self):
         bot = FakeBot()
