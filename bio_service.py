@@ -46,7 +46,14 @@ def handle_bio_request(bot, message):
     if not match:
         return False
     level = match.group(1) or "کوتاه"
-    pool = {"کوتاه": _SHORT, "متوسط": _MEDIUM, "بلند": _LONG}[level]
-    # Exactly one plain-text bio per request; no heading or promotional wrapper.
-    bot.send_message(chat_id, random.choice(pool))
+    if level == "کوتاه":
+        bio = random.choice(_SHORT)
+    elif level == "متوسط":
+        # Three medium paragraphs plus one long paragraph produce roughly 300 words.
+        bio = "\n\n".join(random.sample(_MEDIUM, 3) + [random.choice(_LONG)])
+    else:
+        # Two long and two medium paragraphs produce roughly 400 words.
+        bio = "\n\n".join(random.sample(_LONG, 2) + random.sample(_MEDIUM, 2))
+    # Exactly one plain-text message per request; no heading or promotional wrapper.
+    bot.send_message(chat_id, bio)
     return True
