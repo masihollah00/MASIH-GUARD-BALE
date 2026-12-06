@@ -66,11 +66,26 @@ if [ "${FORCE_INSTALL:-0}" = "1" ] || [ "$REQ_HASH" != "$OLD_HASH" ]; then
   echo "[MASIH GUARD] Installing required packages (first run or requirements changed)..."
   if ! "$PYTHON_BIN" -m pip --version >/dev/null 2>&1; then
     echo "[MASIH GUARD] pip is missing; trying Python ensurepip..."
-    "$PYTHON_BIN" -m ensurepip --upgrade
+    "$PYTHON_BIN" -m ensurepip --upgrade || echo "[MASIH GUARD] WARNING: ensurepip is unavailable."
   fi
-  "$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --retries 3 --timeout 25 --prefer-binary -r requirements.txt
-  printf '%s\n' "$REQ_HASH" > .runtime/requirements.sha256
-  echo "[MASIH GUARD] Dependencies are ready."
+  if "$PYTHON_BIN" -m pip --version >/dev/null 2>&1; then
+    if "$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --retries 3 --timeout 25 --prefer-binary -r requirements.txt; then
+      printf '%s\\n' "$REQ_HASH" > .runtime/requirements.sha256
+      echo "[MASIH GUARD] Dependencies are ready."
+    else
+      echo "[MASIH GUARD] WARNING: package server unavailable; checking installed dependencies."
+      "$PYTHON_BIN" -c 'import requests, jdatetime, hijridate, dotenv, PIL, arabic_reshaper, bidi.algorithm' || {
+        echo "[MASIH GUARD] ERROR: required packages are missing and could not be installed."
+        exit 1
+      }
+    fi
+  else
+    echo "[MASIH GUARD] WARNING: pip unavailable; checking installed dependencies."
+    "$PYTHON_BIN" -c 'import requests, jdatetime, hijridate, dotenv, PIL, arabic_reshaper, bidi.algorithm' || {
+      echo "[MASIH GUARD] ERROR: required packages are missing and pip is unavailable."
+      exit 1
+    }
+  fi
 else
   echo "[MASIH GUARD] Dependencies unchanged; skipping installation."
 fi
