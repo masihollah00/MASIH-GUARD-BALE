@@ -199,7 +199,8 @@ const commandCatalog=[
  {cat:"تحلیل VIP",title:"رتبه‌بندی اعضای فعال",cmd:"رتبه‌بندی اعضا",desc:"رتبه اعضا بر پایه پیام‌های ثبت‌شده امروز؛ مدیر گروه دارای VIP."},
  {cat:"تحلیل VIP",title:"گزارش هفتگی گروه",cmd:"گزارش هفتگی گروه",desc:"تعداد پیام‌ها، اعضای فعال و رتبه‌بندی هفت روز اخیر؛ مدیر VIP."},
  {cat:"تحلیل VIP",title:"گزارش ماهانه گروه",cmd:"گزارش ماهانه گروه",desc:"گزارش فعالیت و رتبه‌بندی ۳۰ روز اخیر؛ مدیر VIP."}
-
+ {cat:"سطح فعالیت",title:"لول من",cmd:"لول من",desc:"نمایش سطح، تعداد پیام معتبر و پیشرفت تا لول بعدی."},
+ {cat:"سطح فعالیت",title:"جدول لول",cmd:"جدول لول",desc:"نمایش ۱۰ عضو برتر گروه بر اساس پیام‌های ثبت‌شده."}
 ];
 let activeCommandCategory="همه";
 function commandCard(c){return '<article class="command-card"><div class="command-top"><div class="command-title">'+c.title+'</div><span class="command-role">'+c.cat+'</span></div><p class="command-desc">'+c.desc+'</p><code class="command-code"></code><button class="command-copy" type="button">کپی متن دستور</button></article>'}
