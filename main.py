@@ -597,8 +597,8 @@ def _load_panel_session(chat_id, message_id):
             ).fetchone()
         raw_value = row["value"] if row else None
         session = json.loads(raw_value) if isinstance(raw_value, (str, bytes, bytearray)) and raw_value else {}
-        if not isinstance(session, dict):
-            session = {}
+        if not isinstance(session, dict) or not session:
+            return {}
         session.setdefault("section", "home")
         session.setdefault("controller_id", None)
         session.setdefault("history", [])
