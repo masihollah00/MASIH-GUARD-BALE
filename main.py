@@ -250,7 +250,7 @@ def _render_start_message(sender, until=None, template_override=None):
     last = str(sender.get("last_name") or "")
     full_name = " ".join(x for x in (first, last) if x).strip()
     username = str(sender.get("username") or "").strip()
-    access = (f"فعال تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}" if until else "فعال")
+    access = (f"فعال تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}" if until else "دسترسی مالک اصلی: فعال")
     values = {
         "name": html.escape(full_name),
         "username": html.escape("@" + username if username else "ثبت نشده"),
