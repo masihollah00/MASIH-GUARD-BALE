@@ -72,12 +72,29 @@ def games_menu():
 
 def games_keyboard():
     return [
-        [_btn("⭕ دوز دونفره", "gm:start:tic"), _btn("🔢 حدس عدد", "gm:start:number")],
+        [_btn("⭕ دوز دونفره", "gm:start:tic"), _btn("🟡 چهار در یک ردیف", "gm:start:four")],
+        [_btn("🔢 حدس عدد", "gm:start:number")],
         [_btn("🔤 حدس واژه", "gm:start:word"), _btn("🧠 مسابقه", "gm:start:quiz")],
         [_btn("🔗 زنجیره کلمات", "gm:start:chain"), _btn("🎲 تاس", "gm:start:dice")],
         [_btn("🛑 لغو بازی فعال", "gm:cancel")],
         [_btn("🔙 بازگشت به پنل", "mg:home")],
     ]
+
+
+def _four_keyboard(gid, board):
+    return [[_btn(board[r*7+c] or str(c+1),f"gm:c4:{gid}:{c}") for c in range(7)] for r in range(6)]
+
+def _four_winner(board, mark):
+    for r in range(6):
+        for col in range(7):
+            if board[r*7+col] != mark: continue
+            for dr,dc in ((0,1),(1,0),(1,1),(1,-1)):
+                cells=[]
+                for step in range(4):
+                    rr,cc=r+dr*step,col+dc*step
+                    if 0<=rr<6 and 0<=cc<7: cells.append(board[rr*7+cc])
+                if len(cells)==4 and all(v==mark for v in cells): return True
+    return False
 
 def start_game(bot, message):
     chat=(message.get("chat") or {})
@@ -87,7 +104,7 @@ def start_game(bot, message):
     if chat.get("type") not in ("group","supergroup"):
         _send(bot,chat_id,"🎮 بازی‌های گروهی را داخل گروه اجرا کن.")
         return True
-    triggers=("دوز","/دوز","/tic","حدس عدد","/حدس","/guess","حدس کلمه","/حدسکلمه","/word",
+    triggers=("دوز","/دوز","/tic","چهار در یک ردیف","چهاردر یک ردیف","/four","حدس عدد","/حدس","/guess","حدس کلمه","/حدسکلمه","/word",
               "مسابقه","اطلاعات عمومی","/quiz","تاس","/تاس","/dice","زنجیره کلمات","/wordchain","لغو بازی")
     if text in triggers or _active(chat_id):
         from moderation_service import ensure_group_trial
@@ -108,6 +125,15 @@ def start_game(bot, message):
         kb=[[_btn(str(i+1),f"gm:tic:{gid}:{i}") for i in range(r*3,r*3+3)] for r in range(3)]
         kb.append([_btn("➕ پیوستن بازیکن دوم",f"gm:join:{gid}")])
         _send(bot,chat_id,"⭕ <b>اتاق دوز ساخته شد</b>\nسازنده منتظر بازیکن دوم است.",kb)
+        return True
+    if text in ("چهار در یک ردیف","چهاردر یک ردیف","/four"):
+        if _active(chat_id):
+            _send(bot,chat_id,"⚠️ ابتدا بازی فعال گروه را تمام کنید.")
+            return True
+        gid=uuid.uuid4().hex[:8]
+        data={"board":[""]*42,"players":[uid],"names":[sender.get("first_name") or "بازیکن اول"],"turn":0}
+        _save(gid,chat_id,"four","active",data)
+        _send(bot,chat_id,"🟡 <b>اتاق چهار در یک ردیف ساخته شد</b>\nبازیکن دوم با دکمه زیر وارد شود.",[[_btn("➕ پیوستن بازیکن دوم",f"gm:c4join:{gid}")]])
         return True
     if text in ("حدس عدد","/حدس","/guess"):
         if _active(chat_id):
@@ -226,6 +252,7 @@ def handle_callback(bot, callback):
         game_names = {
             "tic": "دوز", "number": "حدس عدد", "word": "حدس کلمه",
             "quiz": "مسابقه", "chain": "زنجیره کلمات", "dice": "تاس",
+            "four": "چهار در یک ردیف",
         }
         command = game_names.get(parts[2])
         if not command:
@@ -252,6 +279,32 @@ def handle_callback(bot, callback):
         _save(gid,chat_id,"tic","active",d)
         kb=[[_btn("❌" if v=="X" else "⭕" if v=="O" else str(i+1),f"gm:tic:{gid}:{i}") for i,v in enumerate(d["board"][r*3:r*3+3],r*3)] for r in range(3)]
         _send(bot,chat_id,"⭕ <b>بازی دوز شروع شد!</b>\nنوبت بازیکن اول است.",kb)
+        return True
+    if action=="c4join" and game["kind"]=="four":
+        if uid in d["players"] or len(d["players"])>=2: return True
+        d["players"].append(uid); d["names"].append(actor.get("first_name") or "بازیکن دوم")
+        _save(gid,chat_id,"four","active",d)
+        kb=_four_keyboard(gid,d["board"])
+        _send(bot,chat_id,"🟡 <b>چهار در یک ردیف شروع شد!</b>\nنوبت بازیکن اول است.",kb)
+        return True
+    if action=="c4" and game["kind"]=="four":
+        if len(d["players"])!=2 or uid!=d["players"][d["turn"]]: return True
+        try: col=int(parts[3])
+        except Exception: return True
+        if not 0<=col<7: return True
+        cell=next((r*7+col for r in range(5,-1,-1) if not d["board"][r*7+col]),None)
+        if cell is None: return True
+        mark="🟡" if d["turn"]==0 else "🔴"
+        d["board"][cell]=mark
+        winner=_four_winner(d["board"],mark)
+        draw=all(d["board"])
+        kb=_four_keyboard(gid,d["board"])
+        if winner or draw:
+            _save(gid,chat_id,"four","finished",d)
+            _send(bot,chat_id,("🏆 برنده: <b>"+html.escape(d["names"][d["turn"]])+"</b>") if winner else "🤝 بازی مساوی شد.",kb)
+        else:
+            d["turn"]=1-d["turn"]; _save(gid,chat_id,"four","active",d)
+            _send(bot,chat_id,f"🟡 نوبت: <b>{html.escape(d['names'][d['turn']])}</b>",kb)
         return True
     if action=="tic" and game["kind"]=="tic":
         if len(d["players"])!=2 or uid!=d["players"][d["turn"]]: return True
