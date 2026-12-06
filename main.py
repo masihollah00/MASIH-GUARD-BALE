@@ -45,6 +45,7 @@ from miniapp_service import parse_game_launch
 from minesweeper_game import handle_callback as handle_minesweeper_callback
 from free_arcade import handle_callback as handle_free_arcade_callback, launch_game as launch_free_arcade_game, menu_text as free_arcade_menu_text, keyboard as free_arcade_keyboard
 from command_aliases import persian_help_text as _persian_help_text
+from origin_registry import init_origin_registry, handle_origin_message
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1760,6 +1761,16 @@ def handle_message(bot, message):
             bot.send_message(chat_id, "⚠️ ذخیره نام سفارشی انجام نشد؛ خطا ثبت شد.")
             return
 
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_origin_message(bot, message, is_group_admin):
+                log_action(uid, "group_origin_registry", text[:80])
+                return
+        except Exception:
+            log.exception("Group origin registry failed")
+            bot.send_message(chat_id, "⚠️ عملیات دفتر ثبت اصل انجام نشد؛ گزارش خطا در لاگ ثبت شد.")
+            return
+
     # Natural-language group settings are handled before content locks so
     # administrators can always unlock a group or change its title.
     if chat.get("type") in ("group", "supergroup"):
@@ -2281,6 +2292,7 @@ def main():
     init_db()
     init_economy_market()
     init_support()
+    init_origin_registry()
     init_mafia_db()
     health_server = start_health_server()
     bot = BaleClient()
