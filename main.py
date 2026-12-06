@@ -43,6 +43,7 @@ from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
 from advanced_group_features import handle_alias_admin_command, run_daily_reports
 from miniapp_service import parse_game_launch
 from minesweeper_game import handle_callback as handle_minesweeper_callback
+from free_arcade import handle_callback as handle_free_arcade_callback, menu_text as free_arcade_menu_text, keyboard as free_arcade_keyboard
 from command_aliases import persian_help_text as _persian_help_text
 
 logging.basicConfig(
@@ -1004,10 +1005,13 @@ def handle_panel_callback(bot, callback):
         from games import games_menu, games_keyboard
         rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1]
         rows.append([{"text": "💣 میدان مین | بازی فکری", "callback_data": "ms:new"}])
+        rows.append([{"text": "🎮 ۱۰ بازی آرکید بدون شرط‌بندی", "callback_data": "mg:free_arcade"}])
         rows += PANEL_BACK_KEYBOARD["inline_keyboard"]
-        show(games_menu() + "\n\n" + extended_games_menu() + "\n\n💣 میدان مین: بازی مهارتی بدون شرط‌بندی و کسر امتیاز.", {"inline_keyboard": rows}, "HTML")
+        show(games_menu() + "\n\n" + extended_games_menu() + "\n\n" + free_arcade_menu_text() + "\n\n💣 میدان مین: بازی مهارتی بدون شرط‌بندی و کسر امتیاز.", {"inline_keyboard": rows}, "HTML")
     elif section == "advanced_games":
         show(extended_games_menu(), {"inline_keyboard": extended_games_keyboard()}, "HTML")
+    elif section == "free_arcade":
+        show(free_arcade_menu_text(), {"inline_keyboard": free_arcade_keyboard()}, "HTML")
     elif section == "fonts":
         show(
             "مرکز ۲۰۰ سبک نوشتاری\n━━━━━━━━━━━━━━━━━━\n"
@@ -1976,6 +1980,8 @@ def main():
                         ):
                             continue
                         if handle_minesweeper_callback(bot, callback):
+                            continue
+                        if handle_free_arcade_callback(bot, callback):
                             continue
                         if handle_extended_games_callback(bot, callback):
                             continue
