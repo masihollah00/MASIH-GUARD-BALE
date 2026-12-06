@@ -1,7 +1,7 @@
 """Optional group entry requirements and invite attribution for MASIH GUARD.
 
-Join checks are fail-open if Bale cannot verify membership, so an API outage
-never locks ordinary members out of their own group.
+Configured join checks fail closed when Bale cannot verify membership or role.
+This prevents temporary API failures from bypassing an enabled access requirement.
 """
 import json
 import sqlite3
@@ -180,8 +180,10 @@ def check_member_access(bot,message):
     if not channel and not required:return False
     admin=_is_admin(bot,chat_id,uid)
     if admin is True:return False
-    # If Bale cannot determine the sender's group role, do not lock anyone out.
-    if admin is None:return False
+    # An unverified role must not bypass a configured entry requirement.
+    if admin is None:
+        _reply(bot,chat_id,"⚠️ در حال حاضر امکان تأیید نقش شما از طریق بله وجود ندارد. برای جلوگیری از دور زدن شرط عضویت، دسترسی موقتاً متوقف شد؛ چند لحظه دیگر دوباره تلاش کنید.")
+        return True
     if channel:
         key=(str(channel),str(uid));now=time.monotonic()
         cached=_MEMBER_CACHE.get(key)
@@ -194,8 +196,8 @@ def check_member_access(bot,message):
                 member=status in ("member","administrator","admin","creator","owner") or bool(result.get("is_member"))
                 _MEMBER_CACHE[key]=(now+45,member)
             except Exception:
-                # Do not lock out the group when Bale membership lookup is unavailable.
-                return False
+                _reply(bot,chat_id,"⚠️ بررسی عضویت در کانال موقتاً از طریق بله ممکن نیست. شرط عضویت غیرفعال نشده؛ لطفاً کمی بعد دوباره تلاش کنید.")
+                return True
         if not member:
             _reply(bot,chat_id,"🔐 برای استفاده از امکانات این گروه، ابتدا در کانال اعلام‌شده عضو شو و سپس دوباره پیام بده.",
                    [[{"text":"📢 عضویت در کانال","url":f"https://ble.ir/{str(channel).lstrip('@')}"}]])
