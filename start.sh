@@ -1,57 +1,83 @@
-
 #!/usr/bin/env bash
-# MASIH GUARD - safe Wispbyte startup
-set -u
+# MASIH GUARD - resilient one-command startup for Wispbyte and similar hosts
+set -Eeuo pipefail
+
+trap 'code=$?; echo "[MASIH GUARD] Startup failed at line $LINENO (exit $code). Check the first error above."; exit "$code"' ERR
 
 APP_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$APP_DIR"
 
+PYTHON_BIN="${PYTHON_BIN:-}"
+if [ -z "$PYTHON_BIN" ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    PYTHON_BIN="$(command -v python3)"
+  elif command -v python >/dev/null 2>&1; then
+    PYTHON_BIN="$(command -v python)"
+  else
+    echo "[MASIH GUARD] ERROR: Python 3.11+ is not installed on this host."
+    exit 1
+  fi
+fi
+
+"$PYTHON_BIN" -c 'import sys; assert sys.version_info >= (3, 11), "Python 3.11 or newer is required"; print("[MASIH GUARD] Python", sys.version.split()[0])'
+
 BRANCH="${UPDATE_BRANCH:-main}"
 AUTO_UPDATE="${AUTO_UPDATE:-1}"
 
-# حفظ به‌روزرسانی خودکار قبلی
+# Update from GitHub when available; keep the existing checkout if the network is unavailable.
 if [ "$AUTO_UPDATE" = "1" ] && [ -d ".git" ]; then
   echo "[MASIH GUARD] Checking GitHub updates: $BRANCH"
   if git remote get-url origin >/dev/null 2>&1 && git fetch --quiet origin "$BRANCH"; then
     if git show-ref --verify --quiet "refs/remotes/origin/$BRANCH"; then
-      if git reset --hard "origin/$BRANCH"; then
-        echo "[MASIH GUARD] Updated to $(git rev-parse --short HEAD)"
+      LOCAL_HEAD="$(git rev-parse HEAD)"
+      REMOTE_HEAD="$(git rev-parse "refs/remotes/origin/$BRANCH")"
+      if [ "$LOCAL_HEAD" != "$REMOTE_HEAD" ]; then
+        if git reset --hard "$REMOTE_HEAD"; then
+          echo "[MASIH GUARD] Updated to $(git rev-parse --short HEAD)"
+        else
+          echo "[MASIH GUARD] WARNING: update failed; continuing with the current checkout."
+        fi
       else
-        echo "[MASIH GUARD] Update failed; using current files."
+        echo "[MASIH GUARD] Already up to date."
       fi
     else
-      echo "[MASIH GUARD] Remote branch missing; using current checkout."
+      echo "[MASIH GUARD] WARNING: remote branch not found; using current checkout."
     fi
   else
-    echo "[MASIH GUARD] Fetch failed; using last local version."
+    echo "[MASIH GUARD] WARNING: GitHub is unreachable; using current checkout."
   fi
 else
   echo "[MASIH GUARD] Auto-update disabled or no Git checkout."
 fi
 
-# نصب وابستگی‌ها فقط در صورت تغییر requirements
-if [ -f "requirements.txt" ]; then
-  mkdir -p .runtime
-  REQ_HASH="$(python -c 'import hashlib; print(hashlib.sha256(open("requirements.txt","rb").read()).hexdigest())')" || exit 1
-  OLD_HASH=""
-  [ -f ".runtime/requirements.sha256" ] && OLD_HASH="$(cat .runtime/requirements.sha256)"
-
-  if [ "${FORCE_INSTALL:-0}" = "1" ] || [ "$REQ_HASH" != "$OLD_HASH" ]; then
-    echo "[MASIH GUARD] Installing dependencies..."
-    if python -m pip install --disable-pip-version-check --no-input -r requirements.txt; then
-      printf '%s\n' "$REQ_HASH" > .runtime/requirements.sha256
-      echo "[MASIH GUARD] Dependencies ready."
-    else
-      echo "[MASIH GUARD] ERROR: dependency installation failed."
-      exit 1
-    fi
-  else
-    echo "[MASIH GUARD] Dependencies unchanged; skipping install."
-  fi
-else
+if [ ! -f "requirements.txt" ]; then
   echo "[MASIH GUARD] ERROR: requirements.txt is missing."
   exit 1
 fi
 
-echo "[MASIH GUARD] Starting bot..."
-exec python -u main.py
+mkdir -p .runtime
+REQ_HASH="$("$PYTHON_BIN" -c 'import hashlib; print(hashlib.sha256(open("requirements.txt","rb").read()).hexdigest())')"
+OLD_HASH=""
+if [ -f ".runtime/requirements.sha256" ]; then
+  OLD_HASH="$(cat .runtime/requirements.sha256)"
+fi
+
+if [ "${FORCE_INSTALL:-0}" = "1" ] || [ "$REQ_HASH" != "$OLD_HASH" ]; then
+  echo "[MASIH GUARD] Installing required packages (first run or requirements changed)..."
+  if ! "$PYTHON_BIN" -m pip --version >/dev/null 2>&1; then
+    echo "[MASIH GUARD] pip is missing; trying Python ensurepip..."
+    "$PYTHON_BIN" -m ensurepip --upgrade
+  fi
+  "$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --retries 3 --timeout 25 --prefer-binary -r requirements.txt
+  printf '%s\n' "$REQ_HASH" > .runtime/requirements.sha256
+  echo "[MASIH GUARD] Dependencies are ready."
+else
+  echo "[MASIH GUARD] Dependencies unchanged; skipping installation."
+fi
+
+echo "[MASIH GUARD] Checking Python files and required imports..."
+"$PYTHON_BIN" -m py_compile main.py
+"$PYTHON_BIN" -c 'import main; print("[MASIH GUARD] Startup checks passed.")'
+
+echo "[MASIH GUARD] Starting MASIH GUARD..."
+exec "$PYTHON_BIN" -u main.py
