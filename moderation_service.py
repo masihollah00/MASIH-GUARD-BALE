@@ -146,7 +146,7 @@ def handle_font_request(bot, message):
     if chat_id is None or user_id is None:
         return False
     text = str(message.get("text") or "").strip()
-    match = re.fullmatch(r"(?:فونت|font)(?:\\s+(.+))?", text, flags=re.IGNORECASE)
+    match = re.fullmatch(r"(?:فونت|font)(?:\s+(.+))?", text, flags=re.IGNORECASE)
     if not match:
         return False
     _send_fonts(bot, chat_id, match.group(1) or "", user_id=user_id)
