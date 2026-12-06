@@ -150,25 +150,22 @@ class PanelAccessTests(unittest.TestCase):
             with patch.object(main, 'is_group_admin', return_value=False):
                 self.assertFalse(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
 
-    def test_group_admin_needs_bot_admin_and_active_subscription(self):
+    def test_group_admin_can_open_panel_without_bot_admin_or_subscription(self):
         import main
-        class PanelBot(DummyBot):
-            def get_chat_member(self, chat_id, user_id):
-                return {'status': 'administrator'}
-        bot = PanelBot()
-        with patch.object(main, 'OWNER_ID', ''), patch.object(main, 'OWNER_USERNAME', ''), patch.object(main, 'TOKEN', '999:secret'), patch.object(main, 'is_bot_admin', return_value=False), patch.object(main, 'is_group_admin', return_value=True), patch.object(main, '_panel_group_subscription_active', return_value=False):
-            self.assertFalse(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
-            with patch.object(main, '_panel_group_subscription_active', return_value=True):
-                self.assertTrue(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
+        bot = DummyBot()
+        with patch.object(main, 'OWNER_ID', ''), patch.object(main, 'OWNER_USERNAME', ''), \
+             patch.object(main, 'is_bot_admin', return_value=False), \
+             patch.object(main, 'is_group_admin', return_value=True), \
+             patch.object(main, '_panel_group_subscription_active', return_value=False):
+            self.assertTrue(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
 
-    def test_group_panel_denied_when_bot_is_not_admin(self):
+    def test_group_admin_can_open_panel_when_bot_is_not_admin_yet(self):
         import main
-        class PanelBot(DummyBot):
-            def get_chat_member(self, chat_id, user_id):
-                return {'status': 'member'}
-        bot = PanelBot()
-        with patch.object(main, 'OWNER_ID', ''), patch.object(main, 'OWNER_USERNAME', ''), patch.object(main, 'TOKEN', '999:secret'), patch.object(main, 'is_bot_admin', return_value=False), patch.object(main, 'is_group_admin', return_value=True), patch.object(main, '_panel_group_subscription_active', return_value=True):
-            self.assertFalse(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
+        bot = DummyBot()
+        with patch.object(main, 'OWNER_ID', ''), patch.object(main, 'OWNER_USERNAME', ''), \
+             patch.object(main, 'is_bot_admin', return_value=False), \
+             patch.object(main, 'is_group_admin', return_value=True):
+            self.assertTrue(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
 
     def test_group_admin_gets_group_only_panel_and_https_mini_app(self):
         import main
