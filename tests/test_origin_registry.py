@@ -34,7 +34,7 @@ class OriginRegistryTests(unittest.TestCase):
         original = {"message_id": 11, "from": {"id": 42, "first_name": "احسان"}, "text": "احسان ۲۰ خوزستان"}
         register = {"chat": {"id": -100, "type": "supergroup"}, "from": {"id": 7}, "text": "ثبت اصل", "reply_to_message": original}
         self.assertTrue(handle_origin_message(bot, register, lambda *_: True))
-        retrieve = {"chat": {"id": -100, "type": "supergroup"}, "from": {"id": 8}, "text": "اصل", "reply_to_message": {"from": {"id": 42, "first_name": "احسان"}}}
+        retrieve = {"chat": {"id": -100, "type": "supergroup"}, "from": {"id": 8}, "text": "اصل", "message_id": 12, "reply_to_message": {"message_id": 11, "from": {"id": 42, "first_name": "احسان"}}}
         self.assertTrue(handle_origin_message(bot, retrieve, lambda *_: False))
         self.assertEqual("احسان ۲۰ خوزستان", bot.sent[-1][1])
         self.assertEqual({"reply_to_message_id": 11}, bot.sent[-1][2])
