@@ -92,6 +92,28 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
         self.assertEqual(bot.acknowledged, ["callback-1"])
 
+    def test_group_moderation_button_toggles_real_saved_filter(self):
+        bot = FakeBot()
+        bot.get_chat_member = lambda chat_id, user_id: {"status": "administrator"}
+        callback = self.callback("toggle_filter:link", chat_type="supergroup", user_id=456)
+        callback["from"]["username"] = "group_manager"
+        main.PANEL_MESSAGE_OWNERS["12345"] = "456"
+        settings = {"moderation_filters": {"link": True}}
+        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), \
+             patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), \
+             patch("main.is_group_admin", return_value=True), \
+             patch("main._panel_group_subscription_active", return_value=True), \
+             patch("main.get_group_settings", return_value=settings), \
+             patch("main.set_group_settings") as save_settings:
+            handled = main.handle_panel_callback(bot, callback)
+
+        self.assertTrue(handled)
+        self.assertFalse(settings["moderation_filters"]["link"])
+        save_settings.assert_called_once()
+        self.assertEqual(len(bot.edits), 1)
+        markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
+        self.assertTrue(any(row[0]["callback_data"] == "mg:toggle_filter:link" and row[0]["text"].startswith("⚪") for row in markup))
+
     def test_home_restores_root_panel_in_place(self):
         bot = FakeBot()
         with patch("main.is_bot_admin", return_value=False):
