@@ -1053,16 +1053,18 @@ def handle_panel_callback(bot, callback):
             )
             show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "group_tools":
-        body = (
-            "<b>👥 ابزار اعضا و آمار گروه</b>\\n"
-            "━━━━━━━━━━━━━━━━━━\\n"
-            "• آمار گروه و فعالیت ثبت‌شده اعضا\\n"
-            "• تگ اعضای فعال، اعضای ثبت‌شده، مدیران، مالک و تازه‌واردها\\n"
-            "• خوشامدگویی و خداحافظی اختصاصی\\n"
-            "• مدیریت نام‌های سفارشی فرمان‌های بن و سکوت\\n"
-            "برای اجرای هر ابزار، فرمان فارسی متناظر را در همین گروه بفرست. مجوز مدیر همین گروه در سمت سرور دوباره بررسی می‌شود."
-        )
-        show(body, PANEL_BACK_KEYBOARD, "HTML")
+        if chat.get("type") not in ("group", "supergroup"):
+            show("🔐 ابزار اعضا و آمار باید از پنل بازشده داخل همان گروه استفاده شود.")
+        else:
+            from group_tools_service import _keyboard as group_tools_keyboard
+            show(
+                "<b>👥 ابزار اعضا، خوشامد و گزارش گروه</b>\\n"
+                "━━━━━━━━━━━━━━━━━━\\n"
+                "دکمه‌ها مستقیماً تنظیمات و ابزارهای واقعی همین گروه را اجرا می‌کنند.\\n"
+                "تگ اعضا فقط از فهرست اعضایی انجام می‌شود که ربات قبلاً مشاهده کرده است.",
+                {"inline_keyboard": group_tools_keyboard() + PANEL_BACK_KEYBOARD["inline_keyboard"]},
+                "HTML",
+            )
     elif section == "group":
         body = (
             "<b>🛡️ مرکز مدیریت گروه</b>\n"
