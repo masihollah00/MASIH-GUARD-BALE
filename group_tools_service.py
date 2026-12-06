@@ -100,10 +100,11 @@ def record_group_activity(bot, message):
         return
     chat_id = chat.get("id")
     _ensure()
-    record_message_event(message)
+    event_recorded = record_message_event(message)
     now = datetime.now(timezone.utc).isoformat()
     sender = message.get("from") or message.get("from_user") or {}
-    if sender.get("id") is not None and not sender.get("is_bot"):
+    # Count only unique, human-authored chat messages; duplicated updates cannot farm XP.
+    if event_recorded and sender.get("id") is not None and not sender.get("is_bot"):
         with connect() as db:
             db.execute("""INSERT INTO mg_group_members
                 (chat_id,user_id,first_name,username,last_seen,message_count)
@@ -224,11 +225,80 @@ def _tag(bot, chat_id, mode):
     remaining=max(0,len(people)-next_offset)
     return f"✅ به {len(batch)} نفر از {len(people)} عضو ثبت‌شده اشاره شد." + (f"\n➡️ برای ادامه تگ {remaining} عضو بعدی، همین گزینه را پس از ۶۰ ثانیه دوباره بزن." if remaining else "")
 
+def _level_snapshot(chat_id, user_id):
+    """Return a member's activity level; one level requires exactly 30 unique messages."""
+    _ensure()
+    with connect() as db:
+        row = db.execute(
+            "SELECT user_id,first_name,username,message_count FROM mg_group_members WHERE chat_id=? AND user_id=?",
+            (str(chat_id), str(user_id)),
+        ).fetchone()
+        ahead = db.execute(
+            "SELECT COUNT(*) AS n FROM mg_group_members WHERE chat_id=? AND message_count>COALESCE((SELECT message_count FROM mg_group_members WHERE chat_id=? AND user_id=?),0)",
+            (str(chat_id), str(chat_id), str(user_id)),
+        ).fetchone()
+        total = db.execute("SELECT COUNT(*) AS n FROM mg_group_members WHERE chat_id=?", (str(chat_id),)).fetchone()
+    count = int(row["message_count"] or 0) if row else 0
+    return {
+        "count": count, "level": count // 30, "progress": count % 30,
+        "rank": int(ahead["n"] or 0) + 1,
+        "members": int(total["n"] or 0),
+        "name": str(row["first_name"] or row["username"] or "عضو") if row else "عضو",
+    }
+
+
+def _level_text(chat_id, user_id):
+    info = _level_snapshot(chat_id, user_id)
+    remaining = 30 - info["progress"] if info["progress"] else 30
+    return (
+        "🏅 <b>پروفایل فعالیت شما</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+        f"👤 عضو: <b>{html.escape(info['name'])}</b>\\n"
+        f"⭐ لِول: <b>{info['level']}</b>\\n"
+        f"💬 پیام‌های معتبر: <b>{info['count']}</b>\\n"
+        f"📈 پیشرفت لِول بعدی: <b>{info['progress']}/۳۰</b>\\n"
+        f"🎯 پیام تا لِول بعد: <b>{remaining}</b>\\n"
+        f"🏆 رتبه در این گروه: <b>{info['rank']} از {max(1, info['members'])}</b>\\n"
+        "هر ۳۰ پیام یکتای ثبت‌شده، یک لِول به سطح فعالیت شما اضافه می‌کند."
+    )
+
+
+def _level_leaderboard(chat_id, limit=10):
+    _ensure()
+    with connect() as db:
+        rows = db.execute(
+            "SELECT user_id,first_name,username,message_count FROM mg_group_members "
+            "WHERE chat_id=? ORDER BY message_count DESC,last_seen DESC LIMIT ?",
+            (str(chat_id), int(limit)),
+        ).fetchall()
+    if not rows:
+        return "هنوز فعالیتی برای رتبه‌بندی این گروه ثبت نشده است."
+    lines = ["🏆 <b>جدول برترین اعضای فعال</b>", "━━━━━━━━━━━━━━━━━━"]
+    medals = ("🥇", "🥈", "🥉")
+    for index, row in enumerate(rows, 1):
+        name = str(row["first_name"] or row["username"] or "عضو")
+        count = int(row["message_count"] or 0)
+        lines.append(
+            f"{medals[index-1] if index <= 3 else str(index)+'.'} "
+            f"{html.escape(name)} — لِول <b>{count // 30}</b> | {count} پیام"
+        )
+    return "\\n".join(lines)
+
+
 def handle_group_tools_message(bot, message):
     chat=message.get("chat") or {}
     if chat.get("type") not in GROUP_TYPES: return False
     raw_text=str(message.get("text") or "").strip()
     text=raw_text.casefold().replace("ي","ی").replace("ك","ک")
+    # Level/profile queries are available to all members; management actions remain admin-only.
+    level_commands = {"لول من", "سطح من", "رتبه من", "جدول لول", "رتبه بندی لول", "رتبه‌بندی لول"}
+    sender = message.get("from") or message.get("from_user") or {}
+    uid = sender.get("id")
+    if text in level_commands:
+        if text in {"جدول لول", "رتبه بندی لول", "رتبه‌بندی لول"}:
+            _send(bot, chat.get("id"), _level_leaderboard(chat.get("id")))
+        elif uid is not None:
+            _send(bot, chat.get("id"), _level_text(chat.get("id"), uid))
+        return True
     # Bare «پنل» belongs to the main bot panel; group tools open only via explicit group-panel commands.
     actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin","خوشامد پیش‌فرض","خوشامد پیشفرض","پیش‌نمایش خوشامد"}
     custom_welcome = text.startswith("تنظیم خوشامد ")
