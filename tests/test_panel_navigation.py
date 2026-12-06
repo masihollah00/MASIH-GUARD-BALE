@@ -70,6 +70,9 @@ class PanelNavigationTests(unittest.TestCase):
         main.PANEL_MESSAGE_IDS["12345"] = 77
         main.PANEL_MESSAGE_SECTIONS["12345"] = "home"
         main.PANEL_MESSAGE_OWNERS["12345"] = "12345"
+        main._save_panel_session(
+            12345, 77, section="home", controller_id="12345", history=[]
+        )
         return {
             "id": "callback-1",
             "data": "mg:" + section,
@@ -99,6 +102,7 @@ class PanelNavigationTests(unittest.TestCase):
         callback = self.callback("toggle_filter:link", chat_type="supergroup", user_id=456)
         callback["from"]["username"] = "group_manager"
         main.PANEL_MESSAGE_OWNERS["12345"] = "456"
+        main._save_panel_session(12345, 77, controller_id="456")
         settings = {"moderation_filters": {"link": True}}
         with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), \
              patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), \
