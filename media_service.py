@@ -19,8 +19,8 @@ def _db():
 
 def _keyboard():
     return {"inline_keyboard":[
-        [{"text":"▶️ پخش / ادامه صف","callback_data":"md:play"},{"text":"⏭ بعدی","callback_data":"md:next"}],
-        [{"text":"📃 فهرست صف","callback_data":"md:list"},{"text":"⏹ توقف صف","callback_data":"md:stop"}]
+        [{"text":"▶️ پخش / ادامه","callback_data":"md:play"},{"text":"⏭ بعدی","callback_data":"md:next"}],
+        [{"text":"📃 فهرست انتظار","callback_data":"md:list"},{"text":"⏹ توقف صف","callback_data":"md:stop"}]
     ]}
 
 def _say(bot,chat,text):
@@ -52,7 +52,7 @@ def handle_message(bot,message):
         except Exception:
             screened=None
         if screened is not False:
-            _say(bot,chat_id,"⛔ پخش ویدئو تا زمانی که بررسی تصویری امن و فعال نباشد انجام نمی‌شود. مالک باید AI_API_KEY و مدل بینایی را در Render تنظیم کند.")
+            _say(bot,chat_id,"⛔ پخش ویدئو تا زمانی که بررسی تصویری امن و فعال نباشد انجام نمی‌شود. مالک باید سرویس بررسی تصویر را روی میزبان پیکربندی کند.")
             return True
     file_id=media.get("file_id")
     if not file_id:return False
@@ -60,14 +60,14 @@ def handle_message(bot,message):
         db.execute("INSERT INTO mg_media_queue(chat_id,file_id,media_type,title,status,created) VALUES(?,?,?,?,?,?)",
                    (str(chat_id),str(file_id),kind,str(title or kind),"queued",time.time()))
         count=db.execute("SELECT COUNT(*) FROM mg_media_queue WHERE chat_id=? AND status='queued'",(str(chat_id),)).fetchone()[0]
-    _say(bot,chat_id,f"🎵 <b>به صف رسانه اضافه شد</b>\n{title}\nآیتم‌های منتظر پخش: {count}\nاز دکمه‌های کنترل استفاده کن.")
+    _say(bot,chat_id,f"🎵 <b>رسانه به فهرست انتظار افزوده شد</b>\n{title}\nموارد در انتظار پخش: {count}\nبرای مدیریت فهرست، از دکمه‌های زیر استفاده کنید.")
     return True
 
 def _next(bot,chat_id):
     with _db() as db:
         row=db.execute("SELECT * FROM mg_media_queue WHERE chat_id=? AND status='queued' ORDER BY id LIMIT 1",(str(chat_id),)).fetchone()
         if not row:
-            _say(bot,chat_id,"صف پخش خالی است. یک فایل صوتی یا ویدئویی به گروه بفرست.")
+            _say(bot,chat_id,"فهرست پخش خالی است. یک فایل صوتی یا ویدئویی در گروه ارسال کنید.")
             return True
         db.execute("UPDATE mg_media_queue SET status='sent' WHERE id=?",(row["id"],))
     try:
@@ -75,10 +75,10 @@ def _next(bot,chat_id):
             bot.send_audio(chat_id,row["file_id"],caption=f"🎵 {row['title']}")
         else:
             bot.send_video(chat_id,row["file_id"],caption=f"🎬 {row['title']}")
-        _say(bot,chat_id,f"▶️ ارسال شد: <b>{row['title']}</b>\nبرای آیتم بعدی «بعدی» را بزن.")
+        _say(bot,chat_id,f"▶️ ارسال شد: <b>{row['title']}</b>\nبرای پخش مورد بعدی، دکمه «بعدی» را انتخاب کنید.")
     except Exception:
         with _db() as db:db.execute("UPDATE mg_media_queue SET status='failed' WHERE id=?",(row["id"],))
-        _say(bot,chat_id,"⚠️ بله نتوانست این فایل را ارسال کند؛ ممکن است file_id یا مجوز رسانه معتبر نباشد.")
+        _say(bot,chat_id,"⚠️ بله نتوانست این فایل را ارسال کند؛ ممکن است شناسه فایل نامعتبر باشد یا ربات مجوز لازم را نداشته باشد.")
     return True
 
 def handle_callback(bot,callback):
@@ -89,19 +89,19 @@ def handle_callback(bot,callback):
     try:bot.answer_callback(callback.get("id"),"انجام شد")
     except Exception:pass
     if chat.get("type") not in ("group","supergroup"):
-        bot.send_message(chat_id,"کنترل صف رسانه فقط در گروه فعال است.");return True
+        bot.send_message(chat_id,"مدیریت فهرست رسانه فقط در گروه امکان‌پذیر است.");return True
     if action in ("play","next"):return _next(bot,chat_id)
     if action=="stop":
         with _db() as db:
             db.execute("UPDATE mg_media_queue SET status='stopped' WHERE chat_id=? AND status='queued'",(str(chat_id),))
-        _say(bot,chat_id,"⏹ صف متوقف شد. فایل‌هایی که قبلاً ارسال شده‌اند قابل توقف از راه دور نیستند.")
+        _say(bot,chat_id,"⏹ فهرست انتظار متوقف شد. فایل‌هایی که پیش‌تر ارسال شده‌اند، از راه دور قابل توقف نیستند.")
         return True
     if action=="list":
         with _db() as db:
             rows=db.execute("SELECT title,media_type,status FROM mg_media_queue WHERE chat_id=? ORDER BY id DESC LIMIT 10",(str(chat_id),)).fetchall()
-        if not rows:_say(bot,chat_id,"صف رسانه خالی است.")
+        if not rows:_say(bot,chat_id,"فهرست انتظار رسانه خالی است.")
         else:
-            lines=["📃 <b>آخرین آیتم‌های صف</b>"]
+            lines=["📃 <b>آخرین موارد فهرست انتظار</b>"]
             for row in reversed(rows):
                 lines.append(f"• {'🎵' if row['media_type']=='audio' else '🎬'} {row['title']} — {row['status']}")
             _say(bot,chat_id,"\n".join(lines))
