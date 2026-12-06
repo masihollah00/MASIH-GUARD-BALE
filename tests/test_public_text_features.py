@@ -38,6 +38,7 @@ class PublicTextFeatureTests(unittest.TestCase):
             "نمایش درخواست‌های ویژه": "/viporders",
             "تأیید سفارش ویژه ۲۱": "/vipapprove 21",
             "رد سفارش ویژه ۲۱": "/vipreject 21",
+            "تمدید گروه از درخواست پشتیبانی ۲۱ -۱۰۰۱۲۳ ۳۰": "/supportgroup 21 -100123 30",
         }
         for source, expected in cases.items():
             with self.subTest(source=source):
