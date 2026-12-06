@@ -471,7 +471,7 @@ def handle_vip_analytics_command(bot, message):
         else:
             lines.append("در این بازه فعالیتی ثبت نشده است.")
         lines.extend(["", "<i>آمار فقط از پیام‌هایی محاسبه شده که ربات دریافت کرده است؛ داده‌های پیش از نصب یا زمان قطعی ربات در آن نیست.</i>"])
-        bot.send_message(chat_id, "\\n".join(lines), parse_mode="HTML")
+        bot.send_message(chat_id, "\n".join(lines), parse_mode="HTML")
     except Exception:
         log.exception("VIP analytics command failed for group %s", chat_id)
         bot.send_message(chat_id, "⚠️ گزارش تحلیلی آماده نشد؛ جزئیات خطا در لاگ سرور ثبت شد.")
