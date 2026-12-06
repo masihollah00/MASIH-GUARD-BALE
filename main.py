@@ -934,21 +934,8 @@ def handle_panel_callback(bot, callback):
                 pass
         return True
 
-    # Re-check that the original panel controller is still an admin of this group.
-    if not _panel_request_allowed(bot, chat, actor):
-        if callback_id:
-            try:
-                bot.answer_callback(callback_id, "دسترسی این پنل دیگر معتبر نیست.", show_alert=True)
-            except Exception:
-                pass
-        return True
-
-    if callback_id:
-        try:
-            bot.answer_callback(callback_id)
-        except Exception:
-            log.debug("Could not acknowledge panel callback", exc_info=True)
-
+    # Public panel navigation is allowed for the person who opened that panel.
+    # Group controls and operator/owner sections remain permission-gated below.
     section = data.split(":", 1)[1]
     filter_action = None
     if section.startswith("toggle_filter:"):
@@ -975,6 +962,32 @@ def handle_panel_callback(bot, callback):
             if not history or history[-1] != stored_section:
                 history.append(stored_section)
             _save_panel_history(chat_id, history)
+
+    privileged_group_sections = {
+        "group", "group_dashboard", "group_vip", "group_tools",
+        "moderation", "entry", "mafia_start",
+    }
+    privileged_owner_sections = {
+        "owner", "owner_dashboard", "owner_users", "owner_admins",
+        "owner_logs", "owner_settings", "owner_services", "texts",
+        "channel", "groups",
+    }
+    if (
+        (section in privileged_group_sections and not _panel_request_allowed(bot, chat, actor))
+        or (section in privileged_owner_sections and not is_operator)
+    ):
+        if callback_id:
+            try:
+                bot.answer_callback(callback_id, "برای این بخش دسترسی مدیریتی لازم است.", show_alert=True)
+            except Exception:
+                pass
+        return True
+
+    if callback_id:
+        try:
+            bot.answer_callback(callback_id)
+        except Exception:
+            log.debug("Could not acknowledge panel callback", exc_info=True)
 
     def show(body, keyboard=None, parse_mode=None):
         # All panel navigation happens in the original root message.
