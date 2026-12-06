@@ -408,7 +408,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "📊 آمار کاربران و گروه‌ها", "callback_data": "mg:owner_stats"}],
             [{"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
             [{"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
-            [{"text": "💎 الماس و VIP", "callback_data": "mg:diamonds"}],
+            [{"text": "💎 الماس و اشتراک ویژه", "callback_data": "mg:diamonds"}],
             [{"text": "📊 بازار", "callback_data": "mg:market"}],
             [{"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
             [{"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
@@ -1041,9 +1041,9 @@ def handle_panel_callback(bot, callback):
         else:
             show(
                 "<b>📝 مرکز مدیریت متن‌های ربات</b>\n━━━━━━━━━━━━━━━━━━\n"
-                "متن استارت: <code>تنظیم متن استارت متن دلخواه</code> | <code>پیش‌نمایش استارت</code> | <code>استارت پیش‌فرض</code>\n"
-                "متن راهنما: <code>تنظیم متن راهنما متن دلخواه</code> | <code>پیش‌نمایش راهنما</code> | <code>راهنما پیش‌فرض</code>\n"
-                "متغیرهای استارت و راهنما: <code>{name}</code>، <code>{username}</code>، <code>{id}</code>، "
+                "پیام آغازین: <code>تنظیم پیام آغازین متن دلخواه</code> | <code>پیش‌نمایش پیام آغازین</code> | <code>پیام آغازین پیش‌فرض</code>\n"
+                "پیام راهنما: <code>تنظیم متن راهنمای ربات متن دلخواه</code> | <code>پیش‌نمایش راهنمای ربات</code> | <code>راهنمای پیش‌فرض</code>\n"
+                "متغیرهای پیام آغازین و راهنما: <code>{name}</code>، <code>{username}</code>، <code>{id}</code>، "
                 "<code>{date}</code>، <code>{time}</code>، <code>{weekday}</code>، <code>{week}</code>، <code>{access}</code>.\n\n"
                 "متن خوشامد و خداحافظی برای هر گروه جداگانه از پنل ابزار اعضای همان گروه مدیریت می‌شود.",
                 PANEL_BACK_KEYBOARD, "HTML",
@@ -1054,7 +1054,7 @@ def handle_panel_callback(bot, callback):
             "این بخش از موتور پاسخ‌گوی خود ربات استفاده می‌کند و برای گفت‌وگوی پایه به کلید هوش مصنوعی نیاز ندارد.\n"
             "در گفت‌وگوی خصوصی هر پیام متنی را بفرست؛ در گروه با «ربات ...»، @Masihgardbot یا ریپلای به پیام ربات صدایش کن.\n"
             "فرمان‌ها، راهنمای ربات، قابلیت‌های ثبت‌شده و پرسش‌های متداول پاسخ داده می‌شوند.\n"
-            "دستیار هوش مصنوعی عمومی هنوز فعال نشده است و این بخش ادعای فعال‌بودن آن را ندارد."
+            "دستیار هوش مصنوعی برای پاسخ‌گویی آزاد هنوز فعال نشده است؛ وضعیت قابلیت‌ها به‌صورت شفاف نمایش داده می‌شود."
         )
     elif section == "moderation":
         if chat.get("type") not in ("group", "supergroup"):
@@ -1190,19 +1190,19 @@ def handle_panel_callback(bot, callback):
                     [{"text": "🔞 تنظیم محافظ‌ها", "callback_data": "mg:moderation"}],
                     [{"text": "🚪 تنظیم محافظ ورود", "callback_data": "mg:entry"}],
                     [{"text": "👥 خوشامد، آمار و اعضا", "callback_data": "mg:group_tools"}],
-                    [{"text": "👑 وضعیت VIP گروه", "callback_data": "mg:group_vip"}],
+                    [{"text": "👑 وضعیت اشتراک ویژه گروه", "callback_data": "mg:group_vip"}],
                     [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
                 ]},
                 "HTML",
             )
     elif section == "group_vip":
         if chat.get("type") not in ("group", "supergroup"):
-            show("🔐 وضعیت VIP گروه را از پنل همان گروه مشاهده کن.")
+            show("🔐 وضعیت اشتراک ویژه گروه را از پنل همان گروه مشاهده کنید.")
         else:
             show(
                 _group_vip_text(chat_id),
                 {"inline_keyboard": [
-                    [{"text": "🎧 درخواست فعال‌سازی / تمدید VIP", "url": SELLER_PROFILE}],
+                    [{"text": "🎧 درخواست فعال‌سازی یا تمدید اشتراک ویژه", "url": SELLER_PROFILE}],
                     [{"text": "📊 داشبورد گروه", "callback_data": "mg:group_dashboard"}],
                     [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
                 ]},
@@ -1265,7 +1265,7 @@ def handle_panel_callback(bot, callback):
             "• «فال» — کارت تصویری سرگرمی\n"
             "• «تقویم» — تاریخ چندگانه\n"
             "• «بررسی ربات» — آزمایش پاسخ‌گویی\n"
-            "• «هوش [پرسش]» — دستیار؛ پاسخ عمومی به AI_API_KEY نیاز دارد."
+            "• «هوش پرسش شما» — دستیار؛ پاسخ‌گویی عمومی به فعال‌سازی سرویس هوش مصنوعی نیاز دارد."
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "fortune":
@@ -1507,7 +1507,7 @@ def ask_ai(question):
         return (
             "پرسشت را دریافت کردم. من بدون کلید سرویس هوش مصنوعی فقط می‌توانم از دانش داخلی ربات پاسخ دقیق بدهم؛ "
             "برای راهنمایی بهتر، سؤال را مشخص‌تر بپرس یا از بخش «راهنمای کامل» پنل استفاده کن. "
-            "برای پاسخ آزاد به موضوعات عمومی، مالک باید AI_API_KEY را در تنظیمات هاست وارد کند."
+            "برای پاسخ‌گویی آزاد به موضوعات عمومی، مالک باید کلید دسترسی سرویس هوش مصنوعی را در تنظیمات میزبان ثبت کند."
         )
     prompt = (
         "تو دستیار رسمی فارسی MASIH GUARD BALE هستی. "
@@ -1760,7 +1760,7 @@ def handle_message(bot, message):
                     bot.send_message(chat_id, "✏️ متن پیام ربات ویرایش شد.")
             except Exception:
                 log.exception("Inline group delete/edit action failed")
-                bot.send_message(chat_id, "⚠️ عملیات انجام نشد؛ مجوز حذف/ویرایش پیام و محدودیت‌های API بله را بررسی کن.")
+                bot.send_message(chat_id, "⚠️ عملیات انجام نشد؛ مجوز حذف یا ویرایش پیام و محدودیت‌های سامانه بله را بررسی کنید.")
             return
 
     # Group utility commands require a verified admin/owner of this exact group.
@@ -1830,7 +1830,7 @@ def handle_message(bot, message):
         if text.startswith("تنظیم متن استارت "):
             template = text[len("تنظیم متن استارت "):].strip()
             if not template or len(template) > 2500:
-                bot.send_message(chat_id, "متن استارت باید بین ۱ تا ۲۵۰۰ نویسه باشد.")
+                bot.send_message(chat_id, "متن پیام آغازین باید بین ۱ تا ۲۵۰۰ نویسه باشد.")
             else:
                 try:
                     _set_runtime_setting("start_text", template)
@@ -1846,7 +1846,7 @@ def handle_message(bot, message):
                 bot.send_message(chat_id, "✅ متن استارت به نسخه پیش‌فرض برگشت.")
             except Exception:
                 log.exception("Could not reset start message template")
-                bot.send_message(chat_id, "⚠️ بازنشانی متن استارت انجام نشد.")
+                bot.send_message(chat_id, "⚠️ بازنشانی پیام آغازین انجام نشد.")
             return
         if lowered in ("پیش‌نمایش استارت", "متن استارت"):
             bot.send_message(chat_id, _render_start_message(sender, None), parse_mode="HTML")
@@ -1890,7 +1890,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, "⛔ مدیریت کانال فقط در اختیار مالک اصلی ربات است.")
         return
     if text.startswith("/channel_") and is_owner and chat.get("type") != "private":
-        bot.send_message(chat_id, "برای امنیت، فرمان‌های مدیریت کانال را فقط در گفت‌وگوی خصوصی ربات اجرا کن.")
+        bot.send_message(chat_id, "برای حفظ امنیت، فرمان‌های مدیریت کانال را فقط در گفت‌وگوی خصوصی ربات اجرا کنید.")
         return
     if is_owner and chat.get("type") == "private" and text.startswith("/channel_"):
         try:
@@ -1929,7 +1929,7 @@ def handle_message(bot, message):
             command = "/addadmin" if add_admin_requested else "/removeadmin"
             target_id = str(parts[2]) if len(parts) > 2 else str(replied_user.get("id") or "")
         if not target_id.isdigit():
-            bot.send_message(chat_id, "فرمت: /addadmin USER_ID یا «افزودن ادمین USER_ID»؛ همچنین می‌توانی روی پیام کاربر ریپلای کنی.")
+            bot.send_message(chat_id, "روش استفاده: «افزودن مدیر ربات شناسه»؛ همچنین می‌توانید روی پیام کاربر پاسخ بدهید.")
             return
         if target_id == str(uid) or (OWNER_ID and target_id == str(OWNER_ID)):
             bot.send_message(chat_id, "مالک اصلی از قبل بالاترین سطح دسترسی را دارد.")
@@ -1948,7 +1948,7 @@ def handle_message(bot, message):
         bot.send_message(
             chat_id,
             f"🆔 شناسه عددی شما: <code>{html.escape(str(uid))}</code>\n"
-            "برای مالک اصلی، این مقدار را در Render در متغیر <code>BALE_OWNER_ID</code> ثبت کن؛ توکن ربات را در چت نفرست.",
+            "برای تنظیم مالک اصلی، این شناسه را در تنظیمات میزبان و در متغیر <code>BALE_OWNER_ID</code> ثبت کنید؛ توکن ربات را در گفت‌وگو ارسال نکنید.",
             parse_mode="HTML",
         )
         return
@@ -1956,7 +1956,7 @@ def handle_message(bot, message):
     if text.startswith("/status"):
         active, until = access_status(uid)
         if not active and not until:
-            bot.send_message(chat_id, "دوره آزمایشی شما هنوز شروع نشده است. /start را بزنید.")
+            bot.send_message(chat_id, "دوره آزمایشی شما هنوز آغاز نشده است. فرمان «شروع» را ارسال کنید.")
             return
         end = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M") if until else "ندارد"
         bot.send_message(chat_id, f"وضعیت: {'فعال' if active else 'منقضی'}\nاعتبار تا: {end}")
@@ -2063,9 +2063,9 @@ def handle_message(bot, message):
             else:
                 bot.send_message(
                     chat_id,
-                    "📱 <b>مرکز بازی و خدمات MASIH GUARD</b>\nبرای اجرای بازی‌های واقعی همین گروه، مینی‌اپ را باز کن.",
+                    "📱 <b>مرکز بازی و خدمات مسیح گارد</b>\nبرای اجرای بازی‌های همین گروه، برنامه همراه را باز کنید.",
                     parse_mode="HTML",
-                    reply_markup={"inline_keyboard": [[{"text": "🚀 باز کردن مینی‌اپ", "web_app": {"url": MINI_APP_URL}}]]},
+                    reply_markup={"inline_keyboard": [[{"text": "🚀 ورود به برنامه همراه", "web_app": {"url": MINI_APP_URL}}]]},
                 )
             return
         if text.casefold() in {"بازی", "بازی ها", "بازی‌ها", "گیم"} or text.startswith("/games") or text.startswith("/game"):
@@ -2128,7 +2128,7 @@ def handle_message(bot, message):
         if text.startswith("/") or lowered == "فال":
             bot.send_message(
                 chat_id,
-                "⛔ برای استفاده از این قابلیت، ابتدا /start را بزنید یا اشتراک را تمدید کنید.",
+                "⛔ برای استفاده از این قابلیت، ابتدا فرمان «شروع» را ارسال کنید یا دسترسی خود را تمدید کنید.",
             )
         return
 
@@ -2190,7 +2190,7 @@ def handle_message(bot, message):
     # Unknown ordinary chat messages are intentionally ignored. Only known commands respond.
 
     if text.startswith("/"):
-        bot.send_message(chat_id, "این فرمان در نسخه فعلی فعال نیست. برای دیدن فرمان‌های موجود /help را بزنید.")
+        bot.send_message(chat_id, "این فرمان در نسخه فعلی فعال نیست. برای مشاهده فرمان‌های موجود، «راهنما» را ارسال کنید.")
 
 
 def main():
