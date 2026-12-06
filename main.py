@@ -162,8 +162,9 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "📊 بازار", "callback_data": "mg:market"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
         [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"}, {"text": "👑 کاتالوگ ۲۰۰ VIP", "callback_data": "mg:vip_catalog"}],
         *([[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]] if MINI_APP_URL else []),
-        [{"text": "🌐 وب‌سایت سازنده", "url": CREATOR_WEBSITE}],
-        [{"text": "✉️ ارتباط با سازنده", "url": CREATOR_PROFILE}],
+        [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
+        [{"text": "✉️ پیوی سازنده و کدنویس", "url": CREATOR_PROFILE}],
+        [{"text": "🛍️ پیوی فروشنده و سفارش VIP", "url": CREATOR_PROFILE}],
     ]
 }
 PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}]]}
