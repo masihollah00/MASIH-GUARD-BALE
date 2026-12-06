@@ -3,12 +3,15 @@ import html
 import re
 import time
 import secrets
+import logging
+import uuid
 from datetime import datetime
 from database import group_trial_status
 from config import TIMEZONE
 from font_service import font_variants
 
 _FONT_SESSIONS = {}
+_LOGGER = logging.getLogger("masih-moderation")
 from advanced_group_features import resolve_custom_alias
 
 _DIGITS = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
@@ -459,6 +462,9 @@ def handle_group_message(bot, message):
         return True
 
     target_name = html.escape(str(target.get("first_name") or target.get("username") or target_id)[:80])
+    reference = uuid.uuid4().hex[:12].upper()
+    action_title = None
+    action_text = None
     try:
         if is_mute:
             until = int(time.time()) + mute_minutes * 60
@@ -471,9 +477,64 @@ def handle_group_message(bot, message):
             bot.restrict_chat_member(chat_id, target_id, permissions, until_date=until)
             hours, rem = divmod(mute_minutes, 60)
             duration = f"{hours} ساعت و {rem} دقیقه" if hours else f"{mute_minutes} دقیقه"
-            _security_notice(bot, chat, "اعمال محدودیت سکوت", member=target, reason="درخواست مدیر گروه", action=f"محدودیت ارسال پیام به مدت {duration}", outcome="محدودیت با موفقیت ثبت شد و پس از پایان زمان تعیین‌شده منقضی می‌شود.", operator=sender, reference=message.get("message_id"))
+            action_title = "اعمال محدودیت سکوت"
+            action_text = f"محدودیت ارسال پیام به مدت {duration}"
         elif is_ban:
             bot.ban_chat_member(chat_id, target_id)
+            action_title = "مسدودسازی عضو"
+            action_text = "مسدودسازی عضو"
+        elif is_unban:
+            bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
+            action_title = "رفع مسدودیت عضو"
+            action_text = "برداشتن مسدودیت"
+        elif is_kick:
+            bot.ban_chat_member(chat_id, target_id)
+            try:
+                bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
+                action_title = "اخراج عضو"
+                action_text = "اخراج از گروه و بازکردن امکان ورود مجدد"
+            except Exception:
+                _LOGGER.exception("Kick partially completed; unban failed (reference=%s)", reference)
+                _security_notice(
+                    bot, chat, "اخراج ناقص عضو", member=target,
+                    reason="درخواست مدیر گروه", action="اخراج انجام شد؛ رفع مسدودیت خودکار تأیید نشد",
+                    outcome="وضعیت مسدودیت را مدیر گروه بررسی کند.",
+                    operator=sender, reference=reference,
+                )
+                return True
+        elif is_unmute:
+            keyboard = {"inline_keyboard": [[
+                {"text": "✅ بله، لغو سکوت", "callback_data": f"mgunmute:confirm:{target_id}:{uid}"},
+                {"text": "❌ خیر، انصراف", "callback_data": f"mgunmute:cancel:{target_id}:{uid}"},
+            ]]}
+            bot.send_message(
+                chat_id,
+                f"『 MASIH GUARD 』\n⚠️ <b>{target_name}</b> عزیز، آیا از لغو سکوت اطمینان دارید؟",
+                parse_mode="HTML", reply_markup=keyboard,
+            )
+            return True
+    except Exception as exc:
+        _LOGGER.exception(
+            "Group moderation API operation failed (action=%s, chat_id=%s, target_id=%s, reference=%s)",
+            "mute" if is_mute else "ban" if is_ban else "unban" if is_unban else "kick" if is_kick else "unmute",
+            chat_id, target_id, reference,
+        )
+        try:
+            _security_notice(
+                bot, chat, "عملیات مدیریتی ناموفق", member=target,
+                reason=f"خطای API بله: {type(exc).__name__}",
+                action="عملیات اجرا نشد",
+                outcome="اجرای عملیات از سوی API تأیید نشد؛ گزارش فنی در لاگ سرور ثبت شد.",
+                operator=sender, reference=reference,
+            )
+        except Exception:
+            _LOGGER.exception("Could not send moderation failure notice (reference=%s)", reference)
+        return True
+
+    # Reporting is deliberately outside the API-operation try block: a report
+    # delivery failure must never turn a successful moderation action into a false failure.
+    try:
+        if action_title == "مسدودسازی عضو":
             report = (
                 "🚫 <b>گزارش مسدودسازی!</b>\n"
                 f"👤 کاربر <b>{target_name}</b> (uid:<code>{html.escape(target_id)}</code>) مسدود شد.\n"
@@ -483,28 +544,24 @@ def handle_group_message(bot, message):
                 {"text": "↩️ لغو مسدودسازی", "callback_data": f"mgban:undo:{target_id}:{uid}"}
             ]]}
             bot.send_message(chat_id, report, parse_mode="HTML", reply_markup=keyboard)
-        elif is_unban:
-            bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
-            _security_notice(bot, chat, "رفع مسدودیت عضو", member=target, reason="درخواست مدیر گروه", action="برداشتن مسدودیت", outcome="مسدودیت با موفقیت برداشته شد.", operator=sender, reference=message.get("message_id"))
-        elif is_kick:
-            bot.ban_chat_member(chat_id, target_id)
-            try:
-                bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
-                _security_notice(bot, chat, "اخراج عضو", member=target, reason="درخواست مدیر گروه", action="اخراج از گروه و بازکردن امکان ورود مجدد", outcome="عضو با موفقیت اخراج شد.", operator=sender, reference=message.get("message_id"))
-            except Exception:
-                _security_notice(bot, chat, "اخراج ناقص عضو", member=target, reason="درخواست مدیر گروه", action="اخراج انجام شد؛ رفع مسدودیت خودکار تأیید نشد", outcome="وضعیت مسدودیت را مدیر گروه بررسی کند.", operator=sender, reference=message.get("message_id"))
-        elif is_unmute:
-            keyboard = {"inline_keyboard": [[
-                {"text": "✅ بله، لغو سکوت", "callback_data": f"mgunmute:confirm:{target_id}:{uid}"},
-                {"text": "❌ خیر، انصراف", "callback_data": f"mgunmute:cancel:{target_id}:{uid}"},
-            ]]}
-            bot.send_message(chat_id,
-                f"『 MASIH GUARD 』\n⚠️ <b>{target_name}</b> عزیز، آیا از لغو سکوت اطمینان دارید؟",
-                parse_mode="HTML", reply_markup=keyboard)
+        else:
+            outcome = (
+                "محدودیت با موفقیت ثبت شد و پس از پایان زمان تعیین‌شده منقضی می‌شود."
+                if is_mute else
+                "مسدودیت با موفقیت برداشته شد." if is_unban else
+                "عضو با موفقیت اخراج شد."
+            )
+            _security_notice(
+                bot, chat, action_title, member=target,
+                reason="درخواست مدیر گروه", action=action_text,
+                outcome=outcome, operator=sender, reference=reference,
+            )
     except Exception:
-        _security_notice(bot, chat, "عملیات مدیریتی ناموفق", member=target, reason="خطا در اجرای درخواست مدیر", action="عملیات اجرا نشد", outcome="هیچ موفقیتی تأیید نشده است؛ دسترسی ربات و گزارش خطا بررسی شود.", operator=sender, reference=message.get("message_id"))
+        _LOGGER.exception(
+            "Moderation succeeded but confirmation report delivery failed (chat_id=%s, target_id=%s, reference=%s)",
+            chat_id, target_id, reference,
+        )
     return True
-
 
 def is_group_admin(bot, chat_id, user_id):
     """Return True/False when Bale confirms the member role, otherwise None."""
