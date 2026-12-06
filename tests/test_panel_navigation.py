@@ -358,6 +358,15 @@ class PanelNavigationTests(unittest.TestCase):
         public_panel.assert_not_called()
         self.assertEqual(bot.sent, [])
 
+    def test_group_admin_can_open_panel_without_group_subscription(self):
+        bot = FakeBot()
+        chat = {"id": -100, "type": "supergroup"}
+        sender = {"id": 456, "username": "group_manager"}
+        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), \
+             patch("main.is_bot_admin", return_value=False), \
+             patch("main.is_group_admin", return_value=True), \
+             patch("main._panel_group_subscription_active", return_value=False):
+            self.assertTrue(main._panel_request_allowed(bot, chat, sender))
     def test_panel_request_phrase_opens_main_panel_for_authorized_group_admin(self):
         bot = FakeBot()
         message = {
