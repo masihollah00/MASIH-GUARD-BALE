@@ -26,7 +26,7 @@ from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
     handle_message as handle_mafia_message, tick as mafia_tick,
 )
-from moderation_service import handle_group_message, handle_private_font_message, handle_font_request, handle_font_callback, ensure_group_trial, is_group_admin, moderate_group_content, handle_unmute_callback, handle_muted_member_attempt
+from moderation_service import handle_group_message, handle_private_font_message, handle_font_request, handle_font_callback, ensure_group_trial, is_group_admin, moderate_group_content, handle_unmute_callback, handle_muted_member_attempt, handle_ban_callback
 from bio_service import handle_bio_request
 from assistant_service import knowledge_text, detect_mafia_start, normalize, local_answer
 from games import handle_callback as handle_games_callback, start_game as handle_games_message
@@ -2336,6 +2336,8 @@ def main():
                 callback = update.get("callback_query")
                 if callback:
                     try:
+                        if handle_ban_callback(bot, callback):
+                            continue
                         if handle_unmute_callback(bot, callback):
                             continue
                         if handle_font_callback(bot, callback):
