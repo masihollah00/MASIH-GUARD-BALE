@@ -190,7 +190,7 @@ def _panel_role(bot, chat, sender):
         return "bot_admin"
     if chat.get("type") in ("group", "supergroup") and _panel_request_allowed(bot, chat, sender):
         return "group_admin"
-    return None
+    return "public"
 
 
 def _panel_home_text(role):
@@ -833,40 +833,13 @@ def _panel_request_allowed(bot, chat, sender):
 
 
 def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
-    """Refresh the existing root panel instead of posting duplicate messages."""
+    """Send a fresh panel message for every explicit panel request."""
     chat = chat or {"id": chat_id, "type": "private"}
     sender = sender or {"id": controller_id}
     role = _panel_role(bot, chat, sender)
-    if role is None:
-        return
-    home_text = _panel_home_text(role)
+    home_text = _panel_home_text(role or "public")
     home_keyboard = _panel_home_keyboard(bot, chat, sender)
-    existing_id, _ = _load_panel_state(chat_id)
-    if existing_id is not None:
-        try:
-            bot.edit_message_text(
-                chat_id, existing_id, home_text,
-                parse_mode="HTML", reply_markup=home_keyboard,
-            )
-        except Exception:
-            # A stale/deleted panel message must never block the next "پنل" request.
-            log.warning("Could not refresh existing panel message %s; creating a fresh root panel", existing_id, exc_info=True)
-            _clear_panel_state(chat_id)
-            _clear_panel_history(chat_id)
-            _clear_panel_aux_message(chat_id)
-        else:
-            _save_panel_state(chat_id, existing_id, "home")
-        _save_panel_owner(chat_id, controller_id)
-        _clear_panel_history(chat_id)
-        auxiliary_id = _load_panel_aux_message(chat_id)
-        if auxiliary_id is not None and str(auxiliary_id) != str(existing_id):
-            try:
-                bot.delete_message(chat_id, auxiliary_id)
-            except Exception:
-                log.debug("Could not remove old auxiliary panel message %s", auxiliary_id, exc_info=True)
-        _clear_panel_aux_message(chat_id)
-        return
-
+    # Every explicit request sends a new message; never edit/reuse the old panel.
     result = bot.send_message(
         chat_id, home_text, parse_mode="HTML",
         reply_markup=home_keyboard,
@@ -1676,9 +1649,9 @@ def handle_message(bot, message):
         lowered,
     ))
     if panel_request:
-        if _panel_request_allowed(bot, chat, sender):
-            send_public_panel(bot, chat_id, uid, chat=chat, sender=sender)
-        # Ordinary group members and non-operators in private chat are ignored.
+        # The public home panel is visible to every user in private chats and groups.
+        # Privileged actions must validate permissions in their own handlers.
+        send_public_panel(bot, chat_id, uid, chat=chat, sender=sender)
         return
     # Public text utilities are routed before group filters, trial gates and panel commands.
     # Each request produces one Persian bio or a user-bound, paginated font list.
