@@ -41,7 +41,7 @@ from group_access import handle_admin_command as handle_group_access_admin_comma
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
 from support_service import init_support, handle_support_message, handle_support_callback, support_panel
 from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
-from advanced_group_features import handle_alias_admin_command, run_daily_reports
+from advanced_group_features import handle_alias_admin_command, handle_vip_analytics_command, run_daily_reports
 from miniapp_service import parse_game_launch
 from minesweeper_game import handle_callback as handle_minesweeper_callback
 from free_arcade import handle_callback as handle_free_arcade_callback, launch_game as launch_free_arcade_game, menu_text as free_arcade_menu_text, keyboard as free_arcade_keyboard
@@ -1859,6 +1859,16 @@ def handle_message(bot, message):
         except Exception:
             log.exception("Group origin registry failed")
             bot.send_message(chat_id, "⚠️ عملیات دفتر ثبت اصل انجام نشد؛ گزارش خطا در لاگ ثبت شد.")
+            return
+
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_vip_analytics_command(bot, message):
+                log_action(uid, "vip_analytics", text[:180])
+                return
+        except Exception:
+            log.exception("VIP analytics command dispatch failed")
+            bot.send_message(chat_id, "⚠️ گزارش تحلیلی اجرا نشد؛ جزئیات خطا در لاگ سرور ثبت شد.")
             return
 
     # Natural-language group settings are handled before content locks so
