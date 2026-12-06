@@ -62,6 +62,7 @@ class MemberLevelTests(unittest.TestCase):
         result = _level_leaderboard("-100")
         self.assertLess(result.index("Second"), result.index("First"))
         self.assertIn("لِول <b>3</b>", result)
+        self.assertIn("90 پیام", result)
 
     def test_duplicate_bale_update_does_not_increment_level_progress_twice(self):
         message = {
