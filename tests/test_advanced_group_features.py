@@ -8,7 +8,7 @@ import database
 from advanced_group_features import (
     add_alias, alias_limit, create_daily_report_card,
     group_vip_active, handle_alias_admin_command, record_message_event, remove_alias,
-    resolve_custom_alias, _report_metrics,
+    resolve_custom_alias, _report_metrics, _top_chatters,
 )
 
 
@@ -84,6 +84,32 @@ class AdvancedGroupFeatureTests(unittest.TestCase):
         self.assertEqual(messages, 1)
         self.assertEqual(active, 1)
         self.assertEqual(sum(hourly), 1)
+
+    def test_top_chatters_are_ranked_within_the_exact_report_window(self):
+        now = datetime.now(timezone.utc)
+        start = now - timedelta(minutes=10)
+        end = now + timedelta(minutes=1)
+        for user_id, count in (("11", 3), ("22", 2), ("33", 1)):
+            for index in range(count):
+                record_message_event({
+                    "chat": {"id": -100, "type": "supergroup"},
+                    "from": {"id": int(user_id), "is_bot": False},
+                    "message_id": int(user_id) * 100 + index,
+                    "date": (now - timedelta(minutes=5) + timedelta(seconds=index)).timestamp(),
+                })
+        with database.connect() as db:
+            db.executemany(
+                "INSERT INTO mg_group_members(chat_id,user_id,first_name,username,last_seen,message_count) VALUES(?,?,?,?,?,?)",
+                [
+                    ("-100", "11", "کاربر اول", "first", now.isoformat(), 3),
+                    ("-100", "22", "کاربر دوم", "second", now.isoformat(), 2),
+                    ("-100", "33", "کاربر سوم", "third", now.isoformat(), 1),
+                ],
+            )
+        result = _top_chatters("-100", start, end, limit=3)
+        self.assertEqual([item["user_id"] for item in result], ["11", "22", "33"])
+        self.assertEqual([item["messages"] for item in result], [3, 2, 1])
+        self.assertEqual(result[0]["name"], "کاربر اول")
 
     def test_report_card_is_real_png_and_contains_requested_dimensions(self):
         path = create_daily_report_card("گروه آزمایشی", "1405/09/12", 12, 4, [0] * 23 + [12])
