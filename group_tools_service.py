@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from database import connect, get_group_settings, set_group_settings
 from config import TIMEZONE
 from moderation_service import is_group_admin
-from advanced_group_features import record_message_event, alias_list_text, group_vip_active, send_daily_group_report
+from advanced_group_features import record_message_event, alias_list_text, group_vip_active, send_daily_group_report, _report_metrics, _top_chatters
 
 GROUP_TYPES = ("group", "supergroup")
 log = logging.getLogger("masih-guard-group-tools")
@@ -179,17 +179,46 @@ def _keyboard():
 
 
 def _stats(chat_id):
+    """Show accurate rolling activity windows plus lifetime member totals and rankings."""
     _ensure()
-    cutoff=(datetime.now(timezone.utc)-timedelta(days=7)).isoformat()
+    now = datetime.now(timezone.utc)
     with connect() as db:
-        row=db.execute("""SELECT COUNT(*) AS members,
-            SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END) AS active,
-            COALESCE(SUM(message_count),0) AS messages
-            FROM mg_group_members WHERE chat_id=?""",(cutoff,str(chat_id))).fetchone()
-    return (f"📊 <b>آمار ثبت‌شده گروه</b>\n👥 اعضای مشاهده‌شده: <b>{row['members'] or 0}</b>\n"
-            f"🟢 فعال در ۷ روز اخیر: <b>{row['active'] or 0}</b>\n"
-            f"💬 پیام‌های ثبت‌شده: <b>{row['messages'] or 0}</b>\n"
-            "ℹ️ آمار از زمان فعال‌شدن ثبت فعالیت محاسبه می‌شود؛ API بله فهرست کامل اعضای قدیمی را ارائه نمی‌کند.")
+        members = db.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(message_count),0) AS total, "
+            "SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END) AS active7 "
+            "FROM mg_group_members WHERE chat_id=?",
+            ((now - timedelta(days=7)).isoformat(), str(chat_id)),
+        ).fetchone()
+    try:
+        windows = {}
+        for days in (1, 7, 30):
+            start = now - timedelta(days=days)
+            messages, active, _hourly = _report_metrics(chat_id, start, now)
+            windows[days] = (messages, active)
+        top = _top_chatters(chat_id, now - timedelta(days=7), now, limit=3)
+    except Exception:
+        log.exception("Rolling group statistics unavailable for %s", chat_id)
+        windows = {1: (0, 0), 7: (0, int(members["active7"] or 0)), 30: (0, 0)}
+        top = []
+    top_lines = [
+        f"{'🥇' if index == 1 else '🥈' if index == 2 else '🥉'} "
+        f"{html.escape(str(item.get('name') or 'عضو')[:35])} — "
+        f"<b>{int(item.get('messages') or 0):,}</b> پیام"
+        for index, item in enumerate(top, 1)
+    ] or ["هنوز دادهٔ کافی برای رتبه‌بندی هفتگی ثبت نشده است."]
+    return (
+        "📊 <b>داشبورد آمار و رتبه‌بندی گروه</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"👥 اعضای مشاهده‌شده: <b>{int(members['n'] or 0):,}</b>\n"
+        f"💬 پیام‌های ثبت‌شده از شروع رصد: <b>{int(members['total'] or 0):,}</b>\n"
+        f"🟢 اعضای فعال در ۷ روز اخیر: <b>{int(members['active7'] or 0):,}</b>\n\n"
+        "<b>📈 آمار بازه‌ای</b>\n"
+        f"• ۲۴ ساعت اخیر: <b>{windows[1][0]:,}</b> پیام | {windows[1][1]:,} عضو فعال\n"
+        f"• ۷ روز اخیر: <b>{windows[7][0]:,}</b> پیام | {windows[7][1]:,} عضو فعال\n"
+        f"• ۳۰ روز اخیر: <b>{windows[30][0]:,}</b> پیام | {windows[30][1]:,} عضو فعال\n\n"
+        "<b>🏆 سه عضو برتر هفت روز اخیر</b>\n" + "\\n".join(top_lines) +
+        "\n\nℹ️ آمار از زمان فعال‌بودن ربات ثبت می‌شود؛ پیام‌های پیش از نصب یا زمان قطعی ربات در محاسبات نیست."
+    )
 
 
 def _targets(bot, chat_id, mode):
@@ -306,11 +335,11 @@ def handle_group_tools_message(bot, message):
     raw_text=str(message.get("text") or "").strip()
     text=raw_text.casefold().replace("ي","ی").replace("ك","ک")
     # Level/profile queries are available to all members; management actions remain admin-only.
-    level_commands = {"لول من", "سطح من", "رتبه من", "جدول لول", "رتبه بندی لول", "رتبه‌بندی لول"}
+    level_commands = {"لول من", "سطح من", "رتبه من", "جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی لول", "رتبه‌بندی لول"}
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
     if text in level_commands:
-        if text in {"جدول لول", "رتبه بندی لول", "رتبه‌بندی لول"}:
+        if text in {"جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی لول", "رتبه‌بندی لول"}:
             _send(bot, chat.get("id"), _level_leaderboard(chat.get("id")))
         elif uid is not None:
             _send(bot, chat.get("id"), _level_text(chat.get("id"), uid))
