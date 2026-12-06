@@ -69,6 +69,30 @@ class AdminCenterTests(unittest.TestCase):
         self.assertTrue(handle_admin_center_message(self.bot, message))
         self.assertIn("فقط مدیر", self.bot.sent[0][1])
 
+    @patch("admin_center_service.is_group_admin", return_value=True)
+    def test_ai_admin_analysis_uses_aggregates_and_not_raw_chat_text(self, _admin):
+        with database.connect() as db:
+            db.execute("""CREATE TABLE mg_group_members(
+                chat_id TEXT NOT NULL,user_id TEXT NOT NULL,first_name TEXT DEFAULT '',
+                username TEXT DEFAULT '',last_seen TEXT NOT NULL,message_count INTEGER DEFAULT 0,
+                PRIMARY KEY(chat_id,user_id))""")
+            db.execute(
+                "INSERT INTO mg_group_members(chat_id,user_id,first_name,last_seen,message_count) VALUES(?,?,?,?,?)",
+                ("-100", "7", "Member", "2026-12-07T00:00:00+00:00", 60),
+            )
+        message = {
+            "chat": {"id": -100, "type": "supergroup", "title": "Test"},
+            "from": {"id": 7}, "text": "تحلیل هوشمند گروه",
+        }
+        seen = []
+        def callback(prompt):
+            seen.append(prompt)
+            return "AI_RESULT"
+        self.assertTrue(handle_admin_center_message(self.bot, message, callback))
+        self.assertIn("AI_RESULT", self.bot.sent[-1][1])
+        self.assertIn("پیام‌های معتبر ثبت‌شده: 60", seen[0])
+        self.assertIn("متن پیام‌های اعضا جمع‌آوری یا ارسال نشده", seen[0])
+
     @patch("admin_center_service.OWNER_USERNAME", "masih_hack")
     def test_owner_can_open_multi_group_center(self):
         with database.connect() as db:
