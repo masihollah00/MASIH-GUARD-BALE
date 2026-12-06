@@ -45,6 +45,11 @@ def _ensure():
             sent_at TEXT NOT NULL,
             PRIMARY KEY(chat_id,report_date)
         );
+        CREATE TABLE IF NOT EXISTS mg_group_members(
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL, first_name TEXT NOT NULL DEFAULT '',
+            username TEXT NOT NULL DEFAULT '', joined_at TEXT, last_seen TEXT NOT NULL,
+            message_count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_id,user_id)
+        );
         """)
 
 
@@ -252,6 +257,33 @@ def _report_metrics(chat_id, start_utc, end_utc):
     return int(row["messages"] or 0), int(row["active_users"] or 0), counts
 
 
+def _top_chatters(chat_id, start_utc, end_utc, limit=3):
+    """Return the most active observed members within the exact report window."""
+    with connect() as db:
+        rows = db.execute("""
+            SELECT e.user_id, COUNT(*) AS messages,
+                   COALESCE(NULLIF(m.first_name, ''), NULLIF(m.username, ''), 'عضو') AS display_name,
+                   m.username
+            FROM mg_group_message_events AS e
+            LEFT JOIN mg_group_members AS m
+              ON m.chat_id=e.chat_id AND m.user_id=e.user_id
+            WHERE e.chat_id=? AND e.event_at>=? AND e.event_at<?
+              AND e.user_id<>''
+            GROUP BY e.user_id
+            ORDER BY messages DESC, e.user_id ASC
+            LIMIT ?
+        """, (str(chat_id), start_utc.isoformat(), end_utc.isoformat(), max(1, min(10, int(limit))))).fetchall()
+    return [
+        {
+            "user_id": str(row["user_id"]),
+            "name": str(row["display_name"] or "عضو")[:28],
+            "username": str(row["username"] or ""),
+            "messages": int(row["messages"] or 0),
+        }
+        for row in rows
+    ]
+
+
 def _shape(text):
     try:
         import arabic_reshaper
@@ -275,8 +307,9 @@ def _font(size, bold=False):
     return ImageFont.load_default()
 
 
-def create_daily_report_card(title, report_date, messages, active_users, hourly):
-    width, height = 1200, 675
+def create_daily_report_card(title, report_date, messages, active_users, hourly, top_chatters=None):
+    top_chatters = list(top_chatters or [])[:3]
+    width, height = 1200, 760
     image = Image.new("RGB", (width, height), "#090D18")
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((24, 24, width-24, height-24), radius=34, fill="#111A2B", outline="#39D8D0", width=3)
@@ -292,8 +325,19 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly)
         draw.rounded_rectangle((x1, y1, x2, y2), radius=22, fill="#18243A", outline=accent, width=2)
         draw.text((x2-22, y1+22), _shape(label), font=_font(19), fill="#C5D0E2", anchor="ra")
         draw.text((x2-22, y1+62), value, font=_font(35, True), fill=accent, anchor="ra")
-    draw.text((width-65, 390), _shape("توزیع پیام‌ها در ساعات شبانه‌روز"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
-    chart_left, chart_top, chart_right, chart_bottom = 65, 435, 1135, 590
+    draw.text((width-65, 382), _shape("سه عضو فعال‌تر در این بازه"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
+    if top_chatters:
+        for index, member in enumerate(top_chatters):
+            y = 418 + index * 38
+            display = str(member.get("name") or "عضو")[:28]
+            username = str(member.get("username") or "").strip()
+            label = display + (f" (@{username})" if username else "")
+            draw.text((width-70, y), _shape(f"{index + 1}. {label}"), font=_font(17, True), fill="#DCE8F5", anchor="ra")
+            draw.text((75, y), _shape(f"{int(member.get('messages') or 0):,} پیام"), font=_font(16), fill="#49DED4", anchor="la")
+    else:
+        draw.text((width-70, 430), _shape("در این بازه هنوز پیام ثبت‌شده‌ای وجود ندارد."), font=_font(16), fill="#B9C5D8", anchor="ra")
+    draw.text((width-65, 548), _shape("توزیع پیام‌ها در ساعات شبانه‌روز"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
+    chart_left, chart_top, chart_right, chart_bottom = 65, 585, 1135, 700
     draw.line((chart_left, chart_bottom, chart_right, chart_bottom), fill="#52627A", width=2)
     maximum = max(hourly) if hourly and max(hourly) > 0 else 1
     slot = (chart_right-chart_left)/24
@@ -304,7 +348,7 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly)
         draw.rounded_rectangle((x1, chart_bottom-bar_h, x2, chart_bottom), radius=5, fill="#38CFC8" if total else "#26364E")
         if hour % 3 == 0:
             draw.text(((x1+x2)//2, chart_bottom+9), f"{hour:02d}", font=_font(12), fill="#C5D0E2", anchor="ma")
-    draw.text((width-65, 625), _shape("آمار فقط از پیام‌هایی است که ربات دریافت و ثبت کرده است."), font=_font(15), fill="#9AAAC2", anchor="ra")
+    draw.text((width-65, 735), _shape("آمار فقط از پیام‌هایی است که ربات دریافت و ثبت کرده است."), font=_font(15), fill="#9AAAC2", anchor="ra")
     handle, path = tempfile.mkstemp(prefix="mg-daily-", suffix=".png")
     os.close(handle)
     image.save(path, format="PNG", optimize=True)
@@ -323,8 +367,9 @@ def send_daily_group_report(bot, chat_id, report_date=None, mark_sent=True):
     start_utc = start_local.astimezone(timezone.utc)
     end_utc = end_local.astimezone(timezone.utc)
     messages, active_users, hourly = _report_metrics(chat_id, start_utc, end_utc)
+    top_chatters = _top_chatters(chat_id, start_utc, end_utc, limit=3)
     title = _group_title(chat_id)
-    path = create_daily_report_card(title, start_local.strftime("%Y/%m/%d"), messages, active_users, hourly)
+    path = create_daily_report_card(title, start_local.strftime("%Y/%m/%d"), messages, active_users, hourly, top_chatters)
     try:
         bot.send_photo(
             chat_id,
@@ -333,7 +378,8 @@ def send_daily_group_report(bot, chat_id, report_date=None, mark_sent=True):
                 f"📊 <b>گزارش تحلیلی گروه {html.escape(title)}</b>\n"
                 f"بازه: {start_local:%Y/%m/%d %H:%M} تا {end_local:%Y/%m/%d %H:%M} به وقت تهران\n"
                 f"💬 پیام ثبت‌شده: <b>{messages:,}</b> | 👥 اعضای فعال ثبت‌شده: <b>{active_users:,}</b>\n"
-                "این گزارش فقط بر اساس پیام‌های دریافت‌شده توسط ربات است."
+                + ("🏆 سه عضو فعال‌تر: " + "، ".join(f"{html.escape(item['name'])} ({item['messages']:,})" for item in top_chatters) + "\n" if top_chatters else "🏆 در این بازه عضو فعالی ثبت نشده است.\n")
+                + "این گزارش فقط بر اساس پیام‌های دریافت‌شده توسط ربات است."
             ),
             parse_mode="HTML",
         )
