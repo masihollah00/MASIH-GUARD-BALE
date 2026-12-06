@@ -109,7 +109,7 @@ def handle_support_callback(bot, callback):
     parts = data.split(":")
     if len(parts) == 3 and parts[1] == "new" and parts[2] in CATEGORIES:
         if str(chat.get("type") or "private") != "private":
-            _send(bot, chat_id, "برای ثبت درخواست پشتیبانی، ابتدا در پیوی ربات فرمان «شروع» را بفرست.")
+            _send(bot, chat_id, "برای ثبت درخواست پشتیبانی، ابتدا در گفت‌وگوی خصوصی ربات فرمان «شروع» را ارسال کنید.")
             return True
         with _db() as db:
             db.execute(
@@ -230,7 +230,7 @@ def handle_support_message(bot, message):
 
     if text.startswith("/supportvip "):
         if not is_owner:
-            _send(bot, chat_id, "⛔ فقط مالک ربات اجازه فعال‌سازی VIP دارد.")
+            _send(bot, chat_id, "⛔ فعال‌سازی اشتراک ویژه فقط در اختیار مالک اصلی ربات است.")
             return True
         parts = text.split()
         if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
@@ -251,8 +251,8 @@ def handle_support_message(bot, message):
         with _db() as db:
             db.execute("UPDATE mg_support_tickets SET status='closed',updated_at=? WHERE id=?",
                        (_now(), int(parts[1])))
-        _send(bot, chat_id, "✅ VIP کاربر برای {} روز فعال شد.".format(int(parts[2])))
-        _send(bot, row["user_id"], "🎉 اشتراک VIP شما برای {} روز فعال شد.".format(int(parts[2])))
+        _send(bot, chat_id, "✅ اشتراک ویژه کاربر برای {} روز فعال شد.".format(int(parts[2])))
+        _send(bot, row["user_id"], "🎉 اشتراک ویژه شما برای {} روز فعال شد.".format(int(parts[2])))
         return True
 
     if text.startswith("/supportgroup "):
