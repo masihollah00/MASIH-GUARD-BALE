@@ -157,22 +157,25 @@ PUBLIC_PANEL_TEXT = (
 )
 PANEL_INLINE_KEYBOARD = {
     "inline_keyboard": [
-        [{"text": "👤 حساب کاربری", "callback_data": "mg:account"}, {"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
-        [{"text": "🛡️ مدیریت گروه", "callback_data": "mg:group"}, {"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
-        [{"text": "✍️ ۲۰۰ سبک نوشتاری", "callback_data": "mg:fonts"}, {"text": "🎧 مرکز رسانه", "callback_data": "mg:media"}],
-        [{"text": "📢 مدیریت کانال", "callback_data": "mg:channel"}, {"text": "🚪 محافظ ورود", "callback_data": "mg:entry"}],
-        [{"text": "🔞 محافظ محتوای گروه", "callback_data": "mg:moderation"}, {"text": "🤖 گفت‌وگو با ربات", "callback_data": "mg:assistant"}],
-        [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}, {"text": "🔮 فال تصویری", "callback_data": "mg:fortune"}],
-        [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}, {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
-        [{"text": "👑 پنل مالک و مدیریت", "callback_data": "mg:owner"}, {"text": "📋 فهرست همه فرمان‌ها", "callback_data": "mg:commands"}],
-        [{"text": "👥 گروه‌های ثبت‌شده", "callback_data": "mg:groups"}],
-        [{"text": "💎 الماس", "callback_data": "mg:diamonds"}, {"text": "👑 VIP", "callback_data": "mg:vip"}],
-        [{"text": "📊 بازار", "callback_data": "mg:market"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
-        [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"}, {"text": "👑 کاتالوگ ۲۰۰ VIP", "callback_data": "mg:vip_catalog"}],
+        [{"text": "👤 حساب کاربری", "callback_data": "mg:account"},
+         {"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
+        [{"text": "✍️ سبک‌های نوشتاری", "callback_data": "mg:fonts"},
+         {"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
+        [{"text": "🤖 گفت‌وگو با ربات", "callback_data": "mg:assistant"},
+         {"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}],
+        [{"text": "🔮 سرگرمی و فال", "callback_data": "mg:fortune"},
+         {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
+        [{"text": "💎 الماس", "callback_data": "mg:diamonds"},
+         {"text": "👑 اشتراک ویژه", "callback_data": "mg:vip"}],
+        [{"text": "📊 بازار", "callback_data": "mg:market"},
+         {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
+        [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"},
+         {"text": "👑 فهرست امکانات ویژه", "callback_data": "mg:vip_catalog"}],
+        [{"text": "📋 فهرست فرمان‌های فارسی", "callback_data": "mg:commands"}],
         *([[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]] if MINI_APP_URL else []),
         [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ پیوی سازنده و کدنویس", "url": CREATOR_PROFILE}],
-        [{"text": "🛍️ پیوی فروشنده و سفارش VIP", "url": CREATOR_PROFILE}],
+        [{"text": "🛍️ پیوی پشتیبانی و سفارش VIP", "url": SELLER_PROFILE}],
     ]
 }
 PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}]]}
@@ -426,23 +429,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "📚 راهنمای امکانات و فهرست فرمان‌ها", "callback_data": "mg:commands"}],
         ]
     else:
-        rows = [
-            [{"text": "👤 حساب کاربری", "callback_data": "mg:account"},
-             {"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
-            [{"text": "✍️ سبک‌های نوشتاری", "callback_data": "mg:fonts"},
-             {"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
-            [{"text": "🤖 گفت‌وگو با ربات", "callback_data": "mg:assistant"},
-             {"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}],
-            [{"text": "🔮 سرگرمی و فال", "callback_data": "mg:fortune"},
-             {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
-            [{"text": "💎 الماس", "callback_data": "mg:diamonds"},
-             {"text": "👑 اشتراک ویژه", "callback_data": "mg:vip"}],
-            [{"text": "📊 بازار", "callback_data": "mg:market"},
-             {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
-            [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"},
-             {"text": "👑 فهرست امکانات ویژه", "callback_data": "mg:vip_catalog"}],
-            [{"text": "📋 فهرست فرمان‌های فارسی", "callback_data": "mg:commands"}],
-        ]
+        return PANEL_INLINE_KEYBOARD
     return {"inline_keyboard": rows + mini_row + official_rows}
 
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
@@ -1057,8 +1044,9 @@ def handle_panel_callback(bot, callback):
     owner_only_sections = {
         "owner_dashboard", "owner_users", "owner_admins", "owner_logs",
         "owner_settings", "owner_services", "owner_access", "owner_admin_help",
-        "texts", "channel", "groups",
+        "texts", "channel",
     }
+    operator_only_sections = {"owner", "owner_stats", "groups"}
     group_context = chat.get("type") in ("group", "supergroup")
     group_access_denied = (
         section in privileged_group_sections
@@ -1068,8 +1056,9 @@ def handle_panel_callback(bot, callback):
         )
     )
     owner_access_denied = (
-        (section == "owner" or section == "owner_stats") and not is_operator
-    ) or (section in owner_only_sections and not is_owner)
+        (section in operator_only_sections and not is_operator)
+        or (section in owner_only_sections and not is_owner)
+    )
     if group_access_denied or owner_access_denied:
         if callback_id:
             try:
