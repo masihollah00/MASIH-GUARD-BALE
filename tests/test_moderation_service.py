@@ -52,6 +52,30 @@ class ModerationTests(unittest.TestCase):
         message=self.msg(3,3,"در مورد خرید و فروش کتاب صحبت کنیم")
         self.assertFalse(moderation_service.moderate_group_content(self.bot,message))
 
+    def test_vip_custom_blocklist_is_connected_to_live_moderation(self):
+        message = self.msg(31, 301, "عبارت اختصاصی ممنوع")
+        with patch.object(moderation_service, "_admin", return_value=False), \
+             patch("database.get_group_settings", return_value={}), \
+             patch("vip_security_service.custom_violation", return_value="عبارت اختصاصی"), \
+             patch.object(moderation_service, "_remove_message", return_value=True):
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
+        self.assertIn("واژه ممنوع سفارشی", self.bot.sent[-1][1])
+
+    def test_vip_emergency_mode_uses_stricter_flood_threshold(self):
+        moderation_service._FLOOD.clear()
+        with patch.object(moderation_service, "_admin", return_value=False), \
+             patch("database.get_group_settings", return_value={"vip_emergency_mode": True}), \
+             patch("vip_security_service.group_vip_active", return_value=True), \
+             patch("vip_security_service.custom_violation", return_value=None), \
+             patch("moderation_rules.detect_violation", return_value=None), \
+             patch.object(moderation_service, "_remove_message", return_value=True):
+            outcomes = [
+                moderation_service.moderate_group_content(self.bot, self.msg(32, 400 + index, f"پیام عادی {index}"))
+                for index in range(6)
+            ]
+        self.assertEqual(outcomes[:5], [False] * 5)
+        self.assertTrue(outcomes[5])
+
     def test_slash_command_bursts_are_rate_limited(self):
         for index in range(8):
             message=self.msg(9,index+1,f"/fake{index}")
