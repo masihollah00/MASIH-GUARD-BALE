@@ -961,7 +961,7 @@ def handle_panel_callback(bot, callback):
                 pass
         return True
 
-    # Re-check role, bot admin status and subscription on every panel interaction.
+    # Re-check that the original panel controller is still an admin of this group.
     if not _panel_request_allowed(bot, chat, actor):
         if callback_id:
             try:
