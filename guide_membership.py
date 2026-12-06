@@ -31,7 +31,8 @@ def check_guide_membership(bot, user_id):
     except Exception:
         log.exception("Guide channel membership lookup failed")
         return False, "unavailable"
-    return (_member_status(member), "joined" if _member_status(member) else "not_joined")
+    joined = _member_status(member)
+    return (joined, "joined" if joined else "not_joined")
 
 
 def _keyboard():
@@ -72,7 +73,7 @@ def require_guide_membership(bot, chat_id, user_id):
     return False
 
 
-def handle_join_callback(bot, callback, is_group_admin):
+def handle_join_callback(bot, callback, is_group_admin, open_panel=None):
     data = str(callback.get("data") or "")
     if not data.startswith(CALLBACK_PREFIX):
         return False
@@ -98,6 +99,10 @@ def handle_join_callback(bot, callback, is_group_admin):
         answer("این بررسی فقط برای مدیر یا مالک همین گروه است.")
         return True
 
+    action = data[len(CALLBACK_PREFIX):]
+    if action not in {"check", "panel"}:
+        answer("درخواست معتبر نیست.")
+        return True
     joined, state = check_guide_membership(bot, user_id)
     if not joined:
         if state == "unavailable":
@@ -125,5 +130,14 @@ def handle_join_callback(bot, callback, is_group_admin):
             )
         except Exception:
             log.exception("Could not send guide membership success notice")
-    answer("عضویت شما تأیید شد؛ دستور را دوباره ارسال کنید.", alert=False)
+    answer("عضویت شما تأیید شد.", alert=False)
+    if action == "panel" and callable(open_panel):
+        try:
+            open_panel(bot, chat_id, user_id, chat=chat, sender=actor)
+        except Exception:
+            log.exception("Could not open panel after successful guide membership check")
+            try:
+                bot.send_message(chat_id, "عضویت تأیید شد؛ برای باز کردن پنل، دوباره «پنل» را ارسال کنید.")
+            except Exception:
+                log.exception("Could not send panel fallback after guide membership check")
     return True
