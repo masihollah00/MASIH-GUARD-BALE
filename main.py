@@ -46,6 +46,7 @@ from minesweeper_game import handle_callback as handle_minesweeper_callback
 from free_arcade import handle_callback as handle_free_arcade_callback, launch_game as launch_free_arcade_game, menu_text as free_arcade_menu_text, keyboard as free_arcade_keyboard
 from command_aliases import persian_help_text as _persian_help_text
 from origin_registry import init_origin_registry, handle_origin_message
+from guide_membership import require_guide_membership, handle_join_callback
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1629,6 +1630,61 @@ def ask_ai(question):
         return "⚠️ دستیار در حال حاضر نتوانست پاسخ بگیرد. کمی بعد دوباره امتحان کنید."
 
 
+
+
+def _guide_gated_command(text):
+    """Recognize management commands without blocking ordinary group conversation."""
+    value = normalize(text)
+    if not value:
+        return False
+    safe_slash = {
+        "/start", "/help", "/myid", "/ping", "/status", "/calendar", "/date",
+        "/miniapp", "/games", "/game", "/fortune", "/support", "/market",
+    }
+    if value.startswith("/"):
+        token = value.split(maxsplit=1)[0].split("@", 1)[0]
+        return token not in safe_slash
+    exact = {
+        "پنل", "پنل گروه", "پنل مدیریت گروه", "منو", "منوی ربات",
+        "آمار گروه", "آمار گپ", "پین", "سنجاق", "/pin", "برداشتن پین",
+        "حذف پین", "خوشامد پیش‌فرض", "خوشامد پیشفرض", "پیش‌نمایش خوشامد",
+        "خداحافظ پیش‌فرض", "خداحافظ پیشفرض", "پیش‌نمایش خداحافظی",
+        "وضعیت فیلترها", "وضعیت فیلتر ها", "وضعیت قفل‌ها", "وضعیت قفل ها",
+        "فیلترها", "فیلتر ها", "فعال سازی همه فیلترها", "فعال‌سازی همه فیلترها",
+        "قفل همه", "همه فیلترها روشن", "غیرفعال سازی همه فیلترها",
+        "غیرفعال‌سازی همه فیلترها", "بازکردن همه", "همه فیلترها خاموش",
+        "بن", "بن کن", "مسدود", "ban", "آنبن", "آن‌بن", "رفع بن", "unban",
+        "اخراج", "اخراج کن", "بنداز بیرون", "kick", "رفع سکوت", "آزاد",
+        "آزادش کن", "unmute", "ثبت اصل", "حذف اصل", "اصل", "اصل بده",
+        "اصل من", "پنل مدیریت", "فعال‌سازی", "مدیران", "فهرست مدیران",
+        "لیست مدیران", "مدیران گروه", "پاکسازی",
+    }
+    if value in exact:
+        return True
+    prefixes = (
+        "قفل ", "ببند ", "فعال کن ", "روشن کن ", "ممنوع کن ",
+        "بازکردن ", "باز کردن ", "رفع قفل ", "آزاد کن ", "غیرفعال کن ",
+        "خاموش کن ", "تغییر نام گروه", "تغییر اسم گروه", "اسم گروه رو عوض کن",
+        "نام گروه را تغییر بده", "اسم گروه رو بذار", "نام گروه را بگذار",
+        "اسم گروه بشه", "تنظیم خوشامد ", "تنظیم خداحافظی ",
+        "ارسال متن ", "ویرایش متن ", "تغییر متن ", "افزودن مدیر",
+        "حذف مدیر", "افزودن ادمین", "حذف ادمین", "ثبت اصل ",
+        "فرمان اختصاصی", "تنظیم فرمان", "حذف فرمان", "تغییر فرمان",
+        "فعال‌سازی ", "فعال سازی ", "تمدید اعتبار", "تمدید اشتراک",
+        "ثبت اشتراک", "هدیه الماس", "اطلاعات کانال", "ارسال پست کانال",
+        "حذف پست کانال", "سنجاق پست کانال", "برداشتن سنجاق کانال",
+        "سکوت ", "ساکت ", "mute ", "بن ", "اخراج ", "مسدود ",
+        "آنبن ", "رفع بن ", "پین ", "سنجاق ", "برداشتن پین ",
+    )
+    if value.startswith(prefixes):
+        return True
+    # Group protection filters accept either "قفل <filter>" or "<filter> را قفل کن".
+    return any(value.endswith(suffix) for suffix in (
+        " رو قفل کن", " را قفل کن", " ببند", " فعال کن", " روشن کن",
+        " رو باز کن", " را باز کن", " آزاد کن", " غیرفعال کن", " خاموش کن",
+    ))
+
+
 def handle_message(bot, message):
     chat = message.get("chat") or {}
     sender = message.get("from") or message.get("from_user") or {}
@@ -1704,10 +1760,29 @@ def handle_message(bot, message):
         lowered,
     ))
     if panel_request:
-        # The public home panel is visible to every user in private chats and groups.
-        # Privileged actions must validate permissions in their own handlers.
+        # Group admins and bot operators must pass the live guide-channel check.
+        privileged = is_owner or is_bot_admin(uid)
+        if chat.get("type") in ("group", "supergroup"):
+            try:
+                privileged = privileged or is_group_admin(bot, chat_id, uid) is True
+            except Exception:
+                log.exception("Could not verify group admin before panel access")
+        if privileged and not require_guide_membership(bot, chat_id, uid):
+            return
         send_public_panel(bot, chat_id, uid, chat=chat, sender=sender)
         return
+    # Enforce channel membership for recognized management commands only.
+    # Ordinary conversation and public utilities remain unaffected.
+    if _guide_gated_command(text):
+        privileged = is_owner or is_bot_admin(uid)
+        if chat.get("type") in ("group", "supergroup"):
+            try:
+                privileged = privileged or is_group_admin(bot, chat_id, uid) is True
+            except Exception:
+                log.exception("Could not verify group admin for guide membership gate")
+        if privileged and not require_guide_membership(bot, chat_id, uid):
+            return
+
     # Public text utilities are routed before group filters, trial gates and panel commands.
     # Each request produces one Persian bio or a user-bound, paginated font list.
     try:
@@ -2336,6 +2411,29 @@ def main():
                 callback = update.get("callback_query")
                 if callback:
                     try:
+                        if handle_join_callback(
+                            bot, callback, is_group_admin,
+                            open_panel=send_public_panel,
+                        ):
+                            continue
+                        callback_data = str(callback.get("data") or "")
+                        if callback_data.startswith(("mg:", "gt:", "mgban:", "mgunmute:")):
+                            callback_message = callback.get("message") or {}
+                            callback_chat = callback_message.get("chat") or {}
+                            callback_actor = callback.get("from") or callback.get("from_user") or {}
+                            callback_uid = callback_actor.get("id")
+                            callback_privileged = bool(
+                                (OWNER_ID and str(callback_uid) == str(OWNER_ID))
+                                or (OWNER_USERNAME and str(callback_actor.get("username") or callback_actor.get("user_name") or "").lstrip("@").casefold() == str(OWNER_USERNAME).lstrip("@").casefold())
+                                or is_bot_admin(callback_uid)
+                            )
+                            if callback_chat.get("type") in ("group", "supergroup"):
+                                try:
+                                    callback_privileged = callback_privileged or is_group_admin(bot, callback_chat.get("id"), callback_uid) is True
+                                except Exception:
+                                    log.exception("Could not verify callback actor for guide membership gate")
+                            if callback_privileged and not require_guide_membership(bot, callback_chat.get("id") or callback_uid, callback_uid):
+                                continue
                         if handle_ban_callback(bot, callback):
                             continue
                         if handle_unmute_callback(bot, callback):
