@@ -752,9 +752,13 @@ def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
                 parse_mode="HTML", reply_markup=home_keyboard,
             )
         except Exception:
-            log.warning("Could not refresh existing panel message %s", existing_id, exc_info=True)
-            return
-        _save_panel_state(chat_id, existing_id, "home")
+            # A stale/deleted panel message must never block the next "پنل" request.
+            log.warning("Could not refresh existing panel message %s; creating a fresh root panel", existing_id, exc_info=True)
+            _clear_panel_state(chat_id)
+            _clear_panel_history(chat_id)
+            _clear_panel_aux_message(chat_id)
+        else:
+            _save_panel_state(chat_id, existing_id, "home")
         _save_panel_owner(chat_id, controller_id)
         _clear_panel_history(chat_id)
         auxiliary_id = _load_panel_aux_message(chat_id)
@@ -1529,6 +1533,19 @@ def handle_message(bot, message):
     message["text"] = text
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+
+    # Always route an explicit panel request before other group handlers.
+    # This keeps the main panel reachable even when group tools also have shortcuts.
+    panel_request = bool(re.fullmatch(
+        r"(?:پنل|پنل(?:\s+(?:گروه|مدیریت|ربات))?|منو|منوی ربات|menu|bot)"
+        r"(?:\s+(?:بده|بیار|باز کن|بازش کن|نمایش بده))?",
+        lowered,
+    ))
+    if panel_request:
+        if _panel_request_allowed(bot, chat, sender):
+            send_public_panel(bot, chat_id, uid, chat=chat, sender=sender)
+        # Ordinary group members and non-operators in private chat are ignored.
+        return
     # Public text utilities are routed before group filters, trial gates and panel commands.
     # Each request produces one Persian bio or a user-bound, paginated font list.
     try:
@@ -1687,12 +1704,6 @@ def handle_message(bot, message):
         custom_help = _runtime_setting("help_text", "")
         help_body = _render_start_message(sender, None, custom_help) if custom_help else persian_help_text()
         bot.send_message(chat_id, help_body, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
-        return
-
-    if lowered in {"پنل", "پنل ربات", "ربات پنل", "پنل مدیریت", "منوی پنل", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
-        # Ordinary members are intentionally ignored: no panel and no denial message.
-        if _panel_request_allowed(bot, chat, sender):
-            send_public_panel(bot, chat_id, uid, chat=chat, sender=sender)
         return
 
     is_operator = is_owner or is_bot_admin(uid)
