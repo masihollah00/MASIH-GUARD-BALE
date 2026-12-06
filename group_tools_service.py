@@ -251,13 +251,13 @@ def _level_text(chat_id, user_id):
     info = _level_snapshot(chat_id, user_id)
     remaining = 30 - info["progress"] if info["progress"] else 30
     return (
-        "🏅 <b>پروفایل فعالیت شما</b>\\n━━━━━━━━━━━━━━━━━━\\n"
-        f"👤 عضو: <b>{html.escape(info['name'])}</b>\\n"
-        f"⭐ لِول: <b>{info['level']}</b>\\n"
-        f"💬 پیام‌های معتبر: <b>{info['count']}</b>\\n"
-        f"📈 پیشرفت لِول بعدی: <b>{info['progress']}/۳۰</b>\\n"
-        f"🎯 پیام تا لِول بعد: <b>{remaining}</b>\\n"
-        f"🏆 رتبه در این گروه: <b>{info['rank']} از {max(1, info['members'])}</b>\\n"
+        "🏅 <b>پروفایل فعالیت شما</b>\n━━━━━━━━━━━━━━━━━━\n"
+        f"👤 عضو: <b>{html.escape(info['name'])}</b>\n"
+        f"⭐ لِول: <b>{info['level']}</b>\n"
+        f"💬 پیام‌های معتبر: <b>{info['count']}</b>\n"
+        f"📈 پیشرفت لِول بعدی: <b>{info['progress']}/۳۰</b>\n"
+        f"🎯 پیام تا لِول بعد: <b>{remaining}</b>\n"
+        f"🏆 رتبه در این گروه: <b>{info['rank']} از {max(1, info['members'])}</b>\n"
         "هر ۳۰ پیام یکتای ثبت‌شده، یک لِول به سطح فعالیت شما اضافه می‌کند."
     )
 
@@ -281,7 +281,7 @@ def _level_leaderboard(chat_id, limit=10):
             f"{medals[index-1] if index <= 3 else str(index)+'.'} "
             f"{html.escape(name)} — لِول <b>{count // 30}</b> | {count} پیام"
         )
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def handle_group_tools_message(bot, message):
