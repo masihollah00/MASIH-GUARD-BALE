@@ -9,8 +9,8 @@ from database import grant_access, grant_group_access
 
 log = logging.getLogger("masih-guard-support")
 CATEGORIES = {
-    "vip": "👑 درخواست VIP",
-    "feature": "⚙️ فعال‌سازی قابلیت",
+    "vip": "👑 درخواست اشتراک ویژه",
+    "feature": "⚙️ درخواست فعال‌سازی قابلیت",
     "bug": "🧰 گزارش مشکل",
     "other": "💬 سایر درخواست‌ها",
 }
@@ -65,23 +65,23 @@ def _send(bot, chat_id, text, **kwargs):
 
 def support_panel():
     body = (
-        "🎧 <b>مرکز پشتیبانی MASIH GUARD</b>\n"
+        "🎧 <b>مرکز پاسخ‌گویی و پشتیبانی مسیح گارد</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "درخواست فعال‌سازی VIP، قابلیت جدید، گزارش خطا یا پیام به پشتیبانی را ثبت کن.\n"
+        "برای دریافت اشتراک ویژه، درخواست قابلیت تازه، گزارش مشکل یا ارتباط با پشتیبانی، یکی از گزینه‌های زیر را انتخاب کن.\n"
         "درخواست پس از ثبت برای مالک ارسال می‌شود و نتیجه از همین ربات اطلاع‌رسانی خواهد شد."
     )
     keyboard = {"inline_keyboard": [
-        [{"text": "👑 VIP", "callback_data": "sp:new:vip"},
-         {"text": "⚙️ قابلیت", "callback_data": "sp:new:feature"}],
+        [{"text": "👑 اشتراک ویژه", "callback_data": "sp:new:vip"},
+         {"text": "⚙️ قابلیت تازه", "callback_data": "sp:new:feature"}],
         [{"text": "🧰 گزارش مشکل", "callback_data": "sp:new:bug"},
-         {"text": "💬 سایر", "callback_data": "sp:new:other"}],
+         {"text": "💬 موضوع دیگر", "callback_data": "sp:new:other"}],
         [{"text": "📨 درخواست‌های من", "callback_data": "sp:mine"}],
         [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
     ]}
     return body, keyboard
 
 def _ticket_summary(row):
-    labels = {"open": "در انتظار بررسی", "in_review": "در حال بررسی",
+    labels = {"open": "در انتظار بررسی", "in_review": "در دست بررسی",
               "answered": "پاسخ داده‌شده", "closed": "بسته‌شده"}
     return "• #{0} | {1} | {2}".format(
         row["id"], CATEGORIES.get(row["category"], row["category"]),
@@ -119,7 +119,7 @@ def handle_support_callback(bot, callback):
             )
         _send(bot, chat_id,
               "✍️ نوع درخواست: <b>{}</b>\nحالا توضیحات درخواستت را در یک پیام بفرست.\n"
-              "حداکثر ۴۰۰۰ نویسه؛ برای لغو بنویس «لغو درخواست».".format(CATEGORIES[parts[2]]))
+              "متن درخواست حداکثر ۴۰۰۰ نویسه باشد. برای انصراف، «لغو درخواست» را بفرست.".format(CATEGORIES[parts[2]]))
         return True
     if data == "sp:mine":
         with _db() as db:
@@ -128,11 +128,11 @@ def handle_support_callback(bot, callback):
                 "ORDER BY id DESC LIMIT 10", (str(uid),)
             ).fetchall()
         lines = [_ticket_summary(row) for row in rows] or ["هنوز درخواستی ثبت نکرده‌ای."]
-        _send(bot, chat_id, "📨 <b>درخواست‌های پشتیبانی شما</b>\n" + "\n".join(lines))
+        _send(bot, chat_id, "📨 <b>درخواست‌های ثبت‌شده شما</b>\n" + "\n".join(lines))
         return True
     if len(parts) == 3 and parts[1] in {"review", "close"} and parts[2].isdigit():
         if not _is_owner(actor):
-            _send(bot, chat_id, "⛔ فقط مالک ربات اجازه مدیریت درخواست‌ها را دارد.")
+            _send(bot, chat_id, "⛔ مدیریت درخواست‌های پشتیبانی فقط در اختیار مالک اصلی ربات است.")
             return True
         status = "in_review" if parts[1] == "review" else "closed"
         with _db() as db:
