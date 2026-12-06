@@ -24,19 +24,24 @@ class BaleClient:
                 json=payload,
                 timeout=65 if method == "getUpdates" else 40,
             )
-            response.raise_for_status()
-            data = response.json()
+            try:
+                data = response.json()
+            except ValueError:
+                if not response.ok:
+                    raise BaleAPIError(f"{method} HTTP {response.status_code}; response was not valid JSON")
+                raise BaleAPIError(f"{method} returned invalid JSON")
+            if not isinstance(data, dict):
+                if not response.ok:
+                    raise BaleAPIError(f"{method} HTTP {response.status_code}; response format was unexpected")
+                raise BaleAPIError(f"{method} returned an unexpected response")
+            if not response.ok or not data.get("ok", data.get("success", False)):
+                description = data.get("description") or data.get("message") or f"HTTP {response.status_code}"
+                raise BaleAPIError(f"{method}: {description}")
         except requests.RequestException as exc:
-            # Do not expose the token-bearing API URL in Render logs.
+            # Do not expose the token-bearing API URL in server logs.
             raise BaleAPIError(
-                f"{method} network/HTTP request failed ({type(exc).__name__})"
+                f"{method} network request failed ({type(exc).__name__})"
             ) from None
-        except ValueError:
-            raise BaleAPIError(f"{method} returned invalid JSON") from None
-        if not isinstance(data, dict):
-            raise BaleAPIError(f"{method} returned an unexpected response")
-        if not data.get("ok", data.get("success", False)):
-            raise BaleAPIError(str(data.get("description") or data))
         return data.get("result", data.get("data"))
 
     def close(self):
