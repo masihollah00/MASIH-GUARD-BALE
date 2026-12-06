@@ -39,7 +39,7 @@ def owner_channel_command(bot, chat_id, text):
 
     if command == "/channel_info":
         if len(parts) < 2:
-            bot.send_message(chat_id, "فرمت: /channel_info @channel")
+            bot.send_message(chat_id, "روش استفاده: «اطلاعات کانال @نام‌کانال»\nنمونه: «اطلاعات کانال @news»")
             return True
         info = bot.get_chat(parts[1])
         title = info.get("title") or info.get("first_name") or parts[1]
@@ -52,14 +52,14 @@ def owner_channel_command(bot, chat_id, text):
             f"نام: {html.escape(str(title))}\\n"
             f"شناسه: <code>{html.escape(str(cid))}</code>\\n"
             f"شناسه کاربری: {html.escape('@' + str(username) if username != 'ندارد' else username)}\\n"
-            f"نوع: {html.escape(str(kind))}",
+            f"نوع کانال: {html.escape(str(kind))}",
             parse_mode="HTML",
         )
         return True
 
     if command == "/channel_post":
         if len(parts) < 3:
-            bot.send_message(chat_id, "فرمت: /channel_post @channel | متن پست")
+            bot.send_message(chat_id, "روش استفاده: «ارسال پست کانال @نام‌کانال | متن پیام»")
             return True
         target = parts[1].strip()
         payload = parts[2].strip()
@@ -76,11 +76,11 @@ def owner_channel_command(bot, chat_id, text):
 
     if command == "/channel_delete":
         if len(parts) < 3:
-            bot.send_message(chat_id, "فرمت: /channel_delete @channel MESSAGE_ID")
+            bot.send_message(chat_id, "روش استفاده: «حذف پست کانال @نام‌کانال شناسه‌پیام»")
             return True
         target, mid = parts[1], parts[2]
         if not mid.isdigit():
-            bot.send_message(chat_id, "شناسه پیام باید عددی باشد.")
+            bot.send_message(chat_id, "شناسه پیام باید فقط شامل رقم باشد.")
             return True
         bot.delete_message(target, int(mid))
         bot.send_message(chat_id, "✅ درخواست حذف پست به بله ارسال شد.")
@@ -88,7 +88,7 @@ def owner_channel_command(bot, chat_id, text):
 
     if command == "/channel_pin":
         if len(parts) < 3:
-            bot.send_message(chat_id, "فرمت: /channel_pin @channel MESSAGE_ID")
+            bot.send_message(chat_id, "روش استفاده: «سنجاق پست کانال @نام‌کانال شناسه‌پیام»")
             return True
         target, mid = parts[1], parts[2]
         if not mid.isdigit():
@@ -100,7 +100,7 @@ def owner_channel_command(bot, chat_id, text):
 
     if command == "/channel_unpin":
         if len(parts) < 2:
-            bot.send_message(chat_id, "فرمت: /channel_unpin @channel [MESSAGE_ID]")
+            bot.send_message(chat_id, "روش استفاده: «برداشتن سنجاق کانال @نام‌کانال»؛ برای برداشتن سنجاق یک پیام مشخص، شناسه پیام را هم اضافه کن.")
             return True
         target = parts[1]
         mid = int(parts[2]) if len(parts) >= 3 and parts[2].isdigit() else None
