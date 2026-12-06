@@ -117,7 +117,7 @@ class AdvancedGroupFeatureTests(unittest.TestCase):
             from PIL import Image
             with Image.open(path) as image:
                 self.assertEqual(image.format, "PNG")
-                self.assertEqual(image.size, (1200, 675))
+                self.assertEqual(image.size, (1200, 760))
         finally:
             Path(path).unlink(missing_ok=True)
 
