@@ -1208,7 +1208,15 @@ def handle_panel_callback(bot, callback):
                     caption=f"🔮 <b>فال تصویری شما | {html.escape(title)}</b>\n『 Masih Hackring 』\n<i>صرفاً برای سرگرمی و الهام</i>",
                     parse_mode="HTML",
                 )
-                show("✅ فال تصویری با موفقیت در گروه ارسال شد.", PANEL_BACK_KEYBOARD)
+                # Also send the full reading as selectable, high-contrast text so it
+                # remains readable on small screens even if the image is compressed.
+                if _fortune_text:
+                    bot.send_message(
+                        chat_id,
+                        "🔮 <b>متن کامل فال</b>\n━━━━━━━━━━━━━━━━━━\n" + html.escape(str(_fortune_text)),
+                        parse_mode="HTML",
+                    )
+                show("✅ تصویر فال و متن خوانای کامل آن ارسال شد.", PANEL_BACK_KEYBOARD)
             except Exception:
                 log.exception("Panel fortune image action failed")
                 show("⚠️ ساخت یا ارسال کارت فال انجام نشد. کمی بعد دوباره امتحان کن.")
@@ -1609,6 +1617,67 @@ def handle_message(bot, message):
         except Exception:
             log.exception("Group lock/title command failed")
             bot.send_message(chat_id, "⚠️ تنظیم گروه انجام نشد. مجوز مدیر و گزارش خطای هاست را بررسی کن.")
+            return
+
+    # Inline group actions live in main.py so common moderation commands do not
+    # depend on a separate command module. Every destructive action requires a
+    # verified admin of this exact group and a reply target.
+    if chat.get("type") in ("group", "supergroup"):
+        inline_send = None
+        inline_edit = None
+        inline_delete = lowered in ("حذف", "حذف پیام", "پاک کن", "پاک کردن پیام")
+        if text.startswith("ارسال متن "):
+            inline_send = text[len("ارسال متن "):]
+        elif text.startswith("ویرایش متن "):
+            inline_edit = text[len("ویرایش متن "):]
+        elif text.startswith("تغییر متن "):
+            inline_edit = text[len("تغییر متن "):]
+        if inline_send is not None or inline_edit is not None or inline_delete:
+            if is_group_admin(bot, chat_id, uid) is not True:
+                bot.send_message(chat_id, "⛔ این عملیات فقط برای مدیر تأییدشده همین گروه است.")
+                return
+            if inline_send is not None:
+                if not inline_send.strip():
+                    bot.send_message(chat_id, "نمونه: «ارسال متن سلام به همه اعضا»")
+                else:
+                    try:
+                        # No parse mode: the supplied text is sent exactly as written.
+                        bot.send_message(chat_id, inline_send)
+                    except Exception:
+                        log.exception("Exact group text send failed")
+                        bot.send_message(chat_id, "⚠️ ارسال متن انجام نشد؛ وضعیت دسترسی ارسال پیام را بررسی کن.")
+                return
+            reply = message.get("reply_to_message") or message.get("reply_to") or {}
+            target_mid = reply.get("message_id") or reply.get("id")
+            if target_mid is None:
+                bot.send_message(chat_id, "برای حذف یا ویرایش، ابتدا روی پیام موردنظر ریپلای کن.")
+                return
+            bot_id = str(TOKEN).split(":", 1)[0].strip()
+            bot_member = None
+            try:
+                bot_member = bot.get_chat_member(chat_id, int(bot_id)) if bot_id.isdigit() else None
+            except Exception:
+                log.exception("Could not verify bot group permissions for inline action")
+            if not _panel_status_is_admin(bot_member):
+                bot.send_message(chat_id, "⚠️ ربات باید مدیر همین گروه باشد تا بتواند پیام‌ها را حذف یا مدیریت کند.")
+                return
+            try:
+                if inline_delete:
+                    bot.delete_message(chat_id, target_mid)
+                    bot.send_message(chat_id, "🗑 پیام موردنظر حذف شد.")
+                else:
+                    if not inline_edit.strip():
+                        bot.send_message(chat_id, "متن جدید خالی است. نمونه: «ویرایش متن متن اصلاح‌شده»")
+                        return
+                    target_sender = reply.get("from") or reply.get("from_user") or reply.get("sender") or {}
+                    if str(target_sender.get("id") or "") != bot_id:
+                        bot.send_message(chat_id, "برای ویرایش، باید روی پیامی که خود ربات فرستاده ریپلای کنی.")
+                        return
+                    bot.edit_message_text(chat_id, target_mid, inline_edit)
+                    bot.send_message(chat_id, "✏️ متن پیام ربات ویرایش شد.")
+            except Exception:
+                log.exception("Inline group delete/edit action failed")
+                bot.send_message(chat_id, "⚠️ عملیات انجام نشد؛ مجوز حذف/ویرایش پیام و محدودیت‌های API بله را بررسی کن.")
             return
 
     # Group utility commands require a verified admin/owner of this exact group.
