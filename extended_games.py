@@ -60,7 +60,7 @@ def start_game(bot,message):
     chat=message.get("chat") or {}; sender=message.get("from") or {}
     chat_id=chat.get("id");uid=str(sender.get("id",""))
     if chat.get("type") not in ("group","supergroup"):
-        _send(bot,chat_id,"این بازی‌ها فقط در گروه اجرا می‌شوند.");return True
+        _send(bot,chat_id,"این بازی‌ها فقط در گروه قابل اجرا هستند.");return True
     text=(message.get("text") or "").strip().casefold()
     triggers={"حکم":"hokm","شروع حکم":"hokm","پانتومیم":"panto","شروع پانتومیم":"panto","نقاشی":"draw","نقاشی گروهی":"draw","اسم فامیل":"family","اسم‌وفامیل":"family","اسم و فامیل":"family"}
     kind=triggers.get(text)
@@ -79,7 +79,7 @@ def start_game(bot,message):
             _send(bot,uid,"🎭 <b>کلمه پانتومیم تو:</b> "+html.escape(word)+"\nبدون نوشتن کلمه، آن را با حرکت اجرا کن تا گروه حدس بزند.")
         except Exception:
             _save(gid,chat_id,kind,"finished",{"host":uid,"word":word,"guessed":False})
-            _send(bot,chat_id,"برای دریافت کلمه محرمانه، برگزارکننده باید ابتدا در پیوی ربات /start را بزند.");return True
+            _send(bot,chat_id,"برای دریافت واژه محرمانه، برگزارکننده باید ابتدا در گفت‌وگوی خصوصی ربات فرمان «شروع» را بفرستد.");return True
         _send(bot,chat_id,"🎭 <b>پانتومیم شروع شد!</b> برگزارکننده کلمه را فقط در پیوی گرفته است. حدس‌ها را در گروه بنویسید.")
     elif kind=="family":
         _save(gid,chat_id,kind,"active",{"host":uid,"letter":random.choice("سمرنکبپدآا"),"answers":{},"round":1})
@@ -232,8 +232,8 @@ def handle_callback(bot,callback):
         _send(bot,chat,f"🎨 <b>نقاشی {html.escape(d['artist_name'])}</b>\n{art}");return True
     if action=="hkjoin" and game["kind"]=="hokm" and game["state"]=="lobby":
         if any(p["id"]==uid for p in d["players"]) or len(d["players"])>=4:return True
-        try:_send(bot,uid,"برای دریافت کارت‌ها پیوی ربات آماده است. اگر اولین بار است /start را بزن.")
-        except Exception:_send(bot,chat,"ابتدا هر چهار بازیکن در پیوی ربات /start را بزنند.");return True
+        try:_send(bot,uid,"برای دریافت کارت‌ها، گفت‌وگوی خصوصی ربات را باز کنید و اگر نخستین بار است، فرمان «شروع» را بفرستید.")
+        except Exception:_send(bot,chat,"ابتدا هر چهار بازیکن باید در گفت‌وگوی خصوصی ربات فرمان «شروع» را بفرستند.");return True
         d["players"].append({"id":uid,"name":actor.get("first_name") or "بازیکن"})
         _save(gid,chat,"hokm","lobby",d)
         _send(bot,chat,f"🃏 بازیکن ثبت شد: {len(d['players'])}/4")
@@ -250,7 +250,7 @@ def handle_callback(bot,callback):
         if card not in hand:return True
         lead=d["trick"][0]["card"][0] if d["trick"] else None
         if lead and any(c[0]==lead for c in hand) and card[0]!=lead:
-            _send(bot,uid,"باید از خال شروع‌شده بازی کنی.");return True
+            _send(bot,uid,"باید از همان خالی که دست با آن آغاز شده است کارت بازی کنید.");return True
         hand.remove(card);d["trick"].append({"uid":uid,"card":card})
         if len(d["trick"])<4:
             d["turn"]=(d["turn"]+1)%4;_save(gid,chat,"hokm","active",d);_hokm_turn(bot,game);return True
