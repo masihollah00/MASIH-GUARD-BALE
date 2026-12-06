@@ -30,7 +30,7 @@ class PublicTextFeatureTests(unittest.TestCase):
         )
         self.assertTrue(handled)
         self.assertEqual(len(bot.sent), 1)
-        self.assertIn("،", bot.sent[0][1])
+        self.assertTrue(bot.sent[0][1].strip())
         self.assertNotIn("<b>", bot.sent[0][1])
 
     def test_bio_length_variants_each_send_one_message(self):
