@@ -486,14 +486,13 @@ def handle_group_message(bot, message):
             except Exception:
                 _security_notice(bot, chat, "اخراج ناقص عضو", member=target, reason="درخواست مدیر گروه", action="اخراج انجام شد؛ رفع مسدودیت خودکار تأیید نشد", outcome="وضعیت مسدودیت را مدیر گروه بررسی کند.", operator=sender, reference=message.get("message_id"))
         elif is_unmute:
-            permissions = {
-                "can_send_messages": True,
-                "can_send_media_messages": True,
-                "can_send_other_messages": True,
-                "can_add_web_page_previews": True,
-            }
-            bot.restrict_chat_member(chat_id, target_id, permissions)
-            _security_notice(bot, chat, "رفع محدودیت سکوت", member=target, reason="درخواست مدیر گروه", action="بازگرداندن مجوز ارسال پیام", outcome="محدودیت با موفقیت برداشته شد.", operator=sender, reference=message.get("message_id"))
+            keyboard = {"inline_keyboard": [[
+                {"text": "✅ بله، لغو سکوت", "callback_data": f"mgunmute:confirm:{target_id}:{uid}"},
+                {"text": "❌ خیر، انصراف", "callback_data": f"mgunmute:cancel:{target_id}:{uid}"},
+            ]]}
+            bot.send_message(chat_id,
+                f"『 MASIH GUARD 』\\n⚠️ <b>{target_name}</b> عزیز، آیا از لغو سکوت اطمینان دارید؟",
+                parse_mode="HTML", reply_markup=keyboard)
     except Exception:
         _security_notice(bot, chat, "عملیات مدیریتی ناموفق", member=target, reason="خطا در اجرای درخواست مدیر", action="عملیات اجرا نشد", outcome="هیچ موفقیتی تأیید نشده است؛ دسترسی ربات و گزارش خطا بررسی شود.", operator=sender, reference=message.get("message_id"))
     return True
@@ -502,3 +501,71 @@ def handle_group_message(bot, message):
 def is_group_admin(bot, chat_id, user_id):
     """Return True/False when Bale confirms the member role, otherwise None."""
     return _admin(bot, chat_id, user_id)
+
+def handle_unmute_callback(bot, callback):
+    data = str(callback.get("data") or "")
+    if not data.startswith("mgunmute:"):
+        return False
+    callback_id = callback.get("id") or callback.get("callback_query_id")
+    actor = callback.get("from") or callback.get("from_user") or {}
+    message = callback.get("message") or {}
+    chat = message.get("chat") or {}
+    parts = data.split(":")
+    if len(parts) != 4 or chat.get("type") not in ("group", "supergroup"):
+        if callback_id: bot.answer_callback(callback_id, "درخواست معتبر نیست.", show_alert=True)
+        return True
+    _, action, target_id, requester_id = parts
+    if str(actor.get("id")) != requester_id or _admin(bot, chat.get("id"), actor.get("id")) is not True:
+        if callback_id: bot.answer_callback(callback_id, "فقط مدیر تأییدشده‌ای که درخواست را ساخته مجاز است.", show_alert=True)
+        return True
+    if action == "cancel":
+        if callback_id: bot.answer_callback(callback_id, "درخواست لغو شد.")
+        try:
+            bot.edit_message_text(chat.get("id"), message.get("message_id"), "『 MASIH GUARD 』\\n❎ درخواست لغو سکوت انجام نشد.")
+        except Exception:
+            pass
+        return True
+    if action != "confirm":
+        if callback_id: bot.answer_callback(callback_id, "گزینه نامعتبر است.", show_alert=True)
+        return True
+    try:
+        bot.restrict_chat_member(chat.get("id"), target_id, {
+            "can_send_messages": True, "can_send_media_messages": True,
+            "can_send_other_messages": True, "can_add_web_page_previews": True,
+        })
+        if callback_id: bot.answer_callback(callback_id, "سکوت با موفقیت لغو شد.")
+        bot.edit_message_text(chat.get("id"), message.get("message_id"),
+            "『 MASIH GUARD 』\\n✅ محدودیت سکوت با تأیید مدیر برداشته شد.")
+    except Exception:
+        if callback_id: bot.answer_callback(callback_id, "لغو سکوت انجام نشد؛ دسترسی ربات را بررسی کنید.", show_alert=True)
+    return True
+
+
+def handle_muted_member_attempt(bot, message):
+    chat = message.get("chat") or {}
+    sender = message.get("from") or message.get("from_user") or {}
+    if chat.get("type") not in ("group", "supergroup") or not sender.get("id"):
+        return False
+    try:
+        member = bot.get_chat_member(chat.get("id"), sender.get("id")) or {}
+    except Exception:
+        return False
+    if member.get("status") != "restricted" or member.get("can_send_messages") is not False:
+        return False
+    mid = message.get("message_id")
+    try:
+        if mid is not None:
+            bot.delete_message(chat.get("id"), mid)
+    except Exception:
+        pass
+    name = html.escape(str(sender.get("first_name") or sender.get("username") or "کاربر")[:80])
+    uid = html.escape(str(sender.get("id")))
+    _say(bot, chat.get("id"),
+        "『 <b>MASIH GUARD</b> 』\\n"
+        "⛔ <b>محدودیت ارسال پیام فعال است</b>\\n"
+        f"👤 عضو: <b>{name}</b>\\n"
+        f"🆔 شناسه: <code>{uid}</code>\\n"
+        "📌 تا پایان زمان سکوت، ارسال پیام مجاز نیست.\\n"
+        "『 MASIH HACKRING 』")
+    return True
+
