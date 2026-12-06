@@ -73,7 +73,7 @@ def _group_trial(bot, chat, sender):
         _say(
             bot, chat["id"],
             "⛔ <b>دوره رایگان این گروه به پایان رسیده است.</b>\n"
-            "این گروه ۳ روز فرصت رایگان خود را استفاده کرده است. برای تمدید اشتراک گروه با مالک ربات تماس بگیرید.",
+            "این گروه دوره آزمایشی سه‌روزه خود را به پایان رسانده است. برای تمدید دسترسی، با پشتیبانی ربات در ارتباط باشید.",
         )
         return False
     return True
@@ -117,7 +117,7 @@ def _font_page_keyboard(user_id, token, page):
 def _send_fonts(bot, chat_id, raw_text, user_id=None):
     raw_text = (raw_text or "").strip()
     if not raw_text:
-        _say(bot, chat_id, "🔤 اسم یا متن انگلیسی موردنظرت را بعد از «فونت» بنویس.\nمثال: <code>فونت MASIH</code>")
+        _say(bot, chat_id, "🔤 نام یا متن دلخواه خود را با حروف لاتین پس از واژه «فونت» بنویسید.\nنمونه: <code>فونت MASIH</code>")
         return True
     raw_text = raw_text[:80]
     variants = font_variants(raw_text)
@@ -173,7 +173,7 @@ def handle_font_callback(bot, callback):
     session = _FONT_SESSIONS.get(token)
     if not session or str(actor.get("id")) != owner_id or session["user_id"] != owner_id:
         if callback_id:
-            try: bot.answer_callback(callback_id, "این فهرست منقضی شده یا متعلق به کاربر دیگری است؛ دوباره «فونت نام» را بفرست.", show_alert=True)
+            try: bot.answer_callback(callback_id, "این فهرست اعتبار ندارد یا برای حساب دیگری ساخته شده است؛ دوباره «فونت نام دلخواه» را ارسال کنید.", show_alert=True)
             except Exception: pass
         return True
     if page < 0 or page > 19 or str(chat.get("id")) != session["chat_id"]:
@@ -195,7 +195,7 @@ def handle_font_callback(bot, callback):
         )
     except Exception:
         if callback_id:
-            try: bot.answer_callback(callback_id, "نمایش صفحه انجام نشد؛ دوباره درخواست فونت بده.", show_alert=True)
+            try: bot.answer_callback(callback_id, "نمایش این صفحه انجام نشد؛ لطفاً دوباره درخواست ساخت سبک نوشتاری را ارسال کنید.", show_alert=True)
             except Exception: pass
     return True
 
@@ -396,7 +396,7 @@ def handle_group_message(bot, message):
 
     actor_admin = _admin(bot, chat_id, uid)
     if actor_admin is not True:
-        _say(bot, chat_id, "⛔ این فرمان فقط برای مدیران تأییدشدهٔ همین گروه فعال است؛ اگر بررسی مدیران در API بله در دسترس نباشد، فرمان اجرا نمی‌شود.")
+        _say(bot, chat_id, "⛔ این فرمان فقط برای مدیران تأییدشده همین گروه فعال است. اگر سامانه بله نتواند نقش مدیریتی را تأیید کند، برای جلوگیری از اقدام اشتباه فرمان اجرا نخواهد شد.")
         return True
 
     if is_link_request:
@@ -425,7 +425,7 @@ def handle_group_message(bot, message):
         return True
     target_admin = _admin(bot, chat_id, target_id)
     if target_admin is None:
-        _say(bot, chat_id, "⚠️ وضعیت مدیریتی عضو از API بله تأیید نشد؛ برای جلوگیری از اقدام اشتباه، عملیات متوقف شد.")
+        _say(bot, chat_id, "⚠️ امکان تأیید وضعیت مدیریتی این عضو از طریق سامانه بله فراهم نشد؛ برای جلوگیری از اقدام اشتباه، عملیات متوقف شد.")
         return True
     if target_admin is True:
         _say(bot, chat_id, "⛔ برای حفاظت از مدیران، این فرمان روی مدیر یا مالک گروه اجرا نمی‌شود.")
@@ -478,7 +478,7 @@ def handle_group_message(bot, message):
     except Exception:
         _say(
             bot, chat_id,
-            "⚠️ عملیات انجام نشد. دسترسی مدیریتی ربات یا پشتیبانی API بله برای این عملیات را بررسی کنید.",
+            "⚠️ عملیات انجام نشد. دسترسی مدیریتی ربات و امکان انجام این عملیات در سامانه بله را بررسی کنید.",
         )
     return True
 
