@@ -974,13 +974,23 @@ def handle_panel_callback(bot, callback):
     callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
     session = _load_panel_session(chat_id, message_id) if message_id is not None else {}
     auxiliary_message_id = _load_panel_aux_message(chat_id)
+    legacy_root_message_id = None
     if not session and message_id is not None:
         legacy_message_id, legacy_section = _load_panel_state(chat_id)
-        if legacy_message_id is not None and str(legacy_message_id) == str(message_id):
+        legacy_aux_id = auxiliary_message_id
+        if (
+            legacy_message_id is not None
+            and (
+                str(legacy_message_id) == str(message_id)
+                or (legacy_aux_id is not None and str(legacy_aux_id) == str(message_id))
+            )
+        ):
+            legacy_root_message_id = legacy_message_id
             session = {
                 "section": legacy_section or "home",
                 "controller_id": _load_panel_owner(chat_id),
                 "history": _load_panel_history(chat_id),
+                "root_message_id": legacy_message_id,
             }
             _save_panel_session(chat_id, message_id, **session)
     is_auxiliary_panel_message = auxiliary_message_id is not None and str(auxiliary_message_id) == str(message_id)
@@ -1007,7 +1017,7 @@ def handle_panel_callback(bot, callback):
 
     # Public panel navigation is allowed for the person who opened that panel.
     # Group controls and operator/owner sections remain permission-gated below.
-    stored_message_id = message_id
+    stored_message_id = session.get("root_message_id") or message_id
     stored_section = session.get("section", "home")
     history = list(session.get("history") or [])
     section = data.split(":", 1)[1]
