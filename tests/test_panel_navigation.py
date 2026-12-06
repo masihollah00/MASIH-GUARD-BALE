@@ -143,6 +143,8 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertIn("حذف پیام‌های متخلف", body)
         self.assertIn("ربات مدیر گروه است", body)
         self.assertIn("مدیریت دعوت اعضا", body)
+        self.assertIn("\n━━━━━━━━━━━━━━━━━━\n", body)
+        self.assertNotIn("\\n", body)
 
 
     def test_group_tools_panel_uses_live_tool_callbacks(self):
