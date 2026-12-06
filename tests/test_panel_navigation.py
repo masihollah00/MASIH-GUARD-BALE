@@ -133,9 +133,7 @@ class PanelNavigationTests(unittest.TestCase):
         callback["from"]["username"] = "group_manager"
         main.PANEL_MESSAGE_OWNERS["12345"] = "456"
         main._save_panel_session(12345, 77, controller_id="456")
-        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), \\
-             patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), \\
-             patch("main.is_group_admin", return_value=True):
+        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), patch("main.is_group_admin", return_value=True):
             handled = main.handle_panel_callback(bot, callback)
 
         self.assertTrue(handled)
