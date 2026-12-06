@@ -1235,6 +1235,17 @@ def handle_message(bot, message):
 
     is_operator = is_owner or is_bot_admin(uid)
 
+    # Owner-only subscription and channel commands must never fail silently.
+    command_token = text.split(maxsplit=1)[0].split("@", 1)[0].casefold() if text else ""
+    owner_only_tokens = {
+        "/grant", "/grant_group", "/activate_group", "/addadmin", "/removeadmin",
+        "/admins", "/gift", "/channel_info", "/channel_post", "/channel_delete",
+        "/channel_pin", "/channel_unpin",
+    }
+    if command_token in owner_only_tokens and not is_owner:
+        bot.send_message(chat_id, "⛔ این فرمان مدیریتی و مخصوص مالک اصلی ربات است؛ دسترسی لازم را نداری.")
+        return
+
     # Persian natural-language aliases for owner-only channel tools.
     if is_owner and chat.get("type") == "private":
         channel_aliases = (
@@ -1250,6 +1261,12 @@ def handle_message(bot, message):
                 lowered = normalize(text)
                 break
 
+    if text.startswith("/channel_") and not is_owner:
+        bot.send_message(chat_id, "⛔ مدیریت کانال فقط در اختیار مالک اصلی ربات است.")
+        return
+    if text.startswith("/channel_") and is_owner and chat.get("type") != "private":
+        bot.send_message(chat_id, "برای امنیت، فرمان‌های مدیریت کانال را فقط در گفت‌وگوی خصوصی ربات اجرا کن.")
+        return
     if is_owner and chat.get("type") == "private" and text.startswith("/channel_"):
         try:
             if owner_channel_command(bot, chat_id, text):
@@ -1329,54 +1346,74 @@ def handle_message(bot, message):
         return
 
     activation_match = re.fullmatch(r"فعال(?:‌| )سازی\s+(\d{1,5})", text)
+    if text.startswith("/activate_group"):
+        activation_parts = text.split()
+        if len(activation_parts) == 2:
+            activation_match = re.fullmatch(r"(\d{1,5})", activation_parts[1])
+            target_group_id = str(chat_id)
+            activation_days = int(activation_parts[1]) if activation_match else 0
+        elif len(activation_parts) == 3 and activation_parts[1].lstrip("-").isdigit() and activation_parts[2].isdigit():
+            activation_match = True
+            target_group_id = activation_parts[1]
+            activation_days = int(activation_parts[2])
+        else:
+            activation_match = None
+    else:
+        target_group_id = str(chat_id)
+        activation_days = int(activation_match.group(1)) if activation_match else 0
     if activation_match:
-        days = int(activation_match.group(1))
+        days = activation_days
         if not is_owner:
             bot.send_message(chat_id, "⛔ فعال‌سازی اشتراک گروه فقط در اختیار مالک اصلی ربات است.")
         elif days < 1 or days > 36500:
             bot.send_message(chat_id, "تعداد روز باید بین ۱ تا ۳۶۵۰۰ باشد.")
-        elif chat.get("type") not in ("group", "supergroup"):
-            bot.send_message(chat_id, "برای تعیین گروه مقصد، دستور را داخل همان گروه بفرست؛ از گفت‌وگوی خصوصی نمی‌توان گروه را حدس زد.")
+        elif target_group_id == str(chat_id) and chat.get("type") not in ("group", "supergroup"):
+            bot.send_message(chat_id, "برای فعال‌سازی همان گروه، دستور را داخل گروه بفرست؛ برای گروه دیگر بنویس: «ثبت اشتراک گروه شناسه گروه تعداد روز».")
         else:
             try:
-                until = grant_group_access(chat_id, days)
-                log_action(uid, "grant_group_access", f"{chat_id} +{days} days")
-                bot.send_message(chat_id, f"✅ اشتراک همین گروه برای <b>{days}</b> روز تمدید شد.\nاعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>", parse_mode="HTML")
+                until = grant_group_access(target_group_id, days)
+                log_action(uid, "grant_group_access", f"{target_group_id} +{days} days")
+                bot.send_message(chat_id, f"✅ اشتراک گروه <code>{html.escape(target_group_id)}</code> برای <b>{days}</b> روز تمدید شد.\nاعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>", parse_mode="HTML")
             except Exception:
                 log.exception("Persian group activation failed")
                 bot.send_message(chat_id, "⚠️ گروه در پایگاه داده ثبت نشده است؛ یک‌بار دیگر پس از ثبت گروه تلاش کن.")
         return
 
-    if text.startswith("/grant_group ") and is_owner:
+    if command_token == "/grant_group":
         parts = text.split()
-        if len(parts) == 3 and parts[1].lstrip("-").isdigit() and parts[2].isdigit():
+        if len(parts) == 3 and parts[1].lstrip("-").isdigit() and parts[2].isdigit() and 1 <= int(parts[2]) <= 36500:
             try:
                 until = grant_group_access(parts[1], int(parts[2]))
                 log_action(uid, "grant_group_access", f"{parts[1]} +{parts[2]} days")
-                bot.send_message(chat_id, f"✅ اشتراک گروه تمدید شد تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}")
-            except Exception as exc:
-                bot.send_message(chat_id, "⚠️ گروه هنوز در دیتابیس ثبت نشده است. ابتدا ربات باید در آن گروه یک فرمان را دریافت کند.")
+                bot.send_message(chat_id, f"✅ اشتراک گروه <code>{html.escape(parts[1])}</code> تمدید شد تا <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>.", parse_mode="HTML")
+            except Exception:
+                log.exception("Owner group subscription extension failed")
+                bot.send_message(chat_id, "⚠️ گروه هنوز ثبت نشده یا تمدید ناموفق بود. ابتدا ربات باید در گروه پیام دریافت کند.")
         else:
-            bot.send_message(chat_id, "فرمت صحیح: /grant_group GROUP_ID DAYS")
+            bot.send_message(chat_id, "فرمت: «تمدید اشتراک گروه شناسه‌گروه تعدادروز»؛ تعداد روز بین ۱ تا ۳۶۵۰۰.")
         return
 
-    if text.startswith("/owner_stats") and is_operator:
+    if command_token == "/owner_stats":
+        if not is_operator:
+            bot.send_message(chat_id, "⛔ این بخش مدیریتی است و فقط مالک یا مدیر ربات اجازه مشاهده آن را دارد.")
+            return
         with connect() as db:
             count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
         bot.send_message(chat_id, f"👑 تعداد کاربران ثبت‌شده: <b>{count}</b>", parse_mode="HTML")
         return
 
-    if text.startswith("/grant ") and is_owner:
+    if command_token == "/grant":
         parts = text.split()
-        if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit():
-            until = grant_access(parts[1], int(parts[2]))
-            log_action(uid, "grant_access", f"{parts[1]} +{parts[2]} days")
-            bot.send_message(
-                chat_id,
-                f"✅ دسترسی تمدید شد تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}",
-            )
+        if len(parts) == 3 and parts[1].isdigit() and parts[2].isdigit() and 1 <= int(parts[2]) <= 36500:
+            try:
+                until = grant_access(parts[1], int(parts[2]))
+                log_action(uid, "grant_access", f"{parts[1]} +{parts[2]} days")
+                bot.send_message(chat_id, f"✅ دسترسی کاربر <code>{html.escape(parts[1])}</code> برای <b>{int(parts[2])}</b> روز تمدید شد.\nاعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>", parse_mode="HTML")
+            except Exception:
+                log.exception("Owner user access extension failed")
+                bot.send_message(chat_id, "⚠️ تمدید دسترسی کاربر انجام نشد؛ وضعیت حساب و گزارش خطا را بررسی کن.")
         else:
-            bot.send_message(chat_id, "فرمت صحیح: /grant USER_ID DAYS")
+            bot.send_message(chat_id, "فرمت: «تمدید اعتبار کاربر شناسه‌کاربر تعدادروز»؛ تعداد روز بین ۱ تا ۳۶۵۰۰.")
         return
 
     if handle_group_message(bot, message):
