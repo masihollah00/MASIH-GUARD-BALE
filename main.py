@@ -643,7 +643,8 @@ def _load_panel_history(chat_id):
                 "SELECT value FROM settings WHERE key=?",
                 ("panel_history:" + key,),
             ).fetchone()
-        history = json.loads(row["value"]) if row and row["value"] else []
+        raw_value = row["value"] if row else None
+        history = json.loads(raw_value) if isinstance(raw_value, (str, bytes, bytearray)) and raw_value else []
         if not isinstance(history, list):
             history = []
         history = [str(item) for item in history if isinstance(item, str)]
