@@ -109,7 +109,7 @@ def handle_support_callback(bot, callback):
     parts = data.split(":")
     if len(parts) == 3 and parts[1] == "new" and parts[2] in CATEGORIES:
         if str(chat.get("type") or "private") != "private":
-            _send(bot, chat_id, "برای ثبت درخواست پشتیبانی، ابتدا در پیوی ربات /start را بفرست.")
+            _send(bot, chat_id, "برای ثبت درخواست پشتیبانی، ابتدا در پیوی ربات فرمان «شروع» را بفرست.")
             return True
         with _db() as db:
             db.execute(
@@ -188,7 +188,7 @@ def handle_support_message(bot, message):
             return True
         parts = text.split(maxsplit=2)
         if len(parts) != 3 or not parts[1].isdigit():
-            _send(bot, chat_id, "فرمت: /supportreply TICKET_ID متن پاسخ")
+            _send(bot, chat_id, "نمونه: «پاسخ به درخواست پشتیبانی شماره متن پاسخ»")
             return True
         with _db() as db:
             row = db.execute("SELECT user_id FROM mg_support_tickets WHERE id=?",
@@ -213,7 +213,7 @@ def handle_support_message(bot, message):
             return True
         parts = text.split()
         if len(parts) != 2 or not parts[1].isdigit():
-            _send(bot, chat_id, "فرمت: /supportclose TICKET_ID")
+            _send(bot, chat_id, "نمونه: «بستن درخواست پشتیبانی شماره»")
             return True
         with _db() as db:
             row = db.execute("SELECT user_id FROM mg_support_tickets WHERE id=?",
@@ -234,7 +234,7 @@ def handle_support_message(bot, message):
             return True
         parts = text.split()
         if len(parts) != 3 or not parts[1].isdigit() or not parts[2].isdigit():
-            _send(bot, chat_id, "فرمت: /supportvip TICKET_ID DAYS")
+            _send(bot, chat_id, "نمونه: «فعال‌سازی ویژه کاربر شماره روز»")
             return True
         with _db() as db:
             row = db.execute("SELECT user_id,status FROM mg_support_tickets WHERE id=?",
@@ -261,7 +261,7 @@ def handle_support_message(bot, message):
             return True
         parts = text.split()
         if len(parts) != 4 or not all(p.isdigit() for p in parts[1:]):
-            _send(bot, chat_id, "فرمت: /supportgroup TICKET_ID GROUP_ID DAYS")
+            _send(bot, chat_id, "نمونه: «تمدید گروه از درخواست پشتیبانی شماره شناسه‌گروه روز»")
             return True
         with _db() as db:
             row = db.execute("SELECT user_id,status FROM mg_support_tickets WHERE id=?",
