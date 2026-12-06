@@ -1365,6 +1365,9 @@ def handle_message(bot, message):
     else:
         target_group_id = str(chat_id)
         activation_days = int(activation_match.group(1)) if activation_match else 0
+    if text.startswith("/activate_group") and not activation_match:
+        bot.send_message(chat_id, "فرمت: «ثبت اشتراک گروه شناسه‌گروه تعدادروز» یا داخل همان گروه «فعال‌سازی تعدادروز». تعداد روز بین ۱ تا ۳۶۵۰۰ باشد.")
+        return
     if activation_match:
         days = activation_days
         if not is_owner:
