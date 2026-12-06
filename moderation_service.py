@@ -474,7 +474,15 @@ def handle_group_message(bot, message):
             _security_notice(bot, chat, "اعمال محدودیت سکوت", member=target, reason="درخواست مدیر گروه", action=f"محدودیت ارسال پیام به مدت {duration}", outcome="محدودیت با موفقیت ثبت شد و پس از پایان زمان تعیین‌شده منقضی می‌شود.", operator=sender, reference=message.get("message_id"))
         elif is_ban:
             bot.ban_chat_member(chat_id, target_id)
-            _security_notice(bot, chat, "مسدودسازی عضو", member=target, reason="درخواست مدیر گروه", action="مسدودسازی دائمی", outcome="عملیات مسدودسازی با موفقیت انجام شد.", operator=sender, reference=message.get("message_id"))
+            report = (
+                "🚫 <b>گزارش مسدودسازی!</b>\n"
+                f"👤 کاربر <b>{target_name}</b> (uid:<code>{html.escape(target_id)}</code>) مسدود شد.\n"
+                "『 MASIH HACKRING 』"
+            )
+            keyboard = {"inline_keyboard": [[
+                {"text": "↩️ لغو مسدودسازی", "callback_data": f"mgban:undo:{target_id}:{uid}"}
+            ]]}
+            bot.send_message(chat_id, report, parse_mode="HTML", reply_markup=keyboard)
         elif is_unban:
             bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
             _security_notice(bot, chat, "رفع مسدودیت عضو", member=target, reason="درخواست مدیر گروه", action="برداشتن مسدودیت", outcome="مسدودیت با موفقیت برداشته شد.", operator=sender, reference=message.get("message_id"))
@@ -501,6 +509,48 @@ def handle_group_message(bot, message):
 def is_group_admin(bot, chat_id, user_id):
     """Return True/False when Bale confirms the member role, otherwise None."""
     return _admin(bot, chat_id, user_id)
+
+def handle_ban_callback(bot, callback):
+    data = str(callback.get("data") or "")
+    if not data.startswith("mgban:"):
+        return False
+    callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
+    actor = callback.get("from") or callback.get("from_user") or {}
+    message = callback.get("message") or {}
+    chat = message.get("chat") or {}
+    parts = data.split(":")
+    if len(parts) != 4 or parts[1] != "undo" or chat.get("type") not in ("group", "supergroup"):
+        if callback_id:
+            try: bot.answer_callback(callback_id, "درخواست معتبر نیست.", show_alert=True)
+            except Exception: pass
+        return True
+    _, _, target_id, requester_id = parts
+    if str(actor.get("id")) != requester_id or _admin(bot, chat.get("id"), actor.get("id")) is not True:
+        if callback_id:
+            try: bot.answer_callback(callback_id, "فقط مدیر تأییدشده‌ای که این مسدودسازی را انجام داده مجاز است.", show_alert=True)
+            except Exception: pass
+        return True
+    try:
+        current = bot.get_chat_member(chat.get("id"), target_id) or {}
+        status = str(current.get("status") or current.get("role") or "").casefold().split(".")[-1]
+        if status not in ("kicked", "banned"):
+            raise RuntimeError("Member is not banned")
+        bot.unban_chat_member(chat.get("id"), target_id, only_if_banned=True)
+        try:
+            bot.edit_message_text(chat.get("id"), message.get("message_id"),
+                "🚫 <b>گزارش مسدودسازی</b>\n✅ مسدودیت این کاربر با درخواست مدیر لغو شد.",
+                parse_mode="HTML")
+        except Exception:
+            pass
+        if callback_id:
+            try: bot.answer_callback(callback_id, "مسدودسازی لغو شد.")
+            except Exception: pass
+    except Exception:
+        if callback_id:
+            try: bot.answer_callback(callback_id, "لغو مسدودسازی انجام نشد؛ وضعیت کاربر و دسترسی ربات را بررسی کنید.", show_alert=True)
+            except Exception: pass
+    return True
+
 
 def handle_unmute_callback(bot, callback):
     data = str(callback.get("data") or "")
