@@ -1,0 +1,151 @@
+"""Group-scoped activity badges and non-cash recognition rewards."""
+import html
+import json
+import logging
+from database import connect
+from moderation_service import is_group_admin
+
+log = logging.getLogger("masih-guard-member-rewards")
+GROUP_TYPES = {"group", "supergroup"}
+BADGES = (
+    (1, "تازه‌وارد فعال", "🌱", "رسیدن به لول ۱"),
+    (5, "عضو پرتلاش", "🔥", "رسیدن به لول ۵"),
+    (10, "ستاره گروه", "⭐", "رسیدن به لول ۱۰"),
+    (25, "قهرمان گروه", "🏆", "رسیدن به لول ۲۵"),
+    (50, "اسطوره گروه", "👑", "رسیدن به لول ۵۰"),
+)
+TITLES = {
+    "فعال": 1,
+    "ستاره": 3,
+    "نگهبان": 5,
+    "اسطوره": 10,
+}
+
+
+def _ensure():
+    with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_member_rewards(
+            chat_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            spent_points INTEGER NOT NULL DEFAULT 0,
+            equipped_title TEXT NOT NULL DEFAULT '',
+            updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY(chat_id,user_id)
+        )""")
+
+
+def _member(chat_id, user_id):
+    _ensure()
+    with connect() as db:
+        row = db.execute(
+            "SELECT message_count,first_name,username FROM mg_group_members WHERE chat_id=? AND user_id=?",
+            (str(chat_id), str(user_id)),
+        ).fetchone()
+        reward = db.execute(
+            "SELECT spent_points,equipped_title FROM mg_member_rewards WHERE chat_id=? AND user_id=?",
+            (str(chat_id), str(user_id)),
+        ).fetchone()
+    count = int(row["message_count"] or 0) if row else 0
+    level = count // 30
+    spent = int(reward["spent_points"] or 0) if reward else 0
+    return {
+        "count": count, "level": level, "earned": level,
+        "spent": spent, "points": max(0, level-spent),
+        "title": str(reward["equipped_title"] or "") if reward else "",
+        "name": str(row["first_name"] or row["username"] or "عضو") if row else "عضو",
+    }
+
+
+def _badges(level):
+    return [item for item in BADGES if level >= item[0]]
+
+
+def _profile(chat_id, user_id):
+    info = _member(chat_id, user_id)
+    badges = _badges(info["level"])
+    next_badge = next((b for b in BADGES if info["level"] < b[0]), None)
+    lines = [
+        "🏅 <b>باشگاه افتخارات گروه</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"👤 عضو: <b>{html.escape(info['name'])}</b>",
+        f"⭐ لِول: <b>{info['level']}</b>",
+        f"🎖️ نشان‌یار قابل‌استفاده: <b>{info['points']}</b>",
+        f"🏷️ عنوان انتخابی: <b>{html.escape(info['title'] or 'بدون عنوان')}</b>",
+        "",
+        "<b>نشان‌های کسب‌شده</b>",
+    ]
+    lines.extend([f"{b[2]} {b[1]} — {b[3]}" for b in badges] or ["هنوز نشانی کسب نشده است؛ فعالیت را ادامه بده."])
+    if next_badge:
+        lines.extend(["", f"🎯 نشان بعدی: {next_badge[2]} {next_badge[1]} در لِول {next_badge[0]}"])
+    lines.extend(["", "هر ۳۰ پیام معتبر یک لِول و یک نشان‌یار ایجاد می‌کند. نشان‌یارها پول واقعی یا الماس نیستند و فقط در همین گروه کاربرد دارند."])
+    return "\n".join(lines)
+
+
+def _store():
+    lines = ["🛍️ <b>فروشگاه افتخارات گروه</b>", "━━━━━━━━━━━━━━━━━━",
+             "با نشان‌یارهای فعالیت می‌توانی عنوان نمایشی گروهی بخری:"]
+    lines.extend([f"• <b>{name}</b> — {cost} نشان‌یار | «خرید عنوان {name}»" for name, cost in TITLES.items()])
+    lines.append("\nنشان‌یار فقط از لِول فعالیت به دست می‌آید؛ خرید و فروش پولی ندارد.")
+    return "\n".join(lines)
+
+
+def handle_member_rewards_message(bot, message):
+    chat = message.get("chat") or {}
+    actor = message.get("from") or message.get("from_user") or {}
+    chat_id, user_id = chat.get("id"), actor.get("id")
+    text = str(message.get("text") or "").strip()
+    if chat.get("type") not in GROUP_TYPES or chat_id is None or user_id is None:
+        return False
+    normalized = text.replace("ي", "ی").replace("ك", "ک").strip()
+    if normalized in {"نشان‌های من", "نشان های من", "افتخارات من", "امتیاز فعالیت", "نشان‌یار من"}:
+        bot.send_message(chat_id, _profile(chat_id, user_id), parse_mode="HTML")
+        return True
+    if normalized in {"فروشگاه افتخارات", "فروشگاه نشان‌ها", "فروشگاه نشان ها"}:
+        bot.send_message(chat_id, _store(), parse_mode="HTML")
+        return True
+    if normalized.startswith("خرید عنوان "):
+        title = normalized[len("خرید عنوان "):].strip()
+        cost = TITLES.get(title)
+        if cost is None:
+            bot.send_message(chat_id, "عنوان در فروشگاه موجود نیست. «فروشگاه افتخارات» را ببین.")
+            return True
+        _ensure()
+        info = _member(chat_id, user_id)
+        if info["points"] < cost:
+            bot.send_message(chat_id, f"نشان‌یار کافی نیست؛ برای این عنوان {cost} نشان‌یار لازم داری و موجودی تو {info['points']} است.")
+            return True
+        with connect() as db:
+            db.execute(
+                """INSERT INTO mg_member_rewards(chat_id,user_id,spent_points,equipped_title)
+                   VALUES(?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                   spent_points=mg_member_rewards.spent_points+excluded.spent_points,
+                   equipped_title=excluded.equipped_title,updated_at=CURRENT_TIMESTAMP""",
+                (str(chat_id), str(user_id), cost, title),
+            )
+        bot.send_message(chat_id, f"🎉 عنوان «{html.escape(title)}» برای پروفایل فعالیتت فعال شد.", parse_mode="HTML")
+        return True
+    if normalized.startswith("اهدای نشان‌یار ") or normalized.startswith("اهدای نشان یار "):
+        if is_group_admin(bot, chat_id, user_id) is not True:
+            bot.send_message(chat_id, "⛔ فقط مدیر تأییدشده گروه می‌تواند نشان‌یار هدیه بدهد.")
+            return True
+        reply = message.get("reply_to_message") or message.get("reply_to") or {}
+        target = reply.get("from") or reply.get("from_user") or {}
+        parts = normalized.split()
+        try:
+            amount = int(parts[-1].translate(str.maketrans("۰۱۲۳۴۵۶۷۸۹", "0123456789")))
+        except (ValueError, IndexError):
+            amount = 0
+        if not target.get("id") or target.get("is_bot") or amount < 1 or amount > 100:
+            bot.send_message(chat_id, "برای هدیه، به پیام عضو پاسخ بده و بنویس: «اهدای نشان‌یار ۳» (۱ تا ۱۰۰).")
+            return True
+        _ensure()
+        with connect() as db:
+            db.execute(
+                """INSERT INTO mg_member_rewards(chat_id,user_id,spent_points,equipped_title)
+                   VALUES(?,?,?, '') ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                   spent_points=MAX(0,mg_member_rewards.spent_points-?),updated_at=CURRENT_TIMESTAMP""",
+                (str(chat_id), str(target["id"]), -amount, amount),
+            )
+        bot.send_message(chat_id, f"🎁 {amount} نشان‌یار به عضو هدیه شد.")
+        return True
+    return False
