@@ -47,7 +47,7 @@ def _send(bot,chat,text,rows=None):
 def _btn(text,data):return {"text":text,"callback_data":data}
 
 def menu():
-    return "🎮 <b>بخش بازی‌های پیشرفته</b>\n━━━━━━━━━━━━━━━━━━\nچهار بازی گروهی با روند و امتیازدهی واقعی؛ یکی را انتخاب کن."
+    return "🎮 <b>بخش بازی‌های پیشرفته</b>\n━━━━━━━━━━━━━━━━━━\nچهار بازی گروهی با روند اجرا و امتیازدهی مشخص؛ بازی موردنظر را انتخاب کنید."
 
 def keyboard():
     return [
@@ -76,24 +76,24 @@ def start_game(bot,message):
         word=random.choice(PANTO_WORDS)
         _save(gid,chat_id,kind,"active",{"host":uid,"word":word,"guessed":False})
         try:
-            _send(bot,uid,"🎭 <b>کلمه پانتومیم تو:</b> "+html.escape(word)+"\nبدون نوشتن کلمه، آن را با حرکت اجرا کن تا گروه حدس بزند.")
+            _send(bot,uid,"🎭 <b>واژه محرمانه پانتومیم شما:</b> "+html.escape(word)+"\nبدون گفتن یا نوشتن واژه، آن را با حرکت اجرا کنید تا اعضای گروه حدس بزنند.")
         except Exception:
             _save(gid,chat_id,kind,"finished",{"host":uid,"word":word,"guessed":False})
             _send(bot,chat_id,"برای دریافت واژه محرمانه، برگزارکننده باید ابتدا در گفت‌وگوی خصوصی ربات فرمان «شروع» را بفرستد.");return True
-        _send(bot,chat_id,"🎭 <b>پانتومیم شروع شد!</b> برگزارکننده کلمه را فقط در پیوی گرفته است. حدس‌ها را در گروه بنویسید.")
+        _send(bot,chat_id,"🎭 <b>پانتومیم شروع شد!</b> برگزارکننده واژه را فقط در گفت‌وگوی خصوصی دریافت کرده است. حدس‌های خود را در گروه بنویسید.")
     elif kind=="family":
         _save(gid,chat_id,kind,"active",{"host":uid,"letter":random.choice("سمرنکبپدآا"),"answers":{},"round":1})
         g=_get(gid)["data"]
-        _send(bot,chat_id,f"📝 <b>اسم‌وفامیل شروع شد!</b>\nحرف این دور: <b>{g['letter']}</b>\nهر نفر یک پیام با این قالب بفرستد:\n<code>اسم: ... | فامیل: ... | شهر: ... | غذا: ... | حیوان: ...</code>\nبرای پایان و امتیازدهی: <code>پایان اسم‌وفامیل</code>")
+        _send(bot,chat_id,f"📝 <b>اسم‌وفامیل شروع شد!</b>\nحرف این دور: <b>{g['letter']}</b>\nهر بازیکن پاسخ خود را در یک پیام و با این الگو ارسال کند:\n<code>اسم: ... | فامیل: ... | شهر: ... | غذا: ... | حیوان: ...</code>\nبرای پایان و امتیازدهی: <code>پایان اسم‌وفامیل</code>")
     elif kind=="draw":
         data={"artist":uid,"artist_name":name,"cells":[0]*25}
         _save(gid,chat_id,kind,"active",data)
         rows=[[ _btn("▫️",f"xg:pixel:{gid}:{i}") for i in range(r*5,r*5+5)] for r in range(5)]
         rows.append([_btn("🧽 پاک‌کردن","xg:clear:"+gid),_btn("✅ پایان نقاشی","xg:finishdraw:"+gid)])
-        _send(bot,chat_id,"🎨 <b>بوم نقاشی ۵×۵</b>\nفقط برگزارکننده می‌تواند خانه‌ها را روشن/خاموش کند. روی خانه‌ها بزن.",rows)
+        _send(bot,chat_id,"🎨 <b>بوم نقاشی ۵×۵</b>\nفقط برگزارکننده می‌تواند خانه‌ها را تغییر دهد. برای رنگ‌آمیزی، خانه‌های موردنظر را انتخاب کنید.",rows)
     elif kind=="hokm":
         _save(gid,chat_id,kind,"lobby",{"players":[{"id":uid,"name":name}],"creator":uid,"hands":{},"trump":None,"trick":[],"tricks":[0,0],"turn":0,"round":1})
-        _send(bot,chat_id,"🃏 <b>اتاق حکم ساخته شد</b>\nچهار بازیکن لازم است. با دکمه زیر وارد شوید.",[[_btn("➕ پیوستن به حکم","xg:hkjoin:"+gid)]])
+        _send(bot,chat_id,"🃏 <b>اتاق حکم ساخته شد</b>\nچهار بازیکن لازم است. با انتخاب دکمه زیر به اتاق بپیوندید.",[[_btn("➕ پیوستن به حکم","xg:hkjoin:"+gid)]])
     return True
 
 def _family_finish(bot,game):
@@ -128,9 +128,9 @@ def handle_message(bot,message):
         return True
     if game["kind"]=="family":
         if text.casefold() in ("پایان اسم‌وفامیل","پایان اسم فامیل","پایان اسم و فامیل"):
-            if uid!=str(d["host"]):_send(bot,chat_id,"فقط برگزارکننده می‌تواند دور را تمام کند.");return True
+            if uid!=str(d["host"]):_send(bot,chat_id,"پایان‌دادن به دور فقط در اختیار برگزارکننده است.");return True
             _family_finish(bot,game);return True
-        if uid in d["answers"]:_send(bot,chat_id,"پاسخ این دورت قبلاً ثبت شده است.");return True
+        if uid in d["answers"]:_send(bot,chat_id,"پاسخ شما برای این دور قبلاً ثبت شده است.");return True
         fields={}
         for part in text.split("|"):
             if ":" in part:
@@ -139,9 +139,9 @@ def handle_message(bot,message):
         if not fields:return False
         letter=d["letter"]
         valid={k:v for k,v in fields.items() if v and v[0]==letter}
-        if not valid:_send(bot,chat_id,f"پاسخ‌ها باید با حرف «{letter}» شروع شوند.");return True
+        if not valid:_send(bot,chat_id,f"همه پاسخ‌ها باید با حرف «{letter}» شروع شوند.");return True
         d["answers"][uid]=valid;_save(game["game_id"],chat_id,"family","active",d)
-        _send(bot,chat_id,"✅ پاسخ‌ها ثبت شد. برای هر پاسخ معتبر ۵ یا ۱۰ امتیاز محاسبه می‌شود.")
+        _send(bot,chat_id,"✅ پاسخ‌ها ثبت شد. برای هر پاسخ معتبر، ۵ یا ۱۰ امتیاز در نظر گرفته می‌شود.")
         return True
     return False
 
@@ -155,13 +155,13 @@ def _hokm_start(bot,game):
     unavailable=[]
     for p in d["players"]:
         try:
-            _send(bot,p["id"],"🃏 پیوی حکم آماده است؛ کارت‌ها پس از تکمیل بررسی برایت ارسال می‌شوند.")
+            _send(bot,p["id"],"🃏 گفت‌وگوی خصوصی حکم آماده است؛ پس از تکمیل بررسی بازیکنان، کارت‌ها برای شما فرستاده می‌شوند.")
         except Exception:
             unavailable.append(p.get("name") or p["id"])
     if unavailable:
         _save(game["game_id"],game["chat_id"],"hokm","paused",d)
         names=", ".join(html.escape(str(x)) for x in unavailable)
-        _send(bot,game["chat_id"],"⛔ بازی حکم شروع نشد؛ پیوی این بازیکنان در دسترس نیست: "+names+". همه باید ابتدا /start را در پیوی ربات بزنند و دوباره بازی را بسازید.")
+        _send(bot,game["chat_id"],"⛔ بازی حکم شروع نشد؛ گفت‌وگوی خصوصی این بازیکنان در دسترس نیست: "+names+". همه بازیکنان باید ابتدا در گفت‌وگوی خصوصی ربات فرمان «شروع» را بفرستند؛ سپس اتاق بازی را دوباره بسازید.")
         return
     deck=[s+str(r) for s in SUITS for r in range(2,15)]
     random.shuffle(deck)
