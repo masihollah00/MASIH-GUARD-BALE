@@ -61,12 +61,14 @@ def _write(chat_id, config):
 
 def custom_violation(chat_id, text):
     """Return the matching blocked phrase, unless an explicit allow phrase matches."""
+    config = _read(chat_id)
+    if not config["blocked"]:
+        return None
     if not group_vip_active(chat_id):
         return None
     normalized = normalize_term(text)
     if not normalized:
         return None
-    config = _read(chat_id)
     if any(normalize_term(term) in normalized for term in config["allowed"]):
         return None
     for term in config["blocked"]:
