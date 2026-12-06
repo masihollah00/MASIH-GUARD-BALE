@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 from bio_service import handle_bio_request
 from font_service import font_variants
@@ -139,6 +140,35 @@ class PublicTextFeatureTests(unittest.TestCase):
             if "بلند" in command:
                 self.assertGreaterEqual(word_count, 350)
 
+
+class PanelAccessTests(unittest.TestCase):
+    def test_ordinary_member_cannot_open_private_or_group_panel(self):
+        import main
+        bot = DummyBot()
+        with patch.object(main, 'OWNER_ID', ''), patch.object(main, 'OWNER_USERNAME', ''), patch.object(main, 'is_bot_admin', return_value=False):
+            self.assertFalse(main._panel_request_allowed(bot, {'id': 100, 'type': 'private'}, {'id': 456}))
+            with patch.object(main, 'is_group_admin', return_value=False):
+                self.assertFalse(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
+
+    def test_group_admin_needs_bot_admin_and_active_subscription(self):
+        import main
+        class PanelBot(DummyBot):
+            def get_chat_member(self, chat_id, user_id):
+                return {'status': 'administrator'}
+        bot = PanelBot()
+        with patch.object(main, 'OWNER_ID', ''), patch.object(main, 'OWNER_USERNAME', ''), patch.object(main, 'TOKEN', '999:secret'), patch.object(main, 'is_bot_admin', return_value=False), patch.object(main, 'is_group_admin', return_value=True), patch.object(main, '_panel_group_subscription_active', return_value=False):
+            self.assertFalse(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
+            with patch.object(main, '_panel_group_subscription_active', return_value=True):
+                self.assertTrue(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
+
+    def test_group_panel_denied_when_bot_is_not_admin(self):
+        import main
+        class PanelBot(DummyBot):
+            def get_chat_member(self, chat_id, user_id):
+                return {'status': 'member'}
+        bot = PanelBot()
+        with patch.object(main, 'OWNER_ID', ''), patch.object(main, 'OWNER_USERNAME', ''), patch.object(main, 'TOKEN', '999:secret'), patch.object(main, 'is_bot_admin', return_value=False), patch.object(main, 'is_group_admin', return_value=True), patch.object(main, '_panel_group_subscription_active', return_value=True):
+            self.assertFalse(main._panel_request_allowed(bot, {'id': -100123, 'type': 'supergroup'}, {'id': 456}))
 
 if __name__ == "__main__":
     unittest.main()
