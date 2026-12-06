@@ -50,6 +50,16 @@ class PersianCommandAliasTests(unittest.TestCase):
             "/gift 123 50",
         )
 
+    def test_help_includes_new_vip_commands(self):
+        from command_aliases import persian_help_text
+        help_text = persian_help_text()
+        for command in (
+            "افزودن واژه ممنوع عبارت", "فهرست فیلتر سفارشی",
+            "حالت اضطراری روشن", "گزارش هفتگی گروه",
+            "گزارش ماهانه گروه", "رتبه‌بندی اعضا",
+        ):
+            self.assertIn(command, help_text)
+
     def test_existing_english_slash_commands_remain_compatible(self):
         self.assertEqual(translate_persian_command("/grant 123 30"), "/grant 123 30")
         self.assertEqual(translate_persian_command("/daily ۱۲"), "/daily 12")
