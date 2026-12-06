@@ -32,7 +32,7 @@ def _welcome_html(chat, member, settings, message):
         local_time = datetime.fromtimestamp(float(message.get("date")), timezone.utc).astimezone(TIMEZONE)
     except (TypeError, ValueError, OverflowError, OSError):
         local_time = datetime.now(TIMEZONE)
-    template = str(settings.get("welcome_text") or "👋 {name} به جمع {group} خوش اومدی!\\n⏰ زمان ورود: {time}\\n🌟 حضورت باعث خوشحالی ماست.")
+    template = str(settings.get("welcome_text") or "👋 {name} به جمع {group} خوش اومدی!\n⏰ زمان ورود: {time}\n🌟 حضورت باعث خوشحالی ماست.")
     replacements = {"__MG_NAME__": mention, "__MG_GROUP__": title,
                     "__MG_TIME__": html.escape(local_time.strftime("%H:%M")),
                     "__MG_DATE__": html.escape(local_time.strftime("%Y/%m/%d"))}
@@ -197,7 +197,7 @@ def handle_group_tools_message(bot, message):
     if custom_welcome:
         template = raw_text[len("تنظیم خوشامد "):].strip()
         if not template or len(template) > 1000:
-            _send(bot,chat_id,"فرمت: «تنظیم خوشامد متن دلخواه»\\nحداکثر ۱۰۰۰ نویسه. متغیرها: {name}، {group}، {time}، {date}")
+            _send(bot,chat_id,"فرمت: «تنظیم خوشامد متن دلخواه»\nحداکثر ۱۰۰۰ نویسه. متغیرها: {name}، {group}، {time}، {date}")
             return True
         settings = get_group_settings(chat_id)
         settings["welcome_text"] = template
@@ -263,7 +263,7 @@ def handle_group_tools_callback(bot, callback):
             except Exception:
                 _send(bot,chat_id,"⚠️ گزارش ساخته یا ارسال نشد؛ خطای سرویس ثبت شده است و آمار ساختگی ارسال نمی‌شود.")
     elif action=="welcometext":
-        _send(bot,chat_id,"👋 <b>تنظیم خوشامد اختصاصی</b>\\nفرمان: <code>تنظیم خوشامد متن دلخواه</code>\\nمتغیرها: <code>{name}</code> نام عضو، <code>{group}</code> نام گروه، <code>{time}</code> ساعت ورود، <code>{date}</code> تاریخ\\nبازگشت به متن پیش‌فرض: <code>خوشامد پیش‌فرض</code>\\nپیش‌نمایش: <code>پیش‌نمایش خوشامد</code>")
+        _send(bot,chat_id,"👋 <b>تنظیم خوشامد اختصاصی</b>\nفرمان: <code>تنظیم خوشامد متن دلخواه</code>\nمتغیرها: <code>{name}</code> نام عضو، <code>{group}</code> نام گروه، <code>{time}</code> ساعت ورود، <code>{date}</code> تاریخ\nبازگشت به متن پیش‌فرض: <code>خوشامد پیش‌فرض</code>\nپیش‌نمایش: <code>پیش‌نمایش خوشامد</code>")
     elif action=="pinhelp": _send(bot,chat_id,"📌 برای پین: روی پیام ریپلای کن و «پین» بفرست.\nبرای برداشتن سنجاق: «برداشتن پین»")
     elif action.startswith("tag:"):
         mode=action.split(":",1)[1]
