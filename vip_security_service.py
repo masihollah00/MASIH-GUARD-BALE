@@ -143,3 +143,46 @@ def handle_vip_filter_command(bot, message):
         _write(chat_id, config)
         bot.send_message(chat_id, "✅ عبارت از فهرست حذف شد.")
     return True
+
+
+def handle_vip_emergency_command(bot, message):
+    """Enable or disable the temporary stricter VIP emergency moderation profile."""
+    chat = message.get("chat") or {}
+    if chat.get("type") not in ("group", "supergroup"):
+        return False
+    text = normalize_term(message.get("text") or "")
+    commands = {
+        "حالت اضطراری روشن": True,
+        "فعال‌سازی حالت اضطراری": True,
+        "فعال سازی حالت اضطراری": True,
+        "حالت اضطراری خاموش": False,
+        "غیرفعال‌سازی حالت اضطراری": False,
+        "غیرفعال سازی حالت اضطراری": False,
+    }
+    is_status = text == "وضعیت حالت اضطراری"
+    if text not in commands and not is_status:
+        return False
+    sender = message.get("from") or message.get("from_user") or {}
+    uid, chat_id = sender.get("id"), chat.get("id")
+    if uid is None or chat_id is None:
+        return True
+    if is_group_admin(bot, chat_id, uid) is not True:
+        bot.send_message(chat_id, "⛔ این تنظیم فقط برای مدیر تأییدشده همین گروه است.")
+        return True
+    if not group_vip_active(chat_id):
+        bot.send_message(chat_id, "👑 حالت اضطراری پیشرفته مخصوص اشتراک فعال VIP است.")
+        return True
+    settings = get_group_settings(chat_id)
+    enabled = bool(settings.get("vip_emergency_mode"))
+    if not is_status:
+        enabled = commands[text]
+        settings["vip_emergency_mode"] = enabled
+        set_group_settings(chat_id, settings)
+    bot.send_message(
+        chat_id,
+        "『 <b>محافظت اضطراری VIP</b> 』\\n"
+        + ("🛡️ <b>فعال است.</b> آستانه ضدفلود سخت‌گیرانه‌تر شده و محافظ‌های حساس تقویت شده‌اند." if enabled
+           else "⏸ <b>غیرفعال است.</b> تنظیمات عادی گروه برقرار است."),
+        parse_mode="HTML",
+    )
+    return True
