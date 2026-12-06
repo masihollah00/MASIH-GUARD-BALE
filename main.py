@@ -443,7 +443,8 @@ def _panel_home_keyboard(bot, chat, sender):
         official_rows.append([{"text": "🛍️ گفت‌وگوی خصوصی پشتیبانی و درخواست اشتراک ویژه", "url": SELLER_PROFILE}])
     if role == "group_admin":
         rows = [
-            [{"text": "📊 داشبورد و سلامت گروه", "callback_data": "mg:group_dashboard"}],\n            [{"text": "🚀 راه‌اندازی و بررسی دسترسی‌ها", "callback_data": "mg:group_setup"}],
+            [{"text": "📊 داشبورد و سلامت گروه", "callback_data": "mg:group_dashboard"}],
+            [{"text": "🚀 راه‌اندازی و بررسی دسترسی‌ها", "callback_data": "mg:group_setup"}],
             [{"text": "🛡️ مدیریت و تنظیمات همین گروه", "callback_data": "mg:group"}],
             [{"text": "🔞 محافظ محتوا و ضداسپم", "callback_data": "mg:moderation"}],
             [{"text": "🚪 محافظ ورود و عضویت", "callback_data": "mg:entry"}],
