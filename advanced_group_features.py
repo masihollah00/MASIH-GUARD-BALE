@@ -349,6 +349,7 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
         if hour % 3 == 0:
             draw.text(((x1+x2)//2, chart_bottom+9), f"{hour:02d}", font=_font(12), fill="#C5D0E2", anchor="ma")
     draw.text((width-65, 735), _shape("این آمار فقط بر پایهٔ پیام‌های دریافت‌شده و ثبت‌شده توسط ربات است."), font=_font(15), fill="#9AAAC2", anchor="ra")
+    draw.text((65, 735), _shape("『 Masih Hackring 』"), font=_font(15, True), fill="#39D8D0", anchor="la")
     handle, path = tempfile.mkstemp(prefix="mg-daily-", suffix=".png")
     os.close(handle)
     image.save(path, format="PNG", optimize=True)
