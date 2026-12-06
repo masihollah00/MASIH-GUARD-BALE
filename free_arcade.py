@@ -42,14 +42,14 @@ def menu_text():
     return ("🎮 <b>آرکید امتیازی MASIH GUARD</b>\n"
             "━━━━━━━━━━━━━━━━━━\n"
             "۱۰ بازی تمرینی و سرگرمی؛ بدون پول، شرط، چیپ قابل‌معامله یا جایزه نقدی. "
-            "فقط XP و رکورد شخصی دریافت می‌کنی.")
+            "فقط امتیاز تجربه و رکورد شخصی دریافت می‌کنی.")
 
 def keyboard():
     rows = []
     for i in range(0, len(GAMES), 2):
         rows.append([_btn(GAMES[i][1], "arc:new:" + GAMES[i][0])] +
                     ([_btn(GAMES[i+1][1], "arc:new:" + GAMES[i+1][0])] if i+1 < len(GAMES) else []))
-    rows.append([_btn("🏅 رکورد و XP من", "arc:profile")])
+    rows.append([_btn("🏅 رکورد و امتیازهای من", "arc:profile")])
     rows.append([_btn("↩️ بازگشت", "mg:games")])
     return rows
 
@@ -180,5 +180,5 @@ def handle_callback(bot, callback):
             ON CONFLICT(user_id) DO UPDATE SET xp=xp+excluded.xp,games=games+1,wins=wins+excluded.wins""",
             (uid, xp, 1 if win else 0))
     _send(bot, chat, ("🏆 نتیجه موفق! " if win else "🎮 دور تمرینی ثبت شد. ") +
-          detail + f"\n⭐ +{xp} XP | بدون پول و شرط‌بندی")
+          detail + f"\n⭐ +{xp} امتیاز تجربه | بدون پول و شرط‌بندی")
     return True
