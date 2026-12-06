@@ -242,7 +242,7 @@ def _set_runtime_setting(key, value):
         )
 
 
-def _render_start_message(sender, until=None):
+def _render_start_message(sender, until=None, template_override=None):
     from datetime import datetime
     now = datetime.now(TIMEZONE)
     weekdays = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")
@@ -261,7 +261,7 @@ def _render_start_message(sender, until=None):
         "week": str(now.isocalendar().week),
         "access": html.escape(access),
     }
-    template = _runtime_setting("start_text", START_MESSAGE_DEFAULT)
+    template = template_override if template_override is not None else _runtime_setting("start_text", START_MESSAGE_DEFAULT)
     rendered = html.escape(template)
     rendered = rendered.replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
     rendered = rendered.replace("&lt;code&gt;", "<code>").replace("&lt;/code&gt;", "</code>")
@@ -991,14 +991,11 @@ def handle_panel_callback(bot, callback):
         else:
             show(
                 "<b>📝 مرکز مدیریت متن‌های ربات</b>\n━━━━━━━━━━━━━━━━━━\n"
-                "متن شروع خصوصی با فرمان «تنظیم متن استارت متن دلخواه» قابل تغییر است.\n"
-                "متغیرها: <code>{name}</code>، <code>{username}</code>، <code>{id}</code>، "
-                "<code>{date}</code>، <code>{time}</code>، <code>{weekday}</code>، "
-                "<code>{week}</code>، <code>{access}</code>.\n"
-                "پیش‌نمایش: <code>پیش‌نمایش استارت</code>\n"
-                "بازنشانی: <code>استارت پیش‌فرض</code>\n\n"
-                "متن راهنما و پیام‌های سیستمی هنوز از قالب داخلی نسخه استفاده می‌کنند؛ "
-                "این صفحه فقط متن استارت را ویرایش می‌کند. متن خوشامد و خداحافظی هر گروه از پنل ابزار اعضای همان گروه تنظیم می‌شود.",
+                "متن استارت: <code>تنظیم متن استارت متن دلخواه</code> | <code>پیش‌نمایش استارت</code> | <code>استارت پیش‌فرض</code>\n"
+                "متن راهنما: <code>تنظیم متن راهنما متن دلخواه</code> | <code>پیش‌نمایش راهنما</code> | <code>راهنما پیش‌فرض</code>\n"
+                "متغیرهای استارت و راهنما: <code>{name}</code>، <code>{username}</code>، <code>{id}</code>، "
+                "<code>{date}</code>، <code>{time}</code>، <code>{weekday}</code>، <code>{week}</code>، <code>{access}</code>.\n\n"
+                "متن خوشامد و خداحافظی برای هر گروه جداگانه از پنل ابزار اعضای همان گروه مدیریت می‌شود.",
                 PANEL_BACK_KEYBOARD, "HTML",
             )
     elif section == "assistant":
@@ -1636,6 +1633,31 @@ def handle_message(bot, message):
         return
 
     if chat.get("type") == "private" and is_owner:
+        if text.startswith("تنظیم متن راهنما "):
+            template = text[len("تنظیم متن راهنما "):].strip()
+            if not template or len(template) > 5000:
+                bot.send_message(chat_id, "متن راهنما باید بین ۱ تا ۵۰۰۰ نویسه باشد.")
+            else:
+                try:
+                    _set_runtime_setting("help_text", template)
+                    bot.send_message(chat_id, "✅ متن راهنما ذخیره شد؛ از این به بعد /help متن جدید را نشان می‌دهد.")
+                    log_action(uid, "help_text_updated", str(len(template)))
+                except Exception:
+                    log.exception("Could not save help message template")
+                    bot.send_message(chat_id, "⚠️ ذخیره متن راهنما انجام نشد.")
+            return
+        if lowered in ("راهنما پیش‌فرض", "راهنما پیشفرض"):
+            try:
+                _set_runtime_setting("help_text", "")
+                bot.send_message(chat_id, "✅ راهنمای سفارشی پاک شد و راهنمای کامل داخلی فعال شد.")
+            except Exception:
+                log.exception("Could not reset help message template")
+                bot.send_message(chat_id, "⚠️ بازنشانی راهنما انجام نشد.")
+            return
+        if lowered in ("پیش‌نمایش راهنما", "متن راهنما"):
+            custom_help = _runtime_setting("help_text", "")
+            bot.send_message(chat_id, _render_start_message(sender, None, custom_help) if custom_help else HELP, parse_mode="HTML")
+            return
         if text.startswith("تنظیم متن استارت "):
             template = text[len("تنظیم متن استارت "):].strip()
             if not template or len(template) > 2500:
@@ -1662,7 +1684,9 @@ def handle_message(bot, message):
             return
 
     if text.startswith("/help"):
-        bot.send_message(chat_id, persian_help_text(), parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
+        custom_help = _runtime_setting("help_text", "")
+        help_body = _render_start_message(sender, None, custom_help) if custom_help else persian_help_text()
+        bot.send_message(chat_id, help_body, parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
         return
 
     if lowered in {"پنل", "پنل ربات", "ربات پنل", "پنل مدیریت", "منوی پنل", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
