@@ -211,6 +211,95 @@ def _panel_home_text(role):
     return PUBLIC_PANEL_TEXT
 
 
+def _group_dashboard_text(bot, chat):
+    """Build a truthful, per-group health and configuration summary."""
+    from datetime import datetime, timezone, timedelta
+    from moderation_rules import RULES, enabled_flags
+    from database import get_group_settings
+    chat_id = chat.get("id")
+    title = html.escape(str(chat.get("title") or "گروه بدون نام"))
+    flags = enabled_flags(get_group_settings(chat_id))
+    enabled_count = sum(1 for value in flags.values() if value)
+    member_count = active_count = 0
+    try:
+        from group_tools_service import _ensure
+        _ensure()
+        cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+        with connect() as db:
+            row = db.execute(
+                "SELECT COUNT(*) AS total, SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END) AS active "
+                "FROM mg_group_members WHERE chat_id=?",
+                (cutoff, str(chat_id)),
+            ).fetchone()
+        member_count = int(row["total"] or 0)
+        active_count = int(row["active"] or 0)
+    except Exception:
+        log.exception("Could not load group dashboard activity metrics")
+    bot_status = "نامشخص"
+    bot_is_admin = False
+    try:
+        bot_id = str(TOKEN).split(":", 1)[0].strip()
+        if bot_id.isdigit():
+            bot_member = bot.get_chat_member(chat_id, int(bot_id))
+            bot_is_admin = _panel_status_is_admin(bot_member)
+            raw_status = (bot_member or {}).get("status") or (bot_member or {}).get("role") or ""
+            if isinstance(raw_status, dict):
+                raw_status = raw_status.get("status") or raw_status.get("name") or ""
+            bot_status = str(raw_status) or ("مدیر" if bot_is_admin else "عضو")
+    except Exception:
+        log.info("Could not verify bot role for group dashboard", exc_info=True)
+    bot_line = "🟢 مدیر گروه" if bot_is_admin else ("🟠 وضعیت ربات قابل بررسی نیست" if bot_status == "نامشخص" else "🔴 ربات مدیر گروه نیست")
+    return (
+        "<b>📊 داشبورد مدیریتی گروه</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"👥 <b>گروه:</b> {title}\n"
+        f"🆔 <b>شناسه:</b> <code>{html.escape(str(chat_id))}</code>\n"
+        f"🤖 <b>دسترسی ربات:</b> {bot_line}\n"
+        f"🛡️ <b>محافظ‌های فعال:</b> {enabled_count} از {len(RULES)}\n"
+        f"👤 <b>اعضای مشاهده‌شده:</b> {member_count}\n"
+        f"🟢 <b>فعال در ۷ روز اخیر:</b> {active_count}\n\n"
+        "<b>برای مدیریت کامل‌تر:</b>\n"
+        "• برای حذف خودکار پیام، مجوز حذف پیام بده.\n"
+        "• برای سکوت و بن، مجوز محدودسازی/مسدودسازی بده.\n"
+        "• برای خوشامد و گزارش، دریافت پیام‌های اعضا را در تنظیمات ربات مجاز کن.\n"
+        "• آمار فقط از زمان حضور و دریافت پیام توسط ربات محاسبه می‌شود."
+    )
+
+
+def _group_vip_text(chat_id):
+    """Show the actual group entitlement and the real VIP benefits tied to it."""
+    from datetime import datetime, timezone
+    from advanced_group_features import group_vip_active, alias_limit
+    active = group_vip_active(chat_id)
+    with connect() as db:
+        row = db.execute("SELECT access_until FROM groups WHERE chat_id=?", (str(chat_id),)).fetchone()
+    until_text = "ثبت نشده"
+    if row and row["access_until"]:
+        try:
+            until = datetime.fromisoformat(str(row["access_until"]))
+            if until.tzinfo is None:
+                until = until.replace(tzinfo=timezone.utc)
+            until_text = until.astimezone(TIMEZONE).strftime("%Y/%m/%d %H:%M")
+        except (TypeError, ValueError):
+            until_text = "تاریخ نامعتبر"
+    status = "🟢 فعال" if active else "⚪ فعال نیست"
+    report = "فعال؛ ارسال به زمان‌بند گزارش روزانه وابسته است." if active else "ویژهٔ گروه‌های دارای اشتراک VIP است."
+    return (
+        "<b>👑 وضعیت VIP همین گروه</b>\n"
+        "━━━━━━━━━━━━━━━━━━\n"
+        f"وضعیت: <b>{status}</b>\n"
+        f"اعتبار تا: <b>{html.escape(until_text)}</b>\n"
+        f"ظرفیت نام‌های سفارشی: <b>{alias_limit(chat_id)}</b>\n\n"
+        "<b>امکانات مرتبط با VIP گروه:</b>\n"
+        "• گزارش تصویری روزانهٔ فعالیت گروه\n"
+        "• ظرفیت بیشتر برای نام‌های سفارشی فرمان‌ها\n"
+        "• آمار تحلیلی بر پایهٔ پیام‌های ثبت‌شده\n\n"
+        f"📈 گزارش روزانه: {report}\n"
+        "برای فعال‌سازی یا تمدید، از پشتیبانی پیام بده؛ وضعیت اشتراک فقط پس از ثبت واقعی در سیستم تغییر می‌کند."
+    )
+
+
+
 START_MESSAGE_DEFAULT = (
     "سلام {name} عزیز! 👋\n"
     "به <b>MASIH GUARD BALE</b> خوش آمدی.\n"
@@ -281,10 +370,12 @@ def _panel_home_keyboard(bot, chat, sender):
         official_rows.append([{"text": "🛍️ پیوی فروشنده و سفارش VIP", "url": SELLER_PROFILE}])
     if role == "group_admin":
         rows = [
+            [{"text": "📊 داشبورد و سلامت گروه", "callback_data": "mg:group_dashboard"}],
             [{"text": "🛡️ مدیریت و تنظیمات همین گروه", "callback_data": "mg:group"}],
             [{"text": "🔞 محافظ محتوا و ضداسپم", "callback_data": "mg:moderation"}],
             [{"text": "🚪 محافظ ورود و عضویت", "callback_data": "mg:entry"}],
             [{"text": "👥 ابزار اعضا و آمار گروه", "callback_data": "mg:group_tools"}],
+            [{"text": "👑 وضعیت و امکانات VIP گروه", "callback_data": "mg:group_vip"}],
             [{"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
             [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}],
             [{"text": "✍️ سبک‌های نوشتاری", "callback_data": "mg:fonts"}],
@@ -1128,6 +1219,34 @@ def handle_panel_callback(bot, callback):
                 "ربات باید مدیر کانال و دارای مجوزهای مربوط باشد."
             )
             show(body, PANEL_BACK_KEYBOARD, "HTML")
+    elif section == "group_dashboard":
+        if chat.get("type") not in ("group", "supergroup"):
+            show("🔐 داشبورد فقط از پنل بازشده داخل همان گروه قابل مشاهده است.")
+        else:
+            show(
+                _group_dashboard_text(bot, chat),
+                {"inline_keyboard": [
+                    [{"text": "🔞 تنظیم محافظ‌ها", "callback_data": "mg:moderation"}],
+                    [{"text": "🚪 تنظیم محافظ ورود", "callback_data": "mg:entry"}],
+                    [{"text": "👥 خوشامد، آمار و اعضا", "callback_data": "mg:group_tools"}],
+                    [{"text": "👑 وضعیت VIP گروه", "callback_data": "mg:group_vip"}],
+                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+                ]},
+                "HTML",
+            )
+    elif section == "group_vip":
+        if chat.get("type") not in ("group", "supergroup"):
+            show("🔐 وضعیت VIP گروه را از پنل همان گروه مشاهده کن.")
+        else:
+            show(
+                _group_vip_text(chat_id),
+                {"inline_keyboard": [
+                    [{"text": "🎧 درخواست فعال‌سازی / تمدید VIP", "url": SELLER_PROFILE}],
+                    [{"text": "📊 داشبورد گروه", "callback_data": "mg:group_dashboard"}],
+                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+                ]},
+                "HTML",
+            )
     elif section == "group_tools":
         if chat.get("type") not in ("group", "supergroup"):
             show("🔐 ابزار اعضا و آمار باید از پنل بازشده داخل همان گروه استفاده شود.")
