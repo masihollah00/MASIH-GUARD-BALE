@@ -65,8 +65,8 @@ def games_menu():
     return (
         "🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "یکی از بازی‌ها را از دکمه‌های زیر انتخاب کن.\n"
-        "بازی‌ها در گروه اجرا می‌شوند."
+        "یکی از بازی‌های زیر را انتخاب کنید.\n"
+        "بازی‌ها در همین گروه اجرا می‌شوند."
     )
 
 
@@ -102,7 +102,7 @@ def start_game(bot, message):
     chat_id=chat.get("id"); uid=str(sender.get("id",""))
     text=(message.get("text") or "").strip().casefold()
     if chat.get("type") not in ("group","supergroup"):
-        _send(bot,chat_id,"🎮 بازی‌های گروهی را داخل گروه اجرا کن.")
+        _send(bot,chat_id,"🎮 بازی‌های گروهی را از داخل گروه اجرا کنید.")
         return True
     triggers=("دوز","/دوز","/tic","چهار در یک ردیف","چهاردر یک ردیف","/four","حدس عدد","/حدس","/guess","حدس کلمه","/حدسکلمه","/word",
               "مسابقه","اطلاعات عمومی","/quiz","تاس","/تاس","/dice","زنجیره کلمات","/wordchain","لغو بازی")
@@ -142,7 +142,7 @@ def start_game(bot, message):
         gid=uuid.uuid4().hex[:8]
         data={"secret":random.randint(1,50),"tries":0,"max":7,"players":[]}
         _save(gid,chat_id,"number","active",data)
-        _send(bot,chat_id,f"🔢 <b>حدس عدد شروع شد!</b>\nیک عدد بین ۱ تا ۵۰ انتخاب شده. هر عضو می‌تواند بنویسد: <code>حدس ۲۵</code>\nحداکثر ۷ تلاش.")
+        _send(bot,chat_id,f"🔢 <b>حدس عدد شروع شد!</b>\nیک عدد بین ۱ تا ۵۰ انتخاب شده است. هر عضو می‌تواند حدس خود را با این قالب ارسال کند: <code>حدس ۲۵</code>\nحداکثر ۷ فرصت برای حدس دارید.")
         return True
     if text in ("حدس کلمه","/حدسکلمه","/word"):
         if _active(chat_id):
@@ -151,7 +151,7 @@ def start_game(bot, message):
         word=random.choice(WORDS); gid=uuid.uuid4().hex[:8]
         data={"word":word,"scramble":"".join(random.sample(list(word),len(word))),"winner":None}
         _save(gid,chat_id,"word","active",data)
-        _send(bot,chat_id,f"🔤 <b>حدس واژه</b>\nحروف را مرتب کن و پاسخ را بفرست:\n<code>{html.escape(data['scramble'])}</code>\nبرای لغو: <code>لغو بازی</code>")
+        _send(bot,chat_id,f"🔤 <b>حدس واژه</b>\nحروف را مرتب کن و پاسخ را بفرست:\n<code>{html.escape(data['scramble'])}</code>\nبرای لغو بازی، عبارت <code>لغو بازی</code> را ارسال کنید.")
         return True
     if text in ("مسابقه","اطلاعات عمومی","/quiz"):
         if _active(chat_id):
@@ -173,7 +173,7 @@ def start_game(bot, message):
             return True
         gid=uuid.uuid4().hex[:8]
         _save(gid,chat_id,"chain","active",{"last":"","used":[],"turn_user":uid})
-        _send(bot,chat_id,"🔗 <b>زنجیره کلمات آغاز شد!</b>\nیک کلمه بفرستید؛ نفر بعد باید با حرف آخر آن کلمه‌ای تازه بسازد.")
+        _send(bot,chat_id,"🔗 <b>زنجیره کلمات آغاز شد!</b>\nیک واژه ارسال کنید؛ بازیکن بعدی باید با آخرین حرف آن، واژه تازه‌ای بسازد.")
         return True
     if text=="لغو بازی":
         game=_active(chat_id)
@@ -187,16 +187,16 @@ def start_game(bot, message):
             _extended_save(extended["game_id"],chat_id,extended["kind"],"finished",extended["data"])
             _send(bot,chat_id,"🛑 بازی پیشرفته لغو شد.")
         else:
-            _send(bot,chat_id,"بازی فعالی پیدا نشد.")
+            _send(bot,chat_id,"بازی فعالی برای لغو پیدا نشد.")
         return True
     if text.startswith("حدس "):
         game=_active(chat_id,"number")
         if not game: return False
         try: guess=int(text.split(maxsplit=1)[1])
         except Exception:
-            _send(bot,chat_id,"عدد معتبر بین ۱ تا ۵۰ بفرست."); return True
+            _send(bot,chat_id,"لطفاً عددی معتبر بین ۱ تا ۵۰ ارسال کنید."); return True
         if not 1<=guess<=50:
-            _send(bot,chat_id,"عدد باید بین ۱ تا ۵۰ باشد."); return True
+            _send(bot,chat_id,"عدد واردشده باید بین ۱ تا ۵۰ باشد."); return True
         d=game["data"]; d["tries"]+=1
         if guess==d["secret"]:
             _save(game["game_id"],chat_id,"number","finished",d)
@@ -217,14 +217,14 @@ def start_game(bot, message):
                 _save(game["game_id"],chat_id,"word","finished",d)
                 _send(bot,chat_id,f"🏆 درست حدس زدی! پاسخ <b>{html.escape(d['word'])}</b> بود.")
             else:
-                _send(bot,chat_id,"❌ هنوز درست نیست؛ دوباره تلاش کن.")
+                _send(bot,chat_id,"❌ پاسخ درست نیست؛ دوباره تلاش کنید.")
             return True
         if game and game["kind"]=="chain":
             d=game["data"]; word=text.strip()
             if len(word)<2 or word in d["used"]:
-                _send(bot,chat_id,"کلمه باید تازه و دست‌کم دو حرفی باشد."); return True
+                _send(bot,chat_id,"واژه باید تازه و دست‌کم دو حرف داشته باشد."); return True
             if d["last"] and word[0]!=d["last"][-1]:
-                _send(bot,chat_id,f"کلمه باید با «{d['last'][-1]}» شروع شود."); return True
+                _send(bot,chat_id,f"واژه باید با «{d['last'][-1]}» شروع شود."); return True
             d["used"].append(word); d["last"]=word
             _save(game["game_id"],chat_id,"chain","active",d)
             _send(bot,chat_id,f"✅ ثبت شد: <b>{html.escape(word)}</b>\nنوبت کلمه‌ای با حرف «{html.escape(word[-1])}» است.")
@@ -247,7 +247,7 @@ def handle_callback(bot, callback):
         chat = (callback.get("message") or {}).get("chat") or {}
         chat_id = chat.get("id")
         if chat.get("type") not in ("group", "supergroup"):
-            _send(bot, chat_id, "🎮 برای اجرای بازی، همین پنل را داخل گروه باز کن و بازی را آنجا انتخاب کن.")
+            _send(bot, chat_id, "🎮 برای اجرای بازی، پنل را از داخل گروه باز کنید و بازی موردنظر را همان‌جا انتخاب کنید.")
             return True
         game_names = {
             "tic": "دوز", "number": "حدس عدد", "word": "حدس کلمه",
@@ -278,7 +278,7 @@ def handle_callback(bot, callback):
         d["players"].append(uid); d["names"].append(actor.get("first_name") or "بازیکن دوم")
         _save(gid,chat_id,"tic","active",d)
         kb=[[_btn("❌" if v=="X" else "⭕" if v=="O" else str(i+1),f"gm:tic:{gid}:{i}") for i,v in enumerate(d["board"][r*3:r*3+3],r*3)] for r in range(3)]
-        _send(bot,chat_id,"⭕ <b>بازی دوز شروع شد!</b>\nنوبت بازیکن اول است.",kb)
+        _send(bot,chat_id,"⭕ <b>بازی دوز شروع شد!</b>\nاکنون نوبت بازیکن اول است.",kb)
         return True
     if action=="c4join" and game["kind"]=="four":
         if uid in d["players"] or len(d["players"])>=2: return True
