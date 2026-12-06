@@ -5,9 +5,16 @@ from font_service import font_variants
 
 
 class FakeBot:
-    def __init__(self):self.deleted=[];self.sent=[]
+    def __init__(self):
+        self.deleted=[];self.sent=[];self.answers=[];self.edits=[]
+        self.members={};self.restrictions=[]
     def delete_message(self,chat_id,message_id):self.deleted.append((chat_id,message_id));return True
     def send_message(self,chat_id,text,**kwargs):self.sent.append((chat_id,text,kwargs));return True
+    def answer_callback(self,callback_id,text='',**kwargs):self.answers.append((callback_id,text,kwargs));return True
+    def edit_message_text(self,chat_id,message_id,text,**kwargs):self.edits.append((chat_id,message_id,text,kwargs));return True
+    def get_chat_member(self,chat_id,user_id):return self.members.get(str(user_id), {})
+    def get_chat(self,chat_id):return {'permissions':{'can_send_messages':True,'can_send_media_messages':True}}
+    def restrict_chat_member(self,chat_id,user_id,permissions,**kwargs):self.restrictions.append((chat_id,user_id,permissions,kwargs));return True
 
 
 class ModerationTests(unittest.TestCase):
@@ -52,6 +59,40 @@ class ModerationTests(unittest.TestCase):
         ninth=self.msg(9,9,"/fake9")
         self.assertTrue(moderation_service.moderate_group_content(self.bot,ninth))
         self.assertIn((-800,9),self.bot.deleted)
+
+
+    def test_unmute_callback_requires_requesting_admin(self):
+        callback={'id':'cb1','data':'mgunmute:confirm:42:7','from':{'id':8},
+                  'message':{'message_id':50,'chat':{'id':-800,'type':'supergroup'}}}
+        with patch.object(moderation_service,'_admin',return_value=True):
+            self.assertTrue(moderation_service.handle_unmute_callback(self.bot,callback))
+        self.assertEqual(self.bot.restrictions,[])
+        self.assertTrue(self.bot.answers[-1][2].get('show_alert'))
+
+    def test_unmute_callback_restores_group_default_permissions(self):
+        callback={'id':'cb2','data':'mgunmute:confirm:42:7','from':{'id':7},
+                  'message':{'message_id':50,'chat':{'id':-800,'type':'supergroup'}}}
+        self.bot.members['42']={'status':'restricted'}
+        with patch.object(moderation_service,'_admin',return_value=True):
+            self.assertTrue(moderation_service.handle_unmute_callback(self.bot,callback))
+        self.assertEqual(len(self.bot.restrictions),1)
+        self.assertTrue(self.bot.restrictions[0][2]['can_send_messages'])
+        self.assertEqual(self.bot.edits[-1][1],50)
+
+    def test_unmute_cancel_does_not_change_permissions(self):
+        callback={'id':'cb3','data':'mgunmute:cancel:42:7','from':{'id':7},
+                  'message':{'message_id':51,'chat':{'id':-800,'type':'supergroup'}}}
+        with patch.object(moderation_service,'_admin',return_value=True):
+            self.assertTrue(moderation_service.handle_unmute_callback(self.bot,callback))
+        self.assertEqual(self.bot.restrictions,[])
+
+    def test_muted_member_attempt_deletes_message_and_notifies(self):
+        self.bot.members['42']={'status':'restricted','can_send_messages':False}
+        message={'chat':{'id':-800,'type':'supergroup'},'from':{'id':42,'first_name':'Member'},
+                 'message_id':88,'text':'سلام'}
+        self.assertTrue(moderation_service.handle_muted_member_attempt(self.bot,message))
+        self.assertIn((-800,88),self.bot.deleted)
+        self.assertIn('محدودیت ارسال پیام فعال است',self.bot.sent[-1][1])
 
     def test_200_font_outputs_are_unique(self):
         variants=font_variants("Masih Hackring")
