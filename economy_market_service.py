@@ -100,11 +100,11 @@ def daily(uid):
         credit(x,uid,5,"daily_reward"); return True,balance(x,uid)
 def vip_text():
     return ("👑 <b>MASIH GUARD VIP</b>\n━━━━━━━━━━━━━━━━━━━━\n"
-            "🟦 یک ماه: <b>۳۰٬۰۰۰ تومان</b> — <code>/vip 30</code>\n"
-            "🟪 دو ماه: <b>۶۰٬۰۰۰ تومان</b> — <code>/vip 60</code>\n"
-            "🟨 سه ماه: <b>۹۰٬۰۰۰ تومان</b> — <code>/vip 90</code>\n\n"
+            "🟦 یک ماه: <b>۳۰٬۰۰۰ تومان</b> — <code>درخواست اشتراک ۳۰</code>\n"
+            "🟪 دو ماه: <b>۶۰٬۰۰۰ تومان</b> — <code>درخواست اشتراک ۶۰</code>\n"
+            "🟨 سه ماه: <b>۹۰٬۰۰۰ تومان</b> — <code>درخواست اشتراک ۹۰</code>\n\n"
             "درخواست پولی در پیوی ثبت می‌شود و فقط پس از تأیید مالک فعال می‌شود.\n"
-            "خرید با الماس: /buyvip 30 (۴۰۰ الماس)، /buyvip 60 (۶۰۰ الماس)، /buyvip 90 (۸۰۰ الماس).\n"
+            "خرید با الماس: «خرید اشتراک با الماس ۳۰»، «خرید اشتراک با الماس ۶۰» یا «خرید اشتراک با الماس ۹۰».\n"
             "پرداخت آنلاین هنوز متصل نیست.")
 def _market_stamp(value=None):
     if value:
@@ -293,7 +293,7 @@ def panel_content(section,uid):
         with db() as x: wallet(x,uid); b=balance(x,uid)
         return (f"💎 <b>MASIH DIAMOND</b>\n━━━━━━━━━━━━━━━━━━━━\nموجودی: <b>{b:,} الماس</b>\n"
                 "🎁 شروع اول: ۵۰ | 👥 دعوت موفق: ۵۰ | 📅 روزانه: ۵\n"
-                "فرمان‌ها: /diamonds، /daily، /referral، /diamondhistory، /diamondtop\nخرید VIP: /buyvip 30، /buyvip 60، /buyvip 90\nهدیه مالک: /gift USER_ID AMOUNT | انتقال: /tip USER_ID AMOUNT")
+                "فرمان‌های فارسی: «الماس»، «پاداش روزانه»، «لینک دعوت»، «تاریخچه الماس» و «رتبه‌بندی الماس»\nخرید اشتراک: «خرید اشتراک با الماس ۳۰»، «۶۰» یا «۹۰»\nهدیه مالک: «هدیه الماس شناسه مبلغ» | انتقال: «انتقال الماس به شناسه مبلغ»")
     if section=="vip": return vip_text()
     if section=="market": return market_all()
     return "بخش معتبر نیست."
@@ -331,7 +331,7 @@ def handle_economy_market_message(bot,message):
     if text.startswith("/gift "):
         p=text.split()
         if not is_owner: send(bot,chat_id,"⛔ فقط مالک اجازه هدیه الماس دارد."); return True
-        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1: send(bot,chat_id,"فرمت: /gift USER_ID AMOUNT"); return True
+        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1: send(bot,chat_id,"نمونه: «هدیه الماس شناسه مبلغ»"); return True
         with db() as x: credit(x,p[1],min(int(p[2]),1000000000),"owner_gift",str(uid)); b=balance(x,p[1])
         send(bot,chat_id,f"✅ {int(p[2]):,} الماس به <code>{p[1]}</code> هدیه شد. موجودی: <b>{b:,}</b>")
         try: send(bot,p[1],f"🎁 مالک {int(p[2]):,} الماس به حسابت هدیه داد.")
@@ -339,7 +339,7 @@ def handle_economy_market_message(bot,message):
         return True
     if text.startswith("/tip "):
         p=text.split()
-        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1 or p[1]==str(uid) or int(p[2])>100000: send(bot,chat_id,"فرمت: /tip USER_ID AMOUNT (حداکثر ۱۰۰٬۰۰۰)"); return True
+        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1 or p[1]==str(uid) or int(p[2])>100000: send(bot,chat_id,"نمونه: «انتقال الماس به شناسه مبلغ» (حداکثر ۱۰۰٬۰۰۰)"); return True
         n=int(p[2])
         with db() as x:
             wallet(x,uid); wallet(x,p[1])
@@ -356,7 +356,7 @@ def handle_economy_market_message(bot,message):
         try: days=int(p[1])
         except Exception: days=0
         if days not in DIAMOND_PACKAGES:
-            send(bot,chat_id,"بسته‌های معتبر: /buyvip 30، /buyvip 60، /buyvip 90"); return True
+            send(bot,chat_id,"بسته‌های معتبر: «خرید اشتراک با الماس ۳۰»، «۶۰» یا «۹۰»"); return True
         cost=DIAMOND_PACKAGES[days]
         with db() as x:
             wallet(x,uid)
@@ -377,7 +377,7 @@ def handle_economy_market_message(bot,message):
         p=text.split()
         try: days=int(p[1])
         except Exception: days=0
-        if days not in PACKAGES: send(bot,chat_id,"بسته‌های معتبر: /vip 30، /vip 60، /vip 90"); return True
+        if days not in PACKAGES: send(bot,chat_id,"بسته‌های معتبر: «درخواست اشتراک ۳۰»، «۶۰» یا «۹۰»"); return True
         with db() as x:
             old=x.execute("SELECT id FROM mg_vip_orders WHERE user_id=? AND status='pending' ORDER BY id DESC LIMIT 1",(str(uid),)).fetchone()
             if old:
@@ -387,13 +387,13 @@ def handle_economy_market_message(bot,message):
                 cur=x.execute("INSERT INTO mg_vip_orders(user_id,days,price,status,created_at) VALUES(?,?,?,'pending',?)",(str(uid),days,PACKAGES[days],now())); oid=cur.lastrowid; created=True
         send(bot,chat_id,f"👑 درخواست VIP شماره <b>#{oid}</b> {'ثبت شد' if created else 'در انتظار بررسی است'}.\nمدت: {days} روز | مبلغ: {PACKAGES[days]:,} تومان\nفعال‌سازی فقط پس از تأیید مالک انجام می‌شود.")
         if OWNER_ID:
-            try: send(bot,OWNER_ID,f"🔔 درخواست VIP #{oid}\nکاربر: {uid}\nمدت: {days} روز | مبلغ: {PACKAGES[days]:,} تومان\nتأیید: /vipapprove {oid}")
+            try: send(bot,OWNER_ID,f"🔔 درخواست VIP #{oid}\nکاربر: {uid}\nمدت: {days} روز | مبلغ: {PACKAGES[days]:,} تومان\nتأیید: «تأیید درخواست ویژه {oid}»")
             except Exception: log.exception("owner notify failed")
         return True
     if text.startswith("/vipapprove "):
         if not is_owner: send(bot,chat_id,"⛔ فقط مالک اجازه تأیید دارد."); return True
         p=text.split()
-        if len(p)!=2 or not p[1].isdigit(): send(bot,chat_id,"فرمت: /vipapprove ORDER_ID"); return True
+        if len(p)!=2 or not p[1].isdigit(): send(bot,chat_id,"نمونه: «تأیید درخواست ویژه شماره»"); return True
         with db() as x:
             row=x.execute("SELECT * FROM mg_vip_orders WHERE id=? AND status='pending'",(int(p[1]),)).fetchone()
             if not row: send(bot,chat_id,"درخواست پیدا نشد یا قبلاً تعیین تکلیف شده."); return True
@@ -420,14 +420,14 @@ def handle_economy_market_message(bot,message):
         with db() as x:
             rows=x.execute("SELECT id,user_id,days,price,created_at FROM mg_vip_orders WHERE status='pending' ORDER BY id LIMIT 25").fetchall()
         lines=[f"#{r['id']} | کاربر {r['user_id']} | {r['days']} روز | {r['price']:,} تومان | {r['created_at'][:16]}" for r in rows]
-        send(bot,chat_id,"📋 <b>درخواست‌های VIP در انتظار</b>\n"+("\n".join(lines) if lines else "درخواستی وجود ندارد.")+"\n\nتأیید: /vipapprove ID")
+        send(bot,chat_id,"📋 <b>درخواست‌های VIP در انتظار</b>\n"+("\n".join(lines) if lines else "درخواستی وجود ندارد.")+"\n\nتأیید: «تأیید درخواست ویژه شماره»")
         return True
     if text.startswith("/vipreject "):
         if not is_owner:
             send(bot,chat_id,"⛔ فقط مالک اجازه رد سفارش را دارد."); return True
         p=text.split()
         if len(p)!=2 or not p[1].isdigit():
-            send(bot,chat_id,"فرمت: /vipreject ORDER_ID"); return True
+            send(bot,chat_id,"نمونه: «رد درخواست ویژه شماره»"); return True
         with db() as x:
             row=x.execute("SELECT user_id FROM mg_vip_orders WHERE id=? AND status='pending'",(int(p[1]),)).fetchone()
             if not row:
