@@ -65,6 +65,26 @@ class VipCustomFilterTests(unittest.TestCase):
         self.assertNotIn("vip_custom_filter", self.settings)
         self.assertIn("اشتراک فعال VIP", self.bot.sent[-1][1])
 
+    def test_expired_vip_does_not_apply_saved_custom_blocklist(self):
+        self.settings = {"vip_custom_filter": {"blocked": ["نمونه"], "allowed": []}}
+        with patch.object(vip, "group_vip_active", return_value=False):
+            self.assertIsNone(vip.custom_violation(-100, "نمونه پیام"))
+
+    def test_emergency_mode_requires_admin_and_active_vip(self):
+        msg = self._message("حالت اضطراری روشن")
+        self.assertTrue(vip.handle_vip_emergency_command(self.bot, msg))
+        self.assertTrue(self.settings["vip_emergency_mode"])
+        with patch.object(vip, "group_vip_active", return_value=False):
+            self.assertTrue(vip.handle_vip_emergency_command(self.bot, msg))
+        with patch.object(vip, "is_group_admin", return_value=False):
+            self.assertTrue(vip.handle_vip_emergency_command(self.bot, msg))
+        self.assertTrue(self.settings["vip_emergency_mode"])
+
+    def test_emergency_status_does_not_mutate_settings(self):
+        self.settings = {"vip_emergency_mode": True}
+        self.assertTrue(vip.handle_vip_emergency_command(self.bot, self._message("وضعیت حالت اضطراری")))
+        self.assertTrue(self.settings["vip_emergency_mode"])
+
     def test_duplicate_and_oversized_terms_are_rejected(self):
         self.assertTrue(vip.handle_vip_filter_command(self.bot, self._message("افزودن واژه ممنوع نمونه")))
         self.assertTrue(vip.handle_vip_filter_command(self.bot, self._message("افزودن واژه ممنوع نمونه")))
