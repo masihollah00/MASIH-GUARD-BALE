@@ -100,4 +100,6 @@ def detect_violation(message, flags):
     return None
 
 def label(key):
+    if key == "custom_term":
+        return "واژه ممنوع سفارشی"
     return RULES.get(key, {}).get("label", key)
