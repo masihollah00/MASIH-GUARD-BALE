@@ -214,6 +214,64 @@ def _panel_home_text(role):
     return PUBLIC_PANEL_TEXT
 
 
+def _group_setup_text(bot, chat):
+    """Show a practical, live-checked installation checklist for this group."""
+    chat_id = chat.get("id")
+    title = html.escape(str(chat.get("title") or "گروه بدون نام"))
+    member = None
+    check_note = "وضعیت مجوزها از طریق بله قابل بررسی نبود؛ دسترسی‌ها را در تنظیمات گروه کنترل کنید."
+    try:
+        bot_id = str(TOKEN).split(":", 1)[0].strip()
+        if bot_id.isdigit():
+            member = bot.get_chat_member(chat_id, int(bot_id))
+            status = member.get("status") or member.get("role") or ""
+            if isinstance(status, dict):
+                status = status.get("status") or status.get("name") or ""
+            check_note = "وضعیت ربات: " + html.escape(str(status or "نامشخص"))
+    except Exception:
+        log.info("Could not verify bot permissions for group setup", exc_info=True)
+
+    requirements = (
+        ("can_delete_messages", "حذف پیام‌های متخلف"),
+        ("can_restrict_members", "سکوت و محدودسازی اعضا"),
+        ("can_invite_users", "مدیریت دعوت اعضا"),
+        ("can_pin_messages", "سنجاق پیام‌ها"),
+        ("can_change_info", "تغییر اطلاعات گروه"),
+    )
+    if isinstance(member, dict):
+        permission_lines = [
+            ("🟢" if member.get(key) else "🔴") + " " + label
+            for key, label in requirements
+        ]
+        role = member.get("status") or member.get("role") or ""
+        if isinstance(role, dict):
+            role = role.get("status") or role.get("name") or ""
+        is_admin = str(role).casefold().split(".")[-1] in ("creator", "owner", "administrator", "admin")
+        admin_line = "🟢 ربات مدیر گروه است" if is_admin else "🔴 ربات هنوز مدیر گروه نیست"
+    else:
+        permission_lines = ["⚪ " + label + " — بررسی‌نشده" for _, label in requirements]
+        admin_line = "⚪ نقش مدیریتی ربات بررسی نشده است"
+
+    return (
+        "<b>🚀 راه‌اندازی حرفه‌ای مسیح گارد</b>\\n"
+        "━━━━━━━━━━━━━━━━━━\\n"
+        f"👥 <b>گروه:</b> {title}\\n"
+        f"🤖 {admin_line}\\n"
+        f"🔎 {check_note}\\n\\n"
+        "<b>۱. دسترسی‌های پیشنهادی ربات</b>\\n"
+        + "\\n".join(permission_lines)
+        + "\\n\\n<b>۲. تنظیمات اولیه</b>\\n"
+        "• دریافت پیام‌های اعضا را در تنظیمات حریم خصوصی ربات فعال کنید.\\n"
+        "• برای خوشامدگویی و آمار، اجازه دریافت پیام‌های عادی گروه را بدهید.\\n"
+        "• محافظ حذف پیام به مجوز حذف پیام نیاز دارد.\\n"
+        "• سکوت و مسدودسازی به مجوز محدودسازی اعضا نیاز دارد.\\n"
+        "• برای مدیریت لینک دعوت، مجوز دعوت را فعال کنید.\\n\\n"
+        "<b>۳. شروع پیکربندی</b>\\n"
+        "از دکمه‌های «محافظ محتوا»، «محافظ ورود» و «ابزار اعضا» تنظیمات هر بخش را جداگانه انجام دهید.\\n\\n"
+        "<b>نکته مهم:</b> علامت سبز فقط نتیجه بررسی فعلی API بله است. قابلیت‌ها پس از اعطای مجوز مربوط و آزمایش در همین گروه قابل استفاده‌اند."
+    )
+
+
 def _group_dashboard_text(bot, chat):
     """Build a truthful, per-group health and configuration summary."""
     from datetime import datetime, timezone, timedelta
@@ -385,7 +443,7 @@ def _panel_home_keyboard(bot, chat, sender):
         official_rows.append([{"text": "🛍️ گفت‌وگوی خصوصی پشتیبانی و درخواست اشتراک ویژه", "url": SELLER_PROFILE}])
     if role == "group_admin":
         rows = [
-            [{"text": "📊 داشبورد و سلامت گروه", "callback_data": "mg:group_dashboard"}],
+            [{"text": "📊 داشبورد و سلامت گروه", "callback_data": "mg:group_dashboard"}],\n            [{"text": "🚀 راه‌اندازی و بررسی دسترسی‌ها", "callback_data": "mg:group_setup"}],
             [{"text": "🛡️ مدیریت و تنظیمات همین گروه", "callback_data": "mg:group"}],
             [{"text": "🔞 محافظ محتوا و ضداسپم", "callback_data": "mg:moderation"}],
             [{"text": "🚪 محافظ ورود و عضویت", "callback_data": "mg:entry"}],
@@ -916,7 +974,7 @@ def handle_panel_callback(bot, callback):
             _save_panel_session(chat_id, message_id, history=history)
 
     privileged_group_sections = {
-        "group", "group_dashboard", "group_vip", "group_tools",
+        "group", "group_dashboard", "group_setup", "group_vip", "group_tools",
         "moderation", "entry", "mafia_start",
     }
     owner_only_sections = {
@@ -1180,7 +1238,7 @@ def handle_panel_callback(bot, callback):
                 "ربات باید مدیر کانال و دارای مجوزهای مربوط باشد."
             )
             show(body, PANEL_BACK_KEYBOARD, "HTML")
-    elif section == "group_dashboard":
+    elif section == "group_setup":\n        if chat.get("type") not in ("group", "supergroup"):\n            show("🔐 راه‌اندازی باید از پنل بازشده داخل همان گروه انجام شود.")\n        else:\n            show(\n                _group_setup_text(bot, chat),\n                {"inline_keyboard": [\n                    [{"text": "📊 مشاهده داشبورد گروه", "callback_data": "mg:group_dashboard"}],\n                    [{"text": "🔞 تنظیم محافظ محتوا", "callback_data": "mg:moderation"}],\n                    [{"text": "🚪 تنظیم محافظ ورود", "callback_data": "mg:entry"}],\n                    [{"text": "👥 تنظیم خوشامد و ابزار اعضا", "callback_data": "mg:group_tools"}],\n                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],\n                ]},\n                "HTML",\n            )\n    elif section == "group_dashboard":
         if chat.get("type") not in ("group", "supergroup"):
             show("🔐 داشبورد فقط از پنل بازشده داخل همان گروه قابل مشاهده است.")
         else:
