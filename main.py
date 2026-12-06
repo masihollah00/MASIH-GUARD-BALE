@@ -19,6 +19,7 @@ from database import (
     init_db, upsert_user, start_trial_once, access_status,
     grant_access, grant_group_access, log_action, connect,
     add_bot_admin, remove_bot_admin, is_bot_admin, list_bot_admins,
+    get_group_settings, set_group_settings,
     get_poll_offset, set_poll_offset,
 )
 from mafia_engine import (
@@ -962,9 +963,9 @@ def handle_panel_callback(bot, callback):
                 [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
             ])
             show(
-                "<b>🛡️ محافظ محتوای گروه | تنظیم زنده</b>\\n"
-                "روی هر گزینه بزن تا همان فیلتر روشن/خاموش شود.\\n"
-                "🟢 فعال | ⚪ خاموش\\n"
+                "<b>🛡️ محافظ محتوای گروه | تنظیم زنده</b>\n"
+                "روی هر گزینه بزن تا همان فیلتر روشن/خاموش شود.\n"
+                "🟢 فعال | ⚪ خاموش\n"
                 "تغییرات برای همین گروه ذخیره می‌شوند.",
                 {"inline_keyboard": rows},
                 "HTML",
