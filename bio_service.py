@@ -42,7 +42,7 @@ def handle_bio_request(bot, message):
     text = str(message.get("text") or "").strip()
     if chat_id is None:
         return False
-    match = re.fullmatch(r"(?:بیو|بیوگرافی)(?:\s+(کوتاه|متوسط|بلند))?", text)
+    match = re.fullmatch(r"(?:یه\s+|یک\s+)?(?:بیو|بیوگرافی)(?:\s+(کوتاه|متوسط|بلند))?(?:\s+(?:بفرست|بده|ارسال کن))?", text)
     if not match:
         return False
     level = match.group(1) or "کوتاه"
