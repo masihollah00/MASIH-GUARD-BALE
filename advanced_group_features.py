@@ -313,19 +313,19 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     image = Image.new("RGB", (width, height), "#090D18")
     draw = ImageDraw.Draw(image)
     draw.rounded_rectangle((24, 24, width-24, height-24), radius=34, fill="#111A2B", outline="#39D8D0", width=3)
-    draw.text((width-65, 60), _shape("گزارش تحلیلی ۲۴ ساعت گروه"), font=_font(34, True), fill="#F4F7FF", anchor="ra")
+    draw.text((width-65, 60), _shape("گزارش روزانهٔ فعالیت گروه"), font=_font(34, True), fill="#F4F7FF", anchor="ra")
     draw.text((width-65, 116), _shape(str(title)[:48]), font=_font(26, True), fill="#48DED4", anchor="ra")
-    draw.text((width-65, 166), _shape(f"بازه گزارش: {report_date} | زمان‌بندی: ۰۰:۰۰"), font=_font(18), fill="#B9C5D8", anchor="ra")
+    draw.text((width-65, 166), _shape(f"بازهٔ گزارش: {report_date} | زمان ارسال: ۰۰:۰۰"), font=_font(18), fill="#B9C5D8", anchor="ra")
     cards = [
-        (55, 225, 390, 350, "پیام ثبت‌شده", f"{messages:,}", "#49DED4"),
-        (430, 225, 765, 350, "عضو فعال", f"{active_users:,}", "#B59BFF"),
-        (805, 225, 1145, 350, "ساعت اوج", f"{hourly.index(max(hourly)):02d}:00" if any(hourly) else "داده‌ای نیست", "#FFD27A"),
+        (55, 225, 390, 350, "تعداد پیام‌ها", f"{messages:,}", "#49DED4"),
+        (430, 225, 765, 350, "تعداد اعضای فعال", f"{active_users:,}", "#B59BFF"),
+        (805, 225, 1145, 350, "ساعت اوج فعالیت", f"{hourly.index(max(hourly)):02d}:00" if any(hourly) else "داده‌ای نیست", "#FFD27A"),
     ]
     for x1, y1, x2, y2, label, value, accent in cards:
         draw.rounded_rectangle((x1, y1, x2, y2), radius=22, fill="#18243A", outline=accent, width=2)
         draw.text((x2-22, y1+22), _shape(label), font=_font(19), fill="#C5D0E2", anchor="ra")
         draw.text((x2-22, y1+62), value, font=_font(35, True), fill=accent, anchor="ra")
-    draw.text((width-65, 382), _shape("سه عضو فعال‌تر در این بازه"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
+    draw.text((width-65, 382), _shape("سه عضو پُرفعال در این بازه"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
     if top_chatters:
         for index, member in enumerate(top_chatters):
             y = 418 + index * 38
@@ -335,8 +335,8 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
             draw.text((width-70, y), _shape(f"{index + 1}. {label}"), font=_font(17, True), fill="#DCE8F5", anchor="ra")
             draw.text((75, y), _shape(f"{int(member.get('messages') or 0):,} پیام"), font=_font(16), fill="#49DED4", anchor="la")
     else:
-        draw.text((width-70, 430), _shape("در این بازه هنوز پیام ثبت‌شده‌ای وجود ندارد."), font=_font(16), fill="#B9C5D8", anchor="ra")
-    draw.text((width-65, 548), _shape("توزیع پیام‌ها در ساعات شبانه‌روز"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
+        draw.text((width-70, 430), _shape("در این بازه پیامی ثبت نشده است."), font=_font(16), fill="#B9C5D8", anchor="ra")
+    draw.text((width-65, 548), _shape("توزیع پیام‌ها در طول شبانه‌روز"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
     chart_left, chart_top, chart_right, chart_bottom = 65, 585, 1135, 700
     draw.line((chart_left, chart_bottom, chart_right, chart_bottom), fill="#52627A", width=2)
     maximum = max(hourly) if hourly and max(hourly) > 0 else 1
@@ -348,7 +348,7 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
         draw.rounded_rectangle((x1, chart_bottom-bar_h, x2, chart_bottom), radius=5, fill="#38CFC8" if total else "#26364E")
         if hour % 3 == 0:
             draw.text(((x1+x2)//2, chart_bottom+9), f"{hour:02d}", font=_font(12), fill="#C5D0E2", anchor="ma")
-    draw.text((width-65, 735), _shape("آمار فقط از پیام‌هایی است که ربات دریافت و ثبت کرده است."), font=_font(15), fill="#9AAAC2", anchor="ra")
+    draw.text((width-65, 735), _shape("این آمار فقط بر پایهٔ پیام‌های دریافت‌شده و ثبت‌شده توسط ربات است."), font=_font(15), fill="#9AAAC2", anchor="ra")
     handle, path = tempfile.mkstemp(prefix="mg-daily-", suffix=".png")
     os.close(handle)
     image.save(path, format="PNG", optimize=True)
@@ -375,11 +375,11 @@ def send_daily_group_report(bot, chat_id, report_date=None, mark_sent=True):
             chat_id,
             path,
             caption=(
-                f"📊 <b>گزارش تحلیلی گروه {html.escape(title)}</b>\n"
-                f"بازه: {start_local:%Y/%m/%d %H:%M} تا {end_local:%Y/%m/%d %H:%M} به وقت تهران\n"
-                f"💬 پیام ثبت‌شده: <b>{messages:,}</b> | 👥 اعضای فعال ثبت‌شده: <b>{active_users:,}</b>\n"
-                + ("🏆 سه عضو فعال‌تر: " + "، ".join(f"{html.escape(item['name'])} ({item['messages']:,})" for item in top_chatters) + "\n" if top_chatters else "🏆 در این بازه عضو فعالی ثبت نشده است.\n")
-                + "این گزارش فقط بر اساس پیام‌های دریافت‌شده توسط ربات است."
+                f"📊 <b>گزارش روزانهٔ فعالیت گروه {html.escape(title)}</b>\n"
+                f"بازهٔ زمانی: {start_local:%Y/%m/%d %H:%M} تا {end_local:%Y/%m/%d %H:%M} (به وقت تهران)\n"
+                f"💬 تعداد پیام‌های ثبت‌شده: <b>{messages:,}</b> | 👥 تعداد اعضای فعال: <b>{active_users:,}</b>\n"
+                + ("🏆 سه عضو پُرفعال: " + "، ".join(f"{html.escape(item['name'])} ({item['messages']:,})" for item in top_chatters) + "\n" if top_chatters else "🏆 در این بازه عضو فعالی ثبت نشده است.\n")
+                + "این گزارش فقط بر پایهٔ پیام‌هایی است که ربات دریافت و ثبت کرده است."
             ),
             parse_mode="HTML",
         )
