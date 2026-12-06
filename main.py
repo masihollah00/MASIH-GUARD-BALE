@@ -317,7 +317,7 @@ def _group_vip_text(chat_id):
 
 START_MESSAGE_DEFAULT = (
     "سلام {name} گرامی! 👋\n"
-    "به <b>MASIH GUARD BALE</b> خوش آمدی.\n"
+    "به <b>MASIH GUARD BALE</b> خوش آمدید.\n"
     "📅 {weekday} | هفته {week} | {date}\n"
     "⏰ ساعت ورود: {time}\n"
     "🆔 شناسه: <code>{id}</code>\n"
@@ -379,7 +379,7 @@ def _panel_home_keyboard(bot, chat, sender):
     mini_row = [[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]]
     official_rows = [
         [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
-        [{"text": "✉️ پیوی سازنده و کدنویس", "url": CREATOR_PROFILE}],
+        [{"text": "✉️ گفت‌وگوی خصوصی سازنده و برنامه‌نویس", "url": CREATOR_PROFILE}],
     ]
     if SELLER_PROFILE:
         official_rows.append([{"text": "🛍️ گفت‌وگوی خصوصی پشتیبانی و درخواست اشتراک ویژه", "url": SELLER_PROFILE}])
@@ -422,7 +422,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "💎 امتیازها و اشتراک ویژه", "callback_data": "mg:diamonds"}, {"text": "🛍️ فهرست قابلیت‌های ویژه", "callback_data": "mg:vip_catalog"}],
             [{"text": "🎮 بازی‌ها و سرگرمی", "callback_data": "mg:games"}, {"text": "🧰 ابزارهای پیشرفته", "callback_data": "mg:tools"}],
             [{"text": "🤖 دستیار و هوش مصنوعی", "callback_data": "mg:assistant"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
-            [{"text": "📝 مدیریت متن‌های استارت و پیام‌ها", "callback_data": "mg:texts"}],
+            [{"text": "📝 مدیریت پیام آغازین و راهنما", "callback_data": "mg:texts"}],
             [{"text": "📜 گزارش عملیات مدیران", "callback_data": "mg:owner_logs"}],
             [{"text": "⚙️ تنظیمات ذخیره‌شده", "callback_data": "mg:owner_settings"}],
             [{"text": "🩺 سلامت و خطاهای سرویس", "callback_data": "mg:owner_services"}],
@@ -1052,7 +1052,7 @@ def handle_panel_callback(bot, callback):
         show(
             "پاسخ‌گوی داخلی MASIH GUARD\n━━━━━━━━━━━━━━━━━━\n"
             "این بخش از موتور پاسخ‌گوی خود ربات استفاده می‌کند و برای گفت‌وگوی پایه به کلید هوش مصنوعی نیاز ندارد.\n"
-            "در گفت‌وگوی خصوصی هر پیام متنی را بفرست؛ در گروه با «ربات ...»، @Masihgardbot یا ریپلای به پیام ربات صدایش کن.\n"
+            "در گفت‌وگوی خصوصی، پیام متنی خود را ارسال کنید؛ در گروه با نوشتن «ربات ...»، اشاره به @Masihgardbot یا پاسخ به یکی از پیام‌های ربات، آن را فراخوانی کنید.\n"
             "فرمان‌ها، راهنمای ربات، قابلیت‌های ثبت‌شده و پرسش‌های متداول پاسخ داده می‌شوند.\n"
             "دستیار هوش مصنوعی برای پاسخ‌گویی آزاد هنوز فعال نشده است؛ وضعیت قابلیت‌ها به‌صورت شفاف نمایش داده می‌شود."
         )
@@ -1099,7 +1099,7 @@ def handle_panel_callback(bot, callback):
         show(
             "مرکز بازی مافیا\n━━━━━━━━━━━━━━━━━━\n"
             "ظرفیت‌های ۶، ۸ و ۱۰ نفره، نقش خصوصی، شب، روز و رأی‌گیری.\n"
-            "بازیکنان برای دریافت نقش خصوصی باید قبلاً در پیوی ربات فرمان «شروع» را فرستاده باشند.\n"
+            "بازیکنان برای دریافت نقش محرمانه باید پیش از آغاز بازی، در گفت‌وگوی خصوصی ربات فرمان «شروع» را ارسال کرده باشند.\n"
             "این بازی صرفاً نقش‌آفرینی و رأی‌گیری دوستانه است؛ بدون شرط‌بندی و گروگذاری.",
             {"inline_keyboard": [
                 [{"text": "🎭 ساخت اتاق مافیا در همین گروه", "callback_data": "mg:mafia_start"}],
@@ -1227,17 +1227,17 @@ def handle_panel_callback(bot, callback):
             "━━━━━━━━━━━━━━━━━━\n"
             "<b>محافظت و کنترل اعضا</b>\n"
             "• قفل لینک، تبلیغات، توهین و محتوای نامناسب از بخش محافظ محتوای گروه\n"
-            "• سکوت، رفع سکوت، بن و اخراج با ریپلای روی پیام عضو\n"
-            "• پین و برداشتن پین پیام با ریپلای\n"
+            "• سکوت، رفع سکوت، مسدودسازی و اخراج با پاسخ به پیام عضو\n"
+            "• سنجاق و برداشتن سنجاق پیام با پاسخ به همان پیام\n"
             "\n<b>ابزارهای تکمیلی اعضا</b>\n"
             "• خوشامدگویی و خداحافظی خودکار با منشن عضو، نام گروه و ساعت ورود\n"
             "• متن اختصاصی هر گروه با «تنظیم خوشامد متن دلخواه»؛ متغیرها: {name}، {group}، {time} و {date}\n"
             "• آمار فعالیت ثبت‌شده گروه\n"
-            "• تگ اعضای فعال، اعضای ثبت‌شده، مدیران، مالک، عادی و تازه‌واردها\n"
+            "• اشاره به اعضای فعال، ثبت‌شده، مدیران، مالک، اعضای عادی و تازه‌واردها\n"
             "\n<b>فرمان‌های داخل گروه</b>\n"
             "• <code>پنل گروه</code> — بازکردن ابزارهای تکمیلی همین بخش\n"
             "• <code>آمار گروه</code> — مشاهده آمار\n"
-            "• روی پیام ریپلای کن: <code>سکوت ۱۰</code>، <code>رفع سکوت</code>، <code>بن</code>، <code>اخراج</code>، <code>پین</code>\n"
+            "• روی پیام عضو پاسخ بدهید و یکی از فرمان‌های <code>سکوت ۱۰</code>، <code>رفع سکوت</code>، <code>بن</code>، <code>اخراج</code> یا <code>پین</code> را ارسال کنید.\n"
             "\nاین قسمت فقط یکی از بخش‌های پنل اصلی است؛ سایر بخش‌های پنل در جای خود باقی هستند. "
             "تمام عملیات مدیریتی فقط برای مدیران و مالک همان گروه و با مجوزهای لازم ربات اجرا می‌شود."
         )
@@ -1477,7 +1477,7 @@ def handle_panel_callback(bot, callback):
                 "مدیریت مدیران ربات\n"
                 "افزودن مدیر با شناسه: «افزودن مدیر ربات شناسه»\n"
                 "حذف مدیر با شناسه: «حذف مدیر ربات شناسه»\n"
-                "همچنین می‌توانی روی پیام کاربر ریپلای کنی و «افزودن مدیر» یا «حذف مدیر» بفرستی.\n"
+                "همچنین می‌توانید روی پیام کاربر پاسخ بدهید و عبارت «افزودن مدیر» یا «حذف مدیر» را ارسال کنید.\n"
                 "فهرست مدیران: «فهرست مدیران»\n"
                 "فقط مالک اصلی مجاز به تغییر فهرست مدیران است."
             )
@@ -1727,7 +1727,7 @@ def handle_message(bot, message):
             reply = message.get("reply_to_message") or message.get("reply_to") or {}
             target_mid = reply.get("message_id") or reply.get("id")
             if target_mid is None:
-                bot.send_message(chat_id, "برای حذف، ویرایش، پین یا برداشتن پین، ابتدا روی پیام موردنظر ریپلای کن.")
+                bot.send_message(chat_id, "برای حذف، ویرایش، سنجاق یا برداشتن سنجاق، ابتدا به پیام موردنظر پاسخ بدهید.")
                 return
             bot_id = str(TOKEN).split(":", 1)[0].strip()
             bot_member = None
@@ -1754,7 +1754,7 @@ def handle_message(bot, message):
                         return
                     target_sender = reply.get("from") or reply.get("from_user") or reply.get("sender") or {}
                     if str(target_sender.get("id") or "") != bot_id:
-                        bot.send_message(chat_id, "برای ویرایش، باید روی پیامی که خود ربات فرستاده ریپلای کنی.")
+                        bot.send_message(chat_id, "برای ویرایش، باید به پیامی پاسخ بدهید که خود ربات ارسال کرده است.")
                         return
                     bot.edit_message_text(chat_id, target_mid, inline_edit)
                     bot.send_message(chat_id, "✏️ متن پیام ربات ویرایش شد.")
@@ -1838,12 +1838,12 @@ def handle_message(bot, message):
                     log_action(uid, "start_text_updated", str(len(template)))
                 except Exception:
                     log.exception("Could not save start message template")
-                    bot.send_message(chat_id, "⚠️ ذخیره متن استارت انجام نشد؛ دیتابیس را بررسی کن.")
+                    bot.send_message(chat_id, "⚠️ ذخیره پیام آغازین انجام نشد؛ لطفاً وضعیت پایگاه داده را بررسی کنید.")
             return
         if lowered in ("استارت پیش‌فرض", "استارت پیشفرض"):
             try:
                 _set_runtime_setting("start_text", START_MESSAGE_DEFAULT)
-                bot.send_message(chat_id, "✅ متن استارت به نسخه پیش‌فرض برگشت.")
+                bot.send_message(chat_id, "✅ پیام آغازین به متن پیش‌فرض بازگردانده شد.")
             except Exception:
                 log.exception("Could not reset start message template")
                 bot.send_message(chat_id, "⚠️ بازنشانی پیام آغازین انجام نشد.")
