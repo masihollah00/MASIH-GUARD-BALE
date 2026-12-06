@@ -1627,13 +1627,15 @@ def handle_message(bot, message):
         inline_send = None
         inline_edit = None
         inline_delete = lowered in ("حذف", "حذف پیام", "پاک کن", "پاک کردن پیام")
+        inline_pin = lowered in ("پین", "سنجاق", "/pin")
+        inline_unpin = lowered in ("برداشتن پین", "حذف پین", "برداشتن سنجاق", "/unpin")
         if text.startswith("ارسال متن "):
             inline_send = text[len("ارسال متن "):]
         elif text.startswith("ویرایش متن "):
             inline_edit = text[len("ویرایش متن "):]
         elif text.startswith("تغییر متن "):
             inline_edit = text[len("تغییر متن "):]
-        if inline_send is not None or inline_edit is not None or inline_delete:
+        if inline_send is not None or inline_edit is not None or inline_delete or inline_pin or inline_unpin:
             if is_group_admin(bot, chat_id, uid) is not True:
                 bot.send_message(chat_id, "⛔ این عملیات فقط برای مدیر تأییدشده همین گروه است.")
                 return
@@ -1651,7 +1653,7 @@ def handle_message(bot, message):
             reply = message.get("reply_to_message") or message.get("reply_to") or {}
             target_mid = reply.get("message_id") or reply.get("id")
             if target_mid is None:
-                bot.send_message(chat_id, "برای حذف یا ویرایش، ابتدا روی پیام موردنظر ریپلای کن.")
+                bot.send_message(chat_id, "برای حذف، ویرایش، پین یا برداشتن پین، ابتدا روی پیام موردنظر ریپلای کن.")
                 return
             bot_id = str(TOKEN).split(":", 1)[0].strip()
             bot_member = None
@@ -1666,6 +1668,12 @@ def handle_message(bot, message):
                 if inline_delete:
                     bot.delete_message(chat_id, target_mid)
                     bot.send_message(chat_id, "🗑 پیام موردنظر حذف شد.")
+                elif inline_pin:
+                    bot.pin_chat_message(chat_id, target_mid, disable_notification=True)
+                    bot.send_message(chat_id, "📌 پیام موردنظر سنجاق شد.")
+                elif inline_unpin:
+                    bot.unpin_chat_message(chat_id, target_mid)
+                    bot.send_message(chat_id, "📌 سنجاق پیام برداشته شد.")
                 else:
                     if not inline_edit.strip():
                         bot.send_message(chat_id, "متن جدید خالی است. نمونه: «ویرایش متن متن اصلاح‌شده»")
