@@ -54,6 +54,7 @@ class PanelNavigationTests(unittest.TestCase):
         main.PANEL_MESSAGE_SECTIONS.clear()
         main.PANEL_MESSAGE_OWNERS.clear()
         main.PANEL_AUX_MESSAGE_IDS.clear()
+        main.PANEL_SESSIONS.clear()
         with main.connect() as db:
             db.execute("DELETE FROM settings WHERE key LIKE 'panel_%'")
         self._aux_loader_patcher = patch(
@@ -192,23 +193,24 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertNotIn("12345", main.PANEL_AUX_MESSAGE_IDS)
         self.assertEqual(bot.sent, [])
 
-    def test_panel_button_reuses_existing_root_message(self):
+    def test_each_panel_request_creates_an_independent_interactive_message(self):
         main.PANEL_MESSAGE_IDS.clear()
         main.PANEL_MESSAGE_SECTIONS.clear()
         main.PANEL_MESSAGE_OWNERS.clear()
         bot = FakeBot()
 
-        with patch("main._panel_role", return_value="owner"):
+        with patch("main._panel_role", return_value="public"):
             main.send_public_panel(bot, 12345, 12345, chat={"id": 12345, "type": "private"}, sender={"id": 12345})
             first_id = main.PANEL_MESSAGE_IDS["12345"]
             main.send_public_panel(bot, 12345, 12345, chat={"id": 12345, "type": "private"}, sender={"id": 12345})
+            second_id = main.PANEL_MESSAGE_IDS["12345"]
 
-        self.assertEqual(len(bot.sent), 1)
-        self.assertEqual(len(bot.edits), 1)
-        self.assertEqual(bot.edits[0][1], first_id)
+        self.assertEqual(len(bot.sent), 2)
+        self.assertEqual(bot.edits, [])
+        self.assertNotEqual(first_id, second_id)
+        self.assertEqual(main._load_panel_session(12345, first_id)["controller_id"], "12345")
+        self.assertEqual(main._load_panel_session(12345, second_id)["controller_id"], "12345")
         self.assertEqual(bot.deleted, [])
-        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], first_id)
-        self.assertEqual(main.PANEL_MESSAGE_OWNERS["12345"], "12345")
 
 
     def test_section_navigation_and_back_edit_the_same_root_message(self):
@@ -277,21 +279,25 @@ class PanelNavigationTests(unittest.TestCase):
         markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
         self.assertEqual(markup[0][0]["callback_data"], "mg:back")
 
-    def test_existing_panel_is_edited_instead_of_deleted_and_reposted(self):
-        main.PANEL_MESSAGE_IDS.clear()
-        main.PANEL_MESSAGE_SECTIONS.clear()
-        main.PANEL_MESSAGE_IDS["12345"] = 77
-        main.PANEL_MESSAGE_SECTIONS["12345"] = "assistant"
+    def test_new_panel_does_not_invalidate_an_older_panel(self):
         bot = FakeBot()
-
-        with patch("main._panel_role", return_value="owner"):
+        with patch("main._panel_role", return_value="public"):
             main.send_public_panel(bot, 12345, 12345, chat={"id": 12345, "type": "private"}, sender={"id": 12345})
+            first_id = main.PANEL_MESSAGE_IDS["12345"]
+            main.send_public_panel(bot, 12345, 12345, chat={"id": 12345, "type": "private"}, sender={"id": 12345})
+            second_id = main.PANEL_MESSAGE_IDS["12345"]
 
-        self.assertEqual(bot.deleted, [])
-        self.assertEqual(bot.sent, [])
-        self.assertEqual(len(bot.edits), 1)
-        self.assertEqual(bot.edits[0][1], 77)
-        self.assertEqual(main.PANEL_MESSAGE_IDS["12345"], 77)
+        for message_id in (first_id, second_id):
+            callback = {
+                "id": "panel-" + str(message_id),
+                "data": "mg:assistant",
+                "from": {"id": 12345},
+                "message": {"message_id": message_id, "chat": {"id": 12345, "type": "private"}},
+            }
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+
+        self.assertEqual([edit[1] for edit in bot.edits], [first_id, second_id])
+        self.assertEqual(bot.sent and len(bot.sent), 2)
 
     def test_private_ordinary_chat_gets_assistant_reply_without_trial(self):
         bot = FakeBot()
@@ -346,7 +352,7 @@ class PanelNavigationTests(unittest.TestCase):
         self.assertTrue(any("🎮" in label for label in labels))
         self.assertTrue(any("👑" in label for label in labels))
 
-    def test_bare_panel_request_is_ignored_for_ordinary_group_member(self):
+    def test_bare_panel_request_is_available_to_ordinary_group_member(self):
         bot = FakeBot()
         message = {
             "text": "پنل",
@@ -355,7 +361,7 @@ class PanelNavigationTests(unittest.TestCase):
         }
         with patch("main.upsert_user"), patch("main.send_public_panel") as public_panel, patch("main._panel_request_allowed", return_value=False):
             main.handle_message(bot, message)
-        public_panel.assert_not_called()
+        public_panel.assert_called_once()
         self.assertEqual(bot.sent, [])
 
     def test_group_admin_can_open_panel_without_group_subscription(self):
