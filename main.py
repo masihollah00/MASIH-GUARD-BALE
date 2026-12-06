@@ -1239,7 +1239,22 @@ def handle_panel_callback(bot, callback):
                 "ربات باید مدیر کانال و دارای مجوزهای مربوط باشد."
             )
             show(body, PANEL_BACK_KEYBOARD, "HTML")
-    elif section == "group_setup":\n        if chat.get("type") not in ("group", "supergroup"):\n            show("🔐 راه‌اندازی باید از پنل بازشده داخل همان گروه انجام شود.")\n        else:\n            show(\n                _group_setup_text(bot, chat),\n                {"inline_keyboard": [\n                    [{"text": "📊 مشاهده داشبورد گروه", "callback_data": "mg:group_dashboard"}],\n                    [{"text": "🔞 تنظیم محافظ محتوا", "callback_data": "mg:moderation"}],\n                    [{"text": "🚪 تنظیم محافظ ورود", "callback_data": "mg:entry"}],\n                    [{"text": "👥 تنظیم خوشامد و ابزار اعضا", "callback_data": "mg:group_tools"}],\n                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],\n                ]},\n                "HTML",\n            )\n    elif section == "group_dashboard":
+    elif section == "group_setup":
+        if chat.get("type") not in ("group", "supergroup"):
+            show("🔐 راه‌اندازی باید از پنل بازشده داخل همان گروه انجام شود.")
+        else:
+            show(
+                _group_setup_text(bot, chat),
+                {"inline_keyboard": [
+                    [{"text": "📊 مشاهده داشبورد گروه", "callback_data": "mg:group_dashboard"}],
+                    [{"text": "🔞 تنظیم محافظ محتوا", "callback_data": "mg:moderation"}],
+                    [{"text": "🚪 تنظیم محافظ ورود", "callback_data": "mg:entry"}],
+                    [{"text": "👥 تنظیم خوشامد و ابزار اعضا", "callback_data": "mg:group_tools"}],
+                    [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+                ]},
+                "HTML",
+            )
+    elif section == "group_dashboard":
         if chat.get("type") not in ("group", "supergroup"):
             show("🔐 داشبورد فقط از پنل بازشده داخل همان گروه قابل مشاهده است.")
         else:
