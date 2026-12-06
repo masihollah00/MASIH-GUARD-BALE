@@ -35,6 +35,7 @@ from media_service import handle_callback as handle_media_callback, handle_messa
 from channel_service import handle_channel_post, owner_channel_command
 from bot_responder import extract_addressed_text, reply_for_text
 from group_controls import handle_group_control_message
+from vip_security_service import handle_vip_filter_command
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
@@ -1862,6 +1863,16 @@ def handle_message(bot, message):
 
     # Natural-language group settings are handled before content locks so
     # administrators can always unlock a group or change its title.
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_vip_filter_command(bot, message):
+                log_action(uid, "vip_custom_filter", text[:180])
+                return
+        except Exception:
+            log.exception("VIP custom filter command failed")
+            bot.send_message(chat_id, "⚠️ تنظیم فیلتر سفارشی انجام نشد. جزئیات خطا در لاگ سرور ثبت شد.")
+            return
+
     if chat.get("type") in ("group", "supergroup"):
         try:
             if handle_group_control_message(bot, message):
