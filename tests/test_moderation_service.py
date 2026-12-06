@@ -34,6 +34,12 @@ class ModerationTests(unittest.TestCase):
         self.assertFalse(moderation_service.moderate_group_content(self.bot,first))
         self.assertTrue(moderation_service.moderate_group_content(self.bot,second))
         self.assertIn((-800,2),self.bot.deleted)
+        notice = self.bot.sent[-1][1]
+        self.assertIn("『 <b>MASIH GUARD</b> 』", notice)
+        self.assertIn("مرکز هوشمند امنیت گروه", notice)
+        self.assertIn("پیام تکراری", notice)
+        self.assertIn("پیام متخلف با موفقیت حذف شد", notice)
+        self.assertIn("<code>1</code>", notice)
 
     def test_ordinary_buy_sell_discussion_is_not_auto_ad(self):
         message=self.msg(3,3,"در مورد خرید و فروش کتاب صحبت کنیم")
