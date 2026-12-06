@@ -61,6 +61,8 @@ def _write(chat_id, config):
 
 def custom_violation(chat_id, text):
     """Return the matching blocked phrase, unless an explicit allow phrase matches."""
+    if not group_vip_active(chat_id):
+        return None
     normalized = normalize_term(text)
     if not normalized:
         return None
@@ -180,7 +182,7 @@ def handle_vip_emergency_command(bot, message):
         set_group_settings(chat_id, settings)
     bot.send_message(
         chat_id,
-        "『 <b>محافظت اضطراری VIP</b> 』\\n"
+        "『 <b>محافظت اضطراری VIP</b> 』\n"
         + ("🛡️ <b>فعال است.</b> آستانه ضدفلود سخت‌گیرانه‌تر شده و محافظ‌های حساس تقویت شده‌اند." if enabled
            else "⏸ <b>غیرفعال است.</b> تنظیمات عادی گروه برقرار است."),
         parse_mode="HTML",
