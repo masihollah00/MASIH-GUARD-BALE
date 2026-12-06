@@ -335,6 +335,13 @@ def moderate_group_content(bot, message):
 
     raw_text = (message.get("text") or message.get("caption") or "").strip()
     normalized = "" if raw_text.startswith("/") else _norm(raw_text)
+    if reason is None and raw_text and not raw_text.startswith("/"):
+        try:
+            from vip_security_service import custom_violation
+            if custom_violation(chat.get("id"), raw_text):
+                reason = "custom_term"
+        except Exception:
+            _LOGGER.exception("VIP custom phrase filter unavailable")
     if reason is None:
         reason = detect_violation(message, flags)
 
