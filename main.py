@@ -1141,7 +1141,7 @@ def handle_panel_callback(bot, callback):
                     return True
                 settings["moderation_filters"] = dict(flags)
                 set_group_settings(chat_id, settings)
-                log_action(uid, "panel_moderation_toggle", f"{chat_id}:{action}:{key}")
+                log_action(uid, "panel_moderation_toggle", f"chat_id={chat_id}; {action}:{key}")
             rows = []
             for key, meta in RULES.items():
                 state = flags.get(key, True)
@@ -1856,7 +1856,7 @@ def handle_message(bot, message):
     if chat.get("type") in ("group", "supergroup"):
         try:
             if handle_alias_admin_command(bot, message):
-                log_action(uid, "custom_moderation_alias", text[:150])
+                log_action(uid, "custom_moderation_alias", f"chat_id={chat_id}; {text[:150]}")
                 return
         except Exception:
             log.exception("Custom moderation alias configuration failed")
@@ -1866,7 +1866,7 @@ def handle_message(bot, message):
     if chat.get("type") in ("group", "supergroup"):
         try:
             if handle_origin_message(bot, message, is_group_admin):
-                log_action(uid, "group_origin_registry", text[:80])
+                log_action(uid, "group_origin_registry", f"chat_id={chat_id}; {text[:80]}")
                 return
         except Exception:
             log.exception("Group origin registry failed")
@@ -1876,7 +1876,7 @@ def handle_message(bot, message):
     if chat.get("type") in ("group", "supergroup"):
         try:
             if handle_vip_analytics_command(bot, message):
-                log_action(uid, "vip_analytics", text[:180])
+                log_action(uid, "vip_analytics", f"chat_id={chat_id}; {text[:180]}")
                 return
         except Exception:
             log.exception("VIP analytics command dispatch failed")
@@ -1888,10 +1888,10 @@ def handle_message(bot, message):
     if chat.get("type") in ("group", "supergroup"):
         try:
             if handle_vip_emergency_command(bot, message):
-                log_action(uid, "vip_emergency_mode", text[:180])
+                log_action(uid, "vip_emergency_mode", f"chat_id={chat_id}; {text[:180]}")
                 return
             if handle_vip_filter_command(bot, message):
-                log_action(uid, "vip_custom_filter", text[:180])
+                log_action(uid, "vip_custom_filter", f"chat_id={chat_id}; {text[:180]}")
                 return
         except Exception:
             log.exception("VIP custom filter command failed")
@@ -1901,7 +1901,7 @@ def handle_message(bot, message):
     if chat.get("type") in ("group", "supergroup"):
         try:
             if handle_group_control_message(bot, message):
-                log_action(uid, "group_control", text[:180])
+                log_action(uid, "group_control", f"chat_id={chat_id}; {text[:180]}")
                 return
         except Exception:
             log.exception("Group lock/title command failed")
@@ -1981,14 +1981,14 @@ def handle_message(bot, message):
     if chat.get("type") in ("group", "supergroup"):
         try:
             if handle_group_tools_message(bot, message):
-                log_action(uid, "group_tools_command", text[:150])
+                log_action(uid, "group_tools_command", f"chat_id={chat_id}; {text[:150]}")
                 return
         except Exception:
             log.exception("Group tools command failed")
 
     # Strict group content filter runs before normal commands and message handling.
     if moderate_group_content(bot, message):
-        log_action(uid, "content_moderation", "deleted inappropriate, advertising or duplicate message")
+        log_action(uid, "content_moderation", f"chat_id={chat_id}; deleted inappropriate, advertising or duplicate message")
         return
 
     if text.startswith("/start"):
@@ -2261,15 +2261,15 @@ def handle_message(bot, message):
         return
 
     if handle_group_message(bot, message):
-        log_action(uid, "group_command", text[:150])
+        log_action(uid, "group_command", f"chat_id={chat_id}; {text[:150]}")
         return
 
     if chat.get("type") in ("group", "supergroup"):
         if handle_group_access_admin_command(bot, message):
-            log_action(uid, "group_entry_setting", text[:150])
+            log_action(uid, "group_entry_setting", f"chat_id={chat_id}; {text[:150]}")
             return
         if check_member_access(bot, message):
-            log_action(uid, "group_entry_requirement", "join or invite requirement")
+            log_action(uid, "group_entry_requirement", f"chat_id={chat_id}; join or invite requirement")
             return
         if text.casefold() in {"مینی اپ", "مینی‌اپ", "بازکردن مینی اپ", "مرکز بازی"} or text.startswith("/miniapp"):
             if not MINI_APP_URL:
