@@ -1546,7 +1546,8 @@ def handle_message(bot, message):
     # This keeps the main panel reachable even when group tools also have shortcuts.
     panel_request = bool(re.fullmatch(
         r"(?:پنل|پنل(?:\s+(?:گروه|مدیریت|ربات))?|منو|منوی ربات|menu|bot)"
-        r"(?:\s+(?:بده|بیار|باز کن|بازش کن|نمایش بده))?",
+        r"(?:\s+(?:رو|را))?"
+        r"(?:\s+(?:بده|بیار بالا|بیار|باز کن|بازش کن|نمایش بده|بالا))?",
         lowered,
     ))
     if panel_request:
