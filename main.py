@@ -193,6 +193,13 @@ def _panel_role(bot, chat, sender):
 
 
 def _panel_home_text(role):
+    if role == "owner":
+        return (
+            "<b>👑 MASIH GUARD | مرکز فرماندهی مالک</b>\\n"
+            "━━━━━━━━━━━━━━━━━━━━\\n"
+            "داشبورد مدیریت ربات، گروه‌ها، کاربران، کانال، اشتراک‌ها و گزارش‌های سامانه.\\n"
+            "『 Masih Hackring 』"
+        )
     if role == "group_admin":
         return (
             "<b>🛡️ MASIH GUARD | پنل اختصاصی مدیر گروه</b>\n"
@@ -259,7 +266,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "📜 گزارش عملیات مدیران", "callback_data": "mg:owner_logs"}],
             [{"text": "⚙️ تنظیمات ذخیره‌شده", "callback_data": "mg:owner_settings"}],
             [{"text": "🩺 سلامت و خطاهای سرویس", "callback_data": "mg:owner_services"}],
-            [{"text": "🔎 جست‌وجو و راهنمای امکانات", "callback_data": "mg:commands"}],
+            [{"text": "📚 راهنمای امکانات و فهرست فرمان‌ها", "callback_data": "mg:commands"}],
         ]
     else:
         return PANEL_INLINE_KEYBOARD
