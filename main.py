@@ -1848,7 +1848,7 @@ def handle_message(bot, message):
         return
 
     try:
-        if handle_admin_center_message(bot, message):
+        if handle_admin_center_message(bot, message, ask_ai):
             return
     except Exception:
         log.exception("Admin center command failed")
