@@ -878,7 +878,7 @@ def handle_panel_callback(bot, callback):
     if controller_id is None or str(uid) != str(controller_id):
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "کنترل این پنل فقط برای کاربری مجاز است که آن را باز کرده است.", show_alert=True)
+                bot.answer_callback(callback_id, "فقط کاربری که این پنل را باز کرده است، مجاز به کنترل آن است.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -992,7 +992,7 @@ def handle_panel_callback(bot, callback):
             ).fetchall()
         if not rows:
             show(
-                "📂 هنوز هیچ گروهی در فهرست گروه‌های ثبت‌شده ربات وجود ندارد.\n"
+                "📂 هنوز گروهی در فهرست گروه‌های ثبت‌شده ربات وجود ندارد.\n"
                 "پس از حضور ربات در گروه و دریافت نخستین پیام، گروه به‌صورت خودکار ثبت می‌شود.",
                 PANEL_BACK_KEYBOARD,
             )
