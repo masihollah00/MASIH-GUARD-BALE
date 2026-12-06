@@ -73,8 +73,8 @@ class AdminCenterTests(unittest.TestCase):
     def test_owner_can_open_multi_group_center(self):
         with database.connect() as db:
             db.execute(
-                "INSERT INTO groups(chat_id,title,owner_id,settings_json,created_at) VALUES(?,?,?,?,?)",
-                ("-100", "Test Group", "7", "{}", "2026-12-07T00:00:00+00:00"),
+                "UPDATE groups SET title=?,owner_id=? WHERE chat_id=?",
+                ("Test Group", "7", "-100"),
             )
         message = {
             "chat": {"id": 7, "type": "private"},
