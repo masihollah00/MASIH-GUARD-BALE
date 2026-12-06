@@ -237,6 +237,7 @@ def _group_dashboard_text(bot, chat):
         log.exception("Could not load group dashboard activity metrics")
     bot_status = "نامشخص"
     bot_is_admin = False
+    bot_member = None
     try:
         bot_id = str(TOKEN).split(":", 1)[0].strip()
         if bot_id.isdigit():
@@ -249,6 +250,18 @@ def _group_dashboard_text(bot, chat):
     except Exception:
         log.info("Could not verify bot role for group dashboard", exc_info=True)
     bot_line = "🟢 مدیر گروه" if bot_is_admin else ("🟠 وضعیت ربات قابل بررسی نیست" if bot_status == "نامشخص" else "🔴 ربات مدیر گروه نیست")
+    permissions = {
+        "can_delete_messages": "حذف پیام",
+        "can_restrict_members": "سکوت و مسدودسازی اعضا",
+        "can_invite_users": "مدیریت دعوت",
+        "can_pin_messages": "سنجاق پیام",
+        "can_change_info": "تغییر اطلاعات گروه",
+    }
+    permission_lines = []
+    for key, label in permissions.items():
+        granted = bool((bot_member or {}).get(key)) if isinstance(bot_member, dict) else False
+        permission_lines.append(f"{'🟢' if granted else '🔴'} {label}")
+    permission_text = "\n".join(permission_lines) if bot_is_admin else "برای بررسی مجوزهای جزئی، ربات باید مدیر گروه باشد."
     return (
         "<b>📊 داشبورد مدیریتی گروه</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
@@ -258,11 +271,10 @@ def _group_dashboard_text(bot, chat):
         f"🛡️ <b>محافظ‌های فعال:</b> {enabled_count} از {len(RULES)}\n"
         f"👤 <b>اعضای مشاهده‌شده:</b> {member_count}\n"
         f"🟢 <b>فعال در ۷ روز اخیر:</b> {active_count}\n\n"
-        "<b>برای مدیریت کامل‌تر:</b>\n"
-        "• برای حذف خودکار پیام، مجوز حذف پیام بده.\n"
-        "• برای سکوت و بن، مجوز محدودسازی/مسدودسازی بده.\n"
-        "• برای خوشامد و گزارش، دریافت پیام‌های اعضا را در تنظیمات ربات مجاز کن.\n"
-        "• آمار فقط از زمان حضور و دریافت پیام توسط ربات محاسبه می‌شود."
+        "<b>بررسی مجوزهای ربات:</b>\n"
+        f"{permission_text}\n\n"
+        "<b>نکته:</b> برای خوشامد و آمار، دریافت پیام‌های اعضا را در تنظیمات ربات مجاز کن. "
+        "آمار فقط از زمان حضور و دریافت پیام توسط ربات محاسبه می‌شود."
     )
 
 
