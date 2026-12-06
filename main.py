@@ -193,13 +193,6 @@ def _panel_role(bot, chat, sender):
 
 
 def _panel_home_text(role):
-    if role == "owner":
-        return (
-            "<b>👑 MASIH GUARD | مرکز فرماندهی مالک</b>\\n"
-            "━━━━━━━━━━━━━━━━━━━━\\n"
-            "داشبورد مدیریت ربات، گروه‌ها، کاربران، کانال، اشتراک‌ها و گزارش‌های سامانه.\\n"
-            "『 Masih Hackring 』"
-        )
     if role == "group_admin":
         return (
             "<b>🛡️ MASIH GUARD | پنل اختصاصی مدیر گروه</b>\n"
@@ -682,7 +675,7 @@ def _panel_request_allowed(bot, chat, sender):
 
 
 def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
-    """Post the panel at the bottom on every request, then remove the previous copy."""
+    """Refresh the existing root panel instead of posting duplicate messages."""
     chat = chat or {"id": chat_id, "type": "private"}
     sender = sender or {"id": controller_id}
     role = _panel_role(bot, chat, sender)
@@ -691,9 +684,27 @@ def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
     home_text = _panel_home_text(role)
     home_keyboard = _panel_home_keyboard(bot, chat, sender)
     existing_id, _ = _load_panel_state(chat_id)
-    old_aux_id = _load_panel_aux_message(chat_id)
+    if existing_id is not None:
+        try:
+            bot.edit_message_text(
+                chat_id, existing_id, home_text,
+                parse_mode="HTML", reply_markup=home_keyboard,
+            )
+        except Exception:
+            log.warning("Could not refresh existing panel message %s", existing_id, exc_info=True)
+            return
+        _save_panel_state(chat_id, existing_id, "home")
+        _save_panel_owner(chat_id, controller_id)
+        _clear_panel_history(chat_id)
+        auxiliary_id = _load_panel_aux_message(chat_id)
+        if auxiliary_id is not None and str(auxiliary_id) != str(existing_id):
+            try:
+                bot.delete_message(chat_id, auxiliary_id)
+            except Exception:
+                log.debug("Could not remove old auxiliary panel message %s", auxiliary_id, exc_info=True)
+        _clear_panel_aux_message(chat_id)
+        return
 
-    # Send first so a temporary send failure never destroys the last working panel.
     result = bot.send_message(
         chat_id, home_text, parse_mode="HTML",
         reply_markup=home_keyboard,
@@ -704,22 +715,13 @@ def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
         if message_id is None and isinstance(result.get("message"), dict):
             message_id = result["message"].get("message_id")
     if message_id is None:
-        log.error("Bale sendMessage returned no message_id; previous panel was kept")
+        log.error("Bale sendMessage returned no message_id; panel state was not saved")
         return
-
     _save_panel_state(chat_id, message_id, "home")
     _save_panel_owner(chat_id, controller_id)
     _clear_panel_history(chat_id)
     _clear_panel_aux_message(chat_id)
 
-    # Remove the previous panel only after the new one has been posted.
-    for stale_id in (existing_id, old_aux_id):
-        if stale_id is None or str(stale_id) == str(message_id):
-            continue
-        try:
-            bot.delete_message(chat_id, stale_id)
-        except Exception:
-            log.debug("Could not remove previous panel message %s", stale_id, exc_info=True)
 
 def reject_non_controller_panel_callback(bot, callback):
     """Protect every interactive button attached to the active panel message."""
