@@ -426,7 +426,23 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "📚 راهنمای امکانات و فهرست فرمان‌ها", "callback_data": "mg:commands"}],
         ]
     else:
-        return PANEL_INLINE_KEYBOARD
+        rows = [
+            [{"text": "👤 حساب کاربری", "callback_data": "mg:account"},
+             {"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
+            [{"text": "✍️ سبک‌های نوشتاری", "callback_data": "mg:fonts"},
+             {"text": "🧰 ابزارهای کاربردی", "callback_data": "mg:tools"}],
+            [{"text": "🤖 گفت‌وگو با ربات", "callback_data": "mg:assistant"},
+             {"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}],
+            [{"text": "🔮 سرگرمی و فال", "callback_data": "mg:fortune"},
+             {"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
+            [{"text": "💎 الماس", "callback_data": "mg:diamonds"},
+             {"text": "👑 اشتراک ویژه", "callback_data": "mg:vip"}],
+            [{"text": "📊 بازار", "callback_data": "mg:market"},
+             {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
+            [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"},
+             {"text": "👑 فهرست امکانات ویژه", "callback_data": "mg:vip_catalog"}],
+            [{"text": "📋 فهرست فرمان‌های فارسی", "callback_data": "mg:commands"}],
+        ]
     return {"inline_keyboard": rows + mini_row + official_rows}
 
 HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
@@ -577,6 +593,55 @@ PANEL_MESSAGE_OWNERS = {}
 PANEL_AUX_MESSAGE_IDS = {}
 
 PANEL_HISTORY = {}
+PANEL_SESSIONS = {}
+
+
+def _load_panel_session(chat_id, message_id):
+    """Load navigation state bound to one exact panel message."""
+    key = f"{chat_id}:{message_id}"
+    if key in PANEL_SESSIONS:
+        return dict(PANEL_SESSIONS[key])
+    try:
+        import json
+        with connect() as db:
+            row = db.execute(
+                "SELECT value FROM settings WHERE key=?",
+                ("panel_session:" + key,),
+            ).fetchone()
+        session = json.loads(row["value"]) if row and row["value"] else {}
+        if not isinstance(session, dict):
+            session = {}
+        session.setdefault("section", "home")
+        session.setdefault("controller_id", None)
+        session.setdefault("history", [])
+        session["history"] = [str(x) for x in session["history"] if isinstance(x, str)][-30:]
+        PANEL_SESSIONS[key] = session
+        return dict(session)
+    except Exception:
+        log.exception("Could not load panel session")
+        return {}
+
+
+def _save_panel_session(chat_id, message_id, **updates):
+    """Persist independent state for each panel, so newer panels do not invalidate older ones."""
+    key = f"{chat_id}:{message_id}"
+    session = _load_panel_session(chat_id, message_id)
+    session.update(updates)
+    session.setdefault("section", "home")
+    session.setdefault("controller_id", None)
+    session.setdefault("history", [])
+    session["history"] = [str(x) for x in session["history"] if isinstance(x, str)][-30:]
+    PANEL_SESSIONS[key] = session
+    try:
+        import json
+        with connect() as db:
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES(?,?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                ("panel_session:" + key, json.dumps(session, ensure_ascii=False)),
+            )
+    except Exception:
+        log.exception("Could not persist panel session")
 
 
 def _load_panel_history(chat_id):
@@ -854,6 +919,11 @@ def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
         return
     _save_panel_state(chat_id, message_id, "home")
     _save_panel_owner(chat_id, controller_id)
+    _save_panel_session(
+        chat_id, message_id, section="home",
+        controller_id=str(controller_id) if controller_id is not None else None,
+        history=[],
+    )
     _clear_panel_history(chat_id)
     _clear_panel_aux_message(chat_id)
 
@@ -868,13 +938,19 @@ def reject_non_controller_panel_callback(bot, callback):
     uid = actor.get("id")
     if chat_id is None or message_id is None:
         return False
-    active_message_id, _ = _load_panel_state(chat_id)
-    active_aux_id = _load_panel_aux_message(chat_id)
-    is_active_panel_message = active_message_id is not None and str(active_message_id) == str(message_id)
-    is_active_aux_message = active_aux_id is not None and str(active_aux_id) == str(message_id)
-    if not (is_active_panel_message or is_active_aux_message):
-        return False
-    controller_id = _load_panel_owner(chat_id)
+    session = _load_panel_session(chat_id, message_id)
+    if not session:
+        active_message_id, _ = _load_panel_state(chat_id)
+        active_aux_id = _load_panel_aux_message(chat_id)
+        is_legacy_active = (
+            (active_message_id is not None and str(active_message_id) == str(message_id))
+            or (active_aux_id is not None and str(active_aux_id) == str(message_id))
+        )
+        if not is_legacy_active:
+            return False
+        controller_id = _load_panel_owner(chat_id)
+    else:
+        controller_id = session.get("controller_id")
     if controller_id is not None and uid is not None and str(uid) == str(controller_id):
         return False
     callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
@@ -909,15 +985,23 @@ def handle_panel_callback(bot, callback):
     is_operator = is_owner or is_bot_admin(uid)
 
     callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
-    stored_message_id, stored_section = _load_panel_state(chat_id)
+    session = _load_panel_session(chat_id, message_id) if message_id is not None else {}
     auxiliary_message_id = _load_panel_aux_message(chat_id)
-    is_main_panel_message = stored_message_id is not None and str(stored_message_id) == str(message_id)
+    if not session and message_id is not None:
+        legacy_message_id, legacy_section = _load_panel_state(chat_id)
+        if legacy_message_id is not None and str(legacy_message_id) == str(message_id):
+            session = {
+                "section": legacy_section or "home",
+                "controller_id": _load_panel_owner(chat_id),
+                "history": _load_panel_history(chat_id),
+            }
+            _save_panel_session(chat_id, message_id, **session)
     is_auxiliary_panel_message = auxiliary_message_id is not None and str(auxiliary_message_id) == str(message_id)
-    controller_id = _load_panel_owner(chat_id)
+    controller_id = session.get("controller_id") if session else None
     if (
         uid is None
         or message_id is None
-        or not (is_main_panel_message or is_auxiliary_panel_message)
+        or (not session and not is_auxiliary_panel_message)
     ):
         if callback_id:
             try:
@@ -936,6 +1020,9 @@ def handle_panel_callback(bot, callback):
 
     # Public panel navigation is allowed for the person who opened that panel.
     # Group controls and operator/owner sections remain permission-gated below.
+    stored_message_id = message_id
+    stored_section = session.get("section", "home")
+    history = list(session.get("history") or [])
     section = data.split(":", 1)[1]
     filter_action = None
     if section.startswith("toggle_filter:"):
@@ -946,36 +1033,44 @@ def handle_panel_callback(bot, callback):
         section = "moderation"
 
     # Back pops one page from this chat's persisted navigation history.
-    history = _load_panel_history(chat_id)
     if section == "back":
         section = history.pop() if history else "home"
-        _save_panel_history(chat_id, history)
+        _save_panel_session(chat_id, message_id, history=history)
     elif section == "home":
-        _clear_panel_history(chat_id)
+        history = []
+        _save_panel_session(chat_id, message_id, history=history)
     elif stored_section and stored_section != section:
         # Moving from a selected group to its list is parent navigation.
         if stored_section.startswith("pickgroup:") and section == "groups":
             if history:
                 history.pop()
-            _save_panel_history(chat_id, history)
+            _save_panel_session(chat_id, message_id, history=history)
         else:
             if not history or history[-1] != stored_section:
                 history.append(stored_section)
-            _save_panel_history(chat_id, history)
+            _save_panel_session(chat_id, message_id, history=history)
 
     privileged_group_sections = {
         "group", "group_dashboard", "group_vip", "group_tools",
         "moderation", "entry", "mafia_start",
     }
-    privileged_owner_sections = {
-        "owner", "owner_dashboard", "owner_users", "owner_admins",
-        "owner_logs", "owner_settings", "owner_services", "texts",
-        "channel", "groups",
+    owner_only_sections = {
+        "owner_dashboard", "owner_users", "owner_admins", "owner_logs",
+        "owner_settings", "owner_services", "owner_access", "owner_admin_help",
+        "texts", "channel", "groups",
     }
-    if (
-        (section in privileged_group_sections and not _panel_request_allowed(bot, chat, actor))
-        or (section in privileged_owner_sections and not is_operator)
-    ):
+    group_context = chat.get("type") in ("group", "supergroup")
+    group_access_denied = (
+        section in privileged_group_sections
+        and (
+            (group_context and not _panel_request_allowed(bot, chat, actor))
+            or (not group_context and not is_operator)
+        )
+    )
+    owner_access_denied = (
+        (section == "owner" or section == "owner_stats") and not is_operator
+    ) or (section in owner_only_sections and not is_owner)
+    if group_access_denied or owner_access_denied:
         if callback_id:
             try:
                 bot.answer_callback(callback_id, "برای این بخش دسترسی مدیریتی لازم است.", show_alert=True)
@@ -1008,6 +1103,7 @@ def handle_panel_callback(bot, callback):
         try:
             bot.edit_message_text(chat_id, stored_message_id, body, **kwargs)
             _save_panel_state(chat_id, stored_message_id, section)
+            _save_panel_session(chat_id, stored_message_id, section=section, history=history)
             # Clean up a detail message left behind by an older bot version,
             # but only after the root panel has been successfully updated.
             if auxiliary_message_id is not None and str(auxiliary_message_id) != str(stored_message_id):
