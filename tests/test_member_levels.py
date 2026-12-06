@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import database
 from group_tools_service import (
-    _level_snapshot, _level_text, _level_leaderboard,
+    _level_snapshot, _level_text, _level_leaderboard, _stats,
     record_group_activity, handle_group_tools_message,
 )
 
@@ -63,6 +63,25 @@ class MemberLevelTests(unittest.TestCase):
         self.assertLess(result.index("Second"), result.index("First"))
         self.assertIn("لِول <b>3</b>", result)
         self.assertIn("90 پیام", result)
+
+    @patch("group_tools_service._top_chatters", return_value=[
+        {"name": "Top Member", "messages": 42}
+    ])
+    @patch("group_tools_service._report_metrics", side_effect=[
+        (10, 2, [0] * 24), (70, 5, [0] * 24), (210, 8, [0] * 24)
+    ])
+    def test_group_dashboard_includes_daily_weekly_monthly_stats_and_ranking(self, _metrics, _top):
+        with database.connect() as db:
+            db.execute(
+                "INSERT INTO mg_group_members(chat_id,user_id,first_name,last_seen,message_count) VALUES(?,?,?,?,?)",
+                ("-100", "7", "Member", "2026-12-07T00:00:00+00:00", 90),
+            )
+        report = _stats("-100")
+        self.assertIn("۲۴ ساعت اخیر", report.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")))
+        self.assertIn("۷ روز اخیر", report.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")))
+        self.assertIn("۳۰ روز اخیر", report.translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹")))
+        self.assertIn("Top Member", report)
+        self.assertIn("42", report)
 
     def test_duplicate_bale_update_does_not_increment_level_progress_twice(self):
         message = {
