@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from miniapp_service import parse_game_launch, BASIC_GAME_COMMANDS, ADVANCED_GAME_COMMANDS, MAFIA_GAME_COMMANDS, MINES_GAME_COMMANDS
+from miniapp_service import parse_game_launch, BASIC_GAME_COMMANDS, ADVANCED_GAME_COMMANDS, MAFIA_GAME_COMMANDS, MINES_GAME_COMMANDS, ARCADE_GAME_IDS
 
 
 class MiniAppServiceTests(unittest.TestCase):
@@ -33,6 +33,11 @@ class MiniAppServiceTests(unittest.TestCase):
             json.dumps({"action": "launch_game", "game": "mafia"})
         )
         self.assertEqual((engine, command, parsed_id), ("mafia", "/mafia", "mafia"))
+        for game_id in ARCADE_GAME_IDS:
+            engine, command, parsed_id = parse_game_launch(
+                json.dumps({"action": "launch_game", "game": game_id})
+            )
+            self.assertEqual((engine, command, parsed_id), ("arcade", game_id, game_id))
 
     def test_rejects_unknown_action_and_game(self):
         with self.assertRaises(ValueError):
@@ -51,7 +56,7 @@ class MiniAppServiceTests(unittest.TestCase):
         html = page.read_text(encoding="utf-8")
         self.assertIn("https://tapi.bale.ai/miniapp.js?3", html)
         self.assertIn("sendData", html)
-        for game_id in list(BASIC_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS) + list(MINES_GAME_COMMANDS):
+        for game_id in list(BASIC_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS) + list(MINES_GAME_COMMANDS) + list(ARCADE_GAME_IDS):
             self.assertIn('id:"' + game_id + '"', html)
         # Mini App navigation and primary actions must be wired to handlers.
         for marker in (
