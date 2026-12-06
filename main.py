@@ -141,7 +141,7 @@ CREATOR_ID = "@masih_Hack"
 CREATOR_PROFILE = "https://ble.ir/masih_Hack"
 CREATOR_WEBSITE = "https://masihollah00.github.io/neon-portfolio/"
 # Configure this only after the actual Bale seller account is confirmed.
-SELLER_PROFILE = os.getenv("SELLER_PROFILE_URL", "").strip()
+SELLER_PROFILE = os.getenv("SELLER_PROFILE_URL", "").strip() or CREATOR_PROFILE
 BALE_BOT_USERNAME = "@Masihgardbot"
 PUBLIC_PANEL_KEYBOARD = {
     "keyboard": [[{"text": "پنل"}]],
