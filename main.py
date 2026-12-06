@@ -38,6 +38,7 @@ from group_controls import handle_group_control_message
 from vip_security_service import handle_vip_filter_command, handle_vip_emergency_command
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from admin_center_service import handle_admin_center_message
+from member_rewards_service import handle_member_rewards_message
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
 from support_service import init_support, handle_support_message, handle_support_callback, support_panel
@@ -1834,6 +1835,17 @@ def handle_message(bot, message):
         record_group_activity(bot, message)
     except Exception:
         log.exception("Group activity/welcome handler failed")
+
+    try:
+        if handle_member_rewards_message(bot, message):
+            return
+    except Exception:
+        log.exception("Member rewards handler failed")
+        try:
+            bot.send_message(chat_id, "⚠️ بخش افتخارات موقتاً با خطا روبه‌رو شد؛ جزئیات در گزارش سرور ثبت شد.")
+        except Exception:
+            pass
+        return
 
     try:
         if handle_admin_center_message(bot, message):
