@@ -74,6 +74,8 @@ class MemberLevelTests(unittest.TestCase):
         }
         record_group_activity(self.bot, message)
         record_group_activity(self.bot, message)
+        rapid_copy = dict(message, message_id=89)
+        record_group_activity(self.bot, rapid_copy)
         with database.connect() as db:
             row = db.execute(
                 "SELECT message_count FROM mg_group_members WHERE chat_id='-100' AND user_id='7'"
