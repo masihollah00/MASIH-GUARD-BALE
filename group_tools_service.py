@@ -47,7 +47,7 @@ def _welcome_html(chat, member, settings, message):
         "__MG_GROUP_ID__": html.escape(str(chat.get("id") or "نامشخص")),
     }
     template = str(settings.get("welcome_text") or
-        "👋 سلام {name}! به خانواده {group} خوش اومدی.\n"
+        "👋 سلام {name}! به جمع اعضای گروه {group} خوش آمدی.\n"
         "📅 {weekday} | هفته {week} | {date}\n"
         "⏰ ساعت ورود: {time}\n🆔 شناسه: {id}\n🌟 حضورت باعث خوشحالی ماست.")
     for key, token in (("name", "__MG_NAME__"), ("group", "__MG_GROUP__"),
@@ -84,7 +84,7 @@ def _goodbye_html(chat, member, settings, message):
         "__MG_ID__": html.escape(str(member_id or "نامشخص")),
     }
     template = str(settings.get("goodbye_text") or
-        "🚪 {name} از {group} خارج شد.\n📅 {weekday}، {date} | ⏰ {time}")
+        "🚪 {name} گروه {group} را ترک کرد.\n📅 {weekday}، {date} | ⏰ {time}")
     for key, token in (("name","__MG_NAME__"),("group","__MG_GROUP__"),
                        ("time","__MG_TIME__"),("date","__MG_DATE__"),
                        ("weekday","__MG_WEEKDAY__"),("week","__MG_WEEK__"),("id","__MG_ID__")):
@@ -150,14 +150,14 @@ def _send(bot, chat_id, text, keyboard=None):
 
 def _keyboard():
     return [
-        [{"text":"👋 خوشامدگویی روشن/خاموش","callback_data":"gt:welcome"},{"text":"🚪 خداحافظی روشن/خاموش","callback_data":"gt:goodbye"}],
-        [{"text":"✍️ متن خوشامد اختصاصی","callback_data":"gt:welcometext"},{"text":"🚪 متن خداحافظی","callback_data":"gt:goodbyetext"}],
-        [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📈 گزارش تصویری VIP","callback_data":"gt:report"}],
-        [{"text":"🔧 دستورات سفارشی","callback_data":"gt:aliases"},{"text":"📌 راهنمای پین","callback_data":"gt:pinhelp"}],
-        [{"text":"🏷️ تگ اعضای فعال","callback_data":"gt:tag:active"}],
-        [{"text":"🏷️ تگ همه اعضای ثبت‌شده","callback_data":"gt:tag:all"}],
-        [{"text":"🛡️ تگ مدیران","callback_data":"gt:tag:admins"},{"text":"👑 تگ مالک","callback_data":"gt:tag:owner"}],
-        [{"text":"👤 تگ اعضای عادی","callback_data":"gt:tag:regular"},{"text":"🆕 تگ تازه‌واردها","callback_data":"gt:tag:new"}]
+        [{"text":"👋 تنظیم وضعیت خوشامدگویی","callback_data":"gt:welcome"},{"text":"🚪 تنظیم وضعیت پیام خروج","callback_data":"gt:goodbye"}],
+        [{"text":"✍️ ویرایش پیام خوشامد","callback_data":"gt:welcometext"},{"text":"🚪 ویرایش پیام خروج","callback_data":"gt:goodbyetext"}],
+        [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📈 گزارش تصویری ویژه","callback_data":"gt:report"}],
+        [{"text":"🔧 فرمان‌های اختصاصی","callback_data":"gt:aliases"},{"text":"📌 راهنمای سنجاق پیام","callback_data":"gt:pinhelp"}],
+        [{"text":"🏷️ اشاره به اعضای فعال","callback_data":"gt:tag:active"}],
+        [{"text":"🏷️ اشاره به همه اعضای ثبت‌شده","callback_data":"gt:tag:all"}],
+        [{"text":"🛡️ اشاره به مدیران","callback_data":"gt:tag:admins"},{"text":"👑 اشاره به مالک گروه","callback_data":"gt:tag:owner"}],
+        [{"text":"👤 اشاره به اعضای عادی","callback_data":"gt:tag:regular"},{"text":"🆕 اشاره به تازه‌واردها","callback_data":"gt:tag:new"}]
     ]
 
 
