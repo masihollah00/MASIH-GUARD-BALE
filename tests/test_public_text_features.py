@@ -103,6 +103,11 @@ class PublicTextFeatureTests(unittest.TestCase):
                 {"chat": {"id": 123, "type": "group"}, "from": {"id": 456}, "text": command},
             ))
             self.assertEqual(len(bot.sent), 1)
+            word_count = len(bot.sent[0][1].split())
+            if "متوسط" in command:
+                self.assertGreaterEqual(word_count, 250)
+            if "بلند" in command:
+                self.assertGreaterEqual(word_count, 350)
 
 
 if __name__ == "__main__":
