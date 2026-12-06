@@ -35,6 +35,17 @@ class SupportServiceTests(unittest.TestCase):
         self.path_patch.stop()
         self.tmp.cleanup()
 
+    def test_support_panel_discloses_prices_and_manual_activation(self):
+        body, keyboard = support_service.support_panel()
+        self.assertIn("۳۰٬۰۰۰ تومان", body)
+        self.assertIn("۶۰٬۰۰۰ تومان", body)
+        self.assertIn("۹۰٬۰۰۰ تومان", body)
+        self.assertIn("به‌صورت دستی", body)
+        self.assertTrue(any(
+            button.get("callback_data") == "sp:new:vip"
+            for row in keyboard["inline_keyboard"] for button in row
+        ))
+
     def test_create_ticket_and_notify_owner(self):
         callback = {
             "id": "cb-1",
