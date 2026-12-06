@@ -198,7 +198,7 @@ def _panel_home_text(role):
         return (
             "<b>🛡️ MASIH GUARD | پنل اختصاصی مدیر گروه</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
-            "مدیریت همین گروه؛ دسترسی با بررسی مدیر بودن شما، مدیر بودن ربات و اشتراک فعال گروه تأیید شده است.\n"
+            "مدیریت همین گروه؛ دسترسی مدیر بودن شما تأیید شده است. برای اجرای بعضی عملیات، ربات باید مجوز لازم را داشته باشد.\n"
             "『 Masih Hackring 』"
         )
     if role == "bot_admin":
@@ -704,8 +704,12 @@ def _panel_group_subscription_active(chat_id):
 
 
 def _panel_request_allowed(bot, chat, sender):
-    """Robot operators can open the control panel; group admins need an active group,
-    confirmed bot-admin role, and confirmed admin role in that same group."""
+    """Allow robot operators or confirmed admins of this group to open its panel.
+
+    Subscription checks belong to paid actions, not to displaying the management
+    dashboard. Individual moderation actions still enforce the bot permissions
+    they need when executed.
+    """
     uid = sender.get("id")
     if uid is None:
         return False
@@ -718,18 +722,8 @@ def _panel_request_allowed(bot, chat, sender):
         return True
     if chat.get("type") not in ("group", "supergroup") or chat.get("id") is None:
         return False
-    chat_id = chat["id"]
     try:
-        if is_group_admin(bot, chat_id, uid) is not True:
-            return False
-        # Bale bot tokens use the bot's numeric ID before the colon.
-        bot_id = str(TOKEN).split(":", 1)[0].strip()
-        if not bot_id.isdigit():
-            return False
-        bot_member = bot.get_chat_member(chat_id, int(bot_id))
-        if not _panel_status_is_admin(bot_member):
-            return False
-        return _panel_group_subscription_active(chat_id)
+        return is_group_admin(bot, chat["id"], uid) is True
     except Exception:
         log.exception("Panel access verification failed closed")
         return False
