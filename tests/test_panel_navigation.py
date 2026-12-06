@@ -119,6 +119,34 @@ class PanelNavigationTests(unittest.TestCase):
         markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
         self.assertTrue(any(row[0]["callback_data"] == "mg:toggle_filter:link" and row[0]["text"].startswith("⚪") for row in markup))
 
+    def test_group_setup_panel_shows_live_permission_checklist(self):
+        bot = FakeBot()
+        bot.get_chat_member = lambda chat_id, user_id: {
+            "status": "administrator",
+            "can_delete_messages": True,
+            "can_restrict_members": True,
+            "can_invite_users": False,
+            "can_pin_messages": True,
+            "can_change_info": False,
+        }
+        callback = self.callback("group_setup", chat_type="supergroup", user_id=456)
+        callback["from"]["username"] = "group_manager"
+        main.PANEL_MESSAGE_OWNERS["12345"] = "456"
+        main._save_panel_session(12345, 77, controller_id="456")
+        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), \\
+             patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), \\
+             patch("main.is_group_admin", return_value=True):
+            handled = main.handle_panel_callback(bot, callback)
+
+        self.assertTrue(handled)
+        self.assertEqual(len(bot.edits), 1)
+        body = bot.edits[0][2]
+        self.assertIn("راه‌اندازی حرفه‌ای مسیح گارد", body)
+        self.assertIn("حذف پیام‌های متخلف", body)
+        self.assertIn("ربات مدیر گروه است", body)
+        self.assertIn("مدیریت دعوت اعضا", body)
+
+
     def test_group_tools_panel_uses_live_tool_callbacks(self):
         bot = FakeBot()
         callback = self.callback("group_tools", chat_type="supergroup")
