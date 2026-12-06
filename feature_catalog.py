@@ -1025,14 +1025,14 @@ FREE_FEATURES = (
 
 def free_panel_text():
     lines = [
-        "<b>🆓 پنل امکانات رایگان MASIH GUARD</b>",
+        "<b>🆓 فهرست امکانات رایگان مسیح گارد</b>",
         "━━━━━━━━━━━━━━━━━━",
-        "این امکانات در سورس فعلی وجود دارند؛ اجرای برخی عملیات به مجوز ربات و تنظیمات گروه وابسته است.",
+        "این امکانات در نسخه فعلی ثبت شده‌اند؛ اجرای برخی عملیات به مجوزهای ربات و تنظیمات گروه وابسته است.",
     ]
     lines.extend("🟢 " + item for item in FREE_FEATURES)
     lines += [
         "",
-        "<i>امکاناتی که به API یا کلید سرویس بیرونی نیاز دارند، فقط پس از تنظیم آن سرویس فعال می‌شوند.</i>",
+        "<i>قابلیت‌هایی که به سرویس بیرونی یا کلید دسترسی نیاز دارند، فقط پس از پیکربندی آن سرویس فعال می‌شوند.</i>",
     ]
     return "\n".join(lines)
 
@@ -1041,9 +1041,9 @@ def vip_page_text(page):
     start = page * 10
     entries = VIP_CATALOG[start:start + 10]
     lines = [
-        "<b>👑 کاتالوگ توسعه VIP | MASIH GUARD</b>",
+        "<b>👑 فهرست قابلیت‌های ویژه | مسیح گارد</b>",
         "━━━━━━━━━━━━━━━━━━",
-        "۲۰۰ قابلیت در ۱۰ بخش؛ وضعیت هر مورد جداگانه مشخص شده است. فقط قابلیت‌های متصل و آزموده‌شده فعال اعلام می‌شوند.",
+        "۲۰۰ قابلیت در ۱۰ بخش دسته‌بندی شده‌اند. وضعیت هر مورد جداگانه مشخص است و فقط قابلیت‌های واقعاً متصل و آزموده‌شده، فعال معرفی می‌شوند.",
         f"<b>صفحه {page + 1}/20 · قابلیت‌های {start + 1} تا {start + len(entries)}</b>",
     ]
     current = None
@@ -1061,10 +1061,10 @@ def vip_page_keyboard(page):
     page = max(0, min(19, int(page)))
     nav = []
     if page > 0:
-        nav.append({"text": "⬅️ قبلی", "callback_data": f"mg:vip_page:{page - 1}"})
+        nav.append({"text": "⬅️ صفحه قبل", "callback_data": f"mg:vip_page:{page - 1}"})
     if page < 19:
-        nav.append({"text": "بعدی ➡️", "callback_data": f"mg:vip_page:{page + 1}"})
+        nav.append({"text": "صفحه بعد ➡️", "callback_data": f"mg:vip_page:{page + 1}"})
     rows = [nav] if nav else []
-    rows.append([{"text": "🎧 درخواست قابلیت", "callback_data": "mg:support"}])
+    rows.append([{"text": "🎧 ثبت درخواست قابلیت", "callback_data": "mg:support"}])
     rows.append([{"text": "↩️ بازگشت", "callback_data": "mg:back"}])
     return {"inline_keyboard": rows}
