@@ -1058,9 +1058,9 @@ def handle_panel_callback(bot, callback):
         else:
             from group_tools_service import _keyboard as group_tools_keyboard
             show(
-                "<b>👥 ابزار اعضا، خوشامد و گزارش گروه</b>\\n"
-                "━━━━━━━━━━━━━━━━━━\\n"
-                "دکمه‌ها مستقیماً تنظیمات و ابزارهای واقعی همین گروه را اجرا می‌کنند.\\n"
+                "<b>👥 ابزار اعضا، خوشامد و گزارش گروه</b>\n"
+                "━━━━━━━━━━━━━━━━━━\n"
+                "دکمه‌ها مستقیماً تنظیمات و ابزارهای واقعی همین گروه را اجرا می‌کنند.\n"
                 "تگ اعضا فقط از فهرست اعضایی انجام می‌شود که ربات قبلاً مشاهده کرده است.",
                 {"inline_keyboard": group_tools_keyboard() + PANEL_BACK_KEYBOARD["inline_keyboard"]},
                 "HTML",
