@@ -60,7 +60,7 @@ def _save_flags(chat_id, flags):
     set_group_settings(chat_id, settings)
 
 def _status(flags):
-    lines = ["🛡️ <b>مرکز محافظت MASIH GUARD</b>","━━━━━━━━━━━━━━━━━━"]
+    lines = ["🛡️ <b>مرکز حفاظت گروه | مسیح گارد</b>","━━━━━━━━━━━━━━━━━━"]
     for key, meta in RULES.items():
         lines.append(f"{'🟢' if flags.get(key, True) else '⚪'} {html.escape(meta['label'])}: {'فعال' if flags.get(key, True) else 'خاموش'}")
     return "\n".join(lines)
@@ -78,20 +78,20 @@ def handle_group_control_message(bot, message):
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
-        _send(bot,chat_id,"⛔ فقط مدیر تأییدشده همین گروه می‌تواند تنظیمات محافظت را تغییر دهد.")
+        _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مدیر تأییدشده همین گروه مجاز است.")
         return True
     if title is not None:
         if not title:
-            _send(bot,chat_id,"✏️ نمونه: <code>اسم گروه رو عوض کن به گروه دوستان</code>")
+            _send(bot,chat_id,"✏️ نمونه فرمان: <code>اسم گروه رو عوض کن به گروه دوستان</code>")
             return True
         if len(title)>128:
-            _send(bot,chat_id,"⚠️ نام گروه حداکثر ۱۲۸ نویسه باشد.")
+            _send(bot,chat_id,"⚠️ نام گروه نباید بیشتر از ۱۲۸ نویسه باشد.")
             return True
         try:
             bot.set_chat_title(chat_id,title)
             _send(bot,chat_id,f"✅ نام گروه به <b>{html.escape(title)}</b> تغییر کرد.")
         except Exception:
-            _send(bot,chat_id,"⚠️ تغییر نام انجام نشد؛ مجوز تغییر اطلاعات گروه را بررسی کن.")
+            _send(bot,chat_id,"⚠️ تغییر نام انجام نشد؛ لطفاً مجوز «تغییر اطلاعات گروه» را برای ربات بررسی کنید.")
         return True
     action,key=command
     flags=_read_flags(chat_id)
@@ -101,7 +101,7 @@ def handle_group_control_message(bot, message):
     if action in ("all_on","all_off"):
         flags={name:(action=="all_on") for name in RULES}
         _save_flags(chat_id,flags)
-        _send(bot,chat_id,f"✅ همه {len(RULES)} فیلتر محافظت "+("فعال شدند." if action=="all_on" else "غیرفعال شدند."))
+        _send(bot,chat_id,f"✅ همه {len(RULES)} فیلتر حفاظتی "+("فعال شدند." if action=="all_on" else "غیرفعال شدند."))
         return True
     flags[key]=(action=="on")
     _save_flags(chat_id,flags)
