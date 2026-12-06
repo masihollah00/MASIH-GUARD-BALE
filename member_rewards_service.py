@@ -28,10 +28,14 @@ def _ensure():
             chat_id TEXT NOT NULL,
             user_id TEXT NOT NULL,
             spent_points INTEGER NOT NULL DEFAULT 0,
+            bonus_points INTEGER NOT NULL DEFAULT 0,
             equipped_title TEXT NOT NULL DEFAULT '',
             updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY(chat_id,user_id)
         )""")
+        columns = {row[1] for row in db.execute("PRAGMA table_info(mg_member_rewards)").fetchall()}
+        if "bonus_points" not in columns:
+            db.execute("ALTER TABLE mg_member_rewards ADD COLUMN bonus_points INTEGER NOT NULL DEFAULT 0")
 
 
 def _member(chat_id, user_id):
@@ -42,15 +46,16 @@ def _member(chat_id, user_id):
             (str(chat_id), str(user_id)),
         ).fetchone()
         reward = db.execute(
-            "SELECT spent_points,equipped_title FROM mg_member_rewards WHERE chat_id=? AND user_id=?",
+            "SELECT spent_points,bonus_points,equipped_title FROM mg_member_rewards WHERE chat_id=? AND user_id=?",
             (str(chat_id), str(user_id)),
         ).fetchone()
     count = int(row["message_count"] or 0) if row else 0
     level = count // 30
     spent = int(reward["spent_points"] or 0) if reward else 0
+    bonus = int(reward["bonus_points"] or 0) if reward else 0
     return {
         "count": count, "level": level, "earned": level,
-        "spent": spent, "points": max(0, level-spent),
+        "spent": spent, "bonus": bonus, "points": max(0, level+bonus-spent),
         "title": str(reward["equipped_title"] or "") if reward else "",
         "name": str(row["first_name"] or row["username"] or "عضو") if row else "عضو",
     }
@@ -141,10 +146,10 @@ def handle_member_rewards_message(bot, message):
         _ensure()
         with connect() as db:
             db.execute(
-                """INSERT INTO mg_member_rewards(chat_id,user_id,spent_points,equipped_title)
+                """INSERT INTO mg_member_rewards(chat_id,user_id,bonus_points,equipped_title)
                    VALUES(?,?,?, '') ON CONFLICT(chat_id,user_id) DO UPDATE SET
-                   spent_points=MAX(0,mg_member_rewards.spent_points-?),updated_at=CURRENT_TIMESTAMP""",
-                (str(chat_id), str(target["id"]), -amount, amount),
+                   bonus_points=mg_member_rewards.bonus_points+excluded.bonus_points,updated_at=CURRENT_TIMESTAMP""",
+                (str(chat_id), str(target["id"]), amount),
             )
         bot.send_message(chat_id, f"🎁 {amount} نشان‌یار به عضو هدیه شد.")
         return True
