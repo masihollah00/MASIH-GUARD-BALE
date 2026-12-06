@@ -513,6 +513,69 @@ def _clear_panel_state(chat_id):
         log.exception("Could not clear previous panel state")
 
 
+def _panel_status_is_admin(member):
+    member = member or {}
+    status = member.get("status") or member.get("role") or ""
+    if isinstance(status, dict):
+        status = status.get("status") or status.get("name") or status.get("role") or ""
+    return str(status).casefold().split(".")[-1] in ("creator", "owner", "administrator", "admin")
+
+
+def _panel_group_subscription_active(chat_id):
+    """Check an already-recorded group entitlement without starting a trial."""
+    from datetime import datetime, timezone
+    try:
+        with connect() as db:
+            row = db.execute(
+                "SELECT access_until,trial_ends_at FROM groups WHERE chat_id=?",
+                (str(chat_id),),
+            ).fetchone()
+        if not row:
+            return False
+        value = row["access_until"] or row["trial_ends_at"]
+        if not value:
+            return False
+        end = datetime.fromisoformat(str(value))
+        if end.tzinfo is None:
+            end = end.replace(tzinfo=timezone.utc)
+        return end > datetime.now(timezone.utc)
+    except Exception:
+        log.exception("Could not verify group panel subscription")
+        return False
+
+
+def _panel_request_allowed(bot, chat, sender):
+    """Robot operators can open the control panel; group admins need an active group,
+    confirmed bot-admin role, and confirmed admin role in that same group."""
+    uid = sender.get("id")
+    if uid is None:
+        return False
+    username = str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
+    is_owner = bool(
+        (OWNER_ID and str(uid) == str(OWNER_ID))
+        or (OWNER_USERNAME and username == str(OWNER_USERNAME).lstrip("@").casefold())
+    )
+    if is_owner or is_bot_admin(uid):
+        return True
+    if chat.get("type") not in ("group", "supergroup") or chat.get("id") is None:
+        return False
+    chat_id = chat["id"]
+    try:
+        if is_group_admin(bot, chat_id, uid) is not True:
+            return False
+        # Bale bot tokens use the bot's numeric ID before the colon.
+        bot_id = str(TOKEN).split(":", 1)[0].strip()
+        if not bot_id.isdigit():
+            return False
+        bot_member = bot.get_chat_member(chat_id, int(bot_id))
+        if not _panel_status_is_admin(bot_member):
+            return False
+        return _panel_group_subscription_active(chat_id)
+    except Exception:
+        log.exception("Panel access verification failed closed")
+        return False
+
+
 def send_public_panel(bot, chat_id, controller_id=None):
     """Reuse the same root panel message; never delete/repost it on a panel tap."""
     existing_id, _ = _load_panel_state(chat_id)
@@ -646,6 +709,15 @@ def handle_panel_callback(bot, callback):
         if callback_id:
             try:
                 bot.answer_callback(callback_id, "فقط کاربری که این پنل را باز کرده اجازه کنترل آن را دارد.", show_alert=True)
+            except Exception:
+                pass
+        return True
+
+    # Re-check role, bot admin status and subscription on every panel interaction.
+    if not _panel_request_allowed(bot, chat, actor):
+        if callback_id:
+            try:
+                bot.answer_callback(callback_id, "دسترسی این پنل دیگر معتبر نیست.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -1234,7 +1306,9 @@ def handle_message(bot, message):
         return
 
     if lowered in {"پنل", "پنل ربات", "ربات پنل", "پنل مدیریت", "منوی پنل", "🛡 پنل ربات", "منو", "منوی ربات", "menu", "bot"}:
-        send_public_panel(bot, chat_id, uid)
+        # Ordinary members are intentionally ignored: no panel and no denial message.
+        if _panel_request_allowed(bot, chat, sender):
+            send_public_panel(bot, chat_id, uid)
         return
 
     is_operator = is_owner or is_bot_admin(uid)
