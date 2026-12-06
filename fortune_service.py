@@ -309,8 +309,8 @@ def create_fortune_card():
 
     centered(1110, "این فال برای سرگرمی و الهام است؛ انتخاب با توست.", small_font, "#d8c8b3")
     draw.line((250, 1180, width-250, 1180), fill="#9d8053", width=2)
-    centered(1210, "『 Masih Hackring 』", brand_font, gold)
-    centered(1260, "MASIH GUARD BALE", _font(22), "#c8b8d5")
+    centered(1210, "『 MASIH HACKRING 』", brand_font, gold)
+    centered(1260, "مدیریت هوشمند گروه", _font(22), "#c8b8d5")
 
     temp = tempfile.NamedTemporaryFile(prefix="masih_fal_", suffix=".png", delete=False)
     path = temp.name
