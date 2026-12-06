@@ -1323,7 +1323,7 @@ def handle_message(bot, message):
         bot.send_message(chat_id, "🟢 MASIH GUARD فعال است و پیام را دریافت می‌کند.")
         return
 
-    activation_match = re.fullmatch(r"فعال(?:‌| )سازی\\s+(\\d{1,5})", text)
+    activation_match = re.fullmatch(r"فعال(?:‌| )سازی\s+(\d{1,5})", text)
     if activation_match:
         days = int(activation_match.group(1))
         if not is_owner:
@@ -1336,7 +1336,7 @@ def handle_message(bot, message):
             try:
                 until = grant_group_access(chat_id, days)
                 log_action(uid, "grant_group_access", f"{chat_id} +{days} days")
-                bot.send_message(chat_id, f"✅ اشتراک همین گروه برای <b>{days}</b> روز تمدید شد.\\nاعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>", parse_mode="HTML")
+                bot.send_message(chat_id, f"✅ اشتراک همین گروه برای <b>{days}</b> روز تمدید شد.\nاعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>", parse_mode="HTML")
             except Exception:
                 log.exception("Persian group activation failed")
                 bot.send_message(chat_id, "⚠️ گروه در پایگاه داده ثبت نشده است؛ یک‌بار دیگر پس از ثبت گروه تلاش کن.")
