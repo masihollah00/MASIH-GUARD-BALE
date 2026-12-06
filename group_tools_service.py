@@ -17,7 +17,10 @@ def _ensure():
         db.execute("""CREATE TABLE IF NOT EXISTS mg_group_members(
             chat_id TEXT NOT NULL, user_id TEXT NOT NULL, first_name TEXT NOT NULL DEFAULT '',
             username TEXT NOT NULL DEFAULT '', joined_at TEXT, last_seen TEXT NOT NULL,
-            message_count INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(chat_id,user_id))""")
+            message_count INTEGER NOT NULL DEFAULT 0, last_xp_at TEXT, PRIMARY KEY(chat_id,user_id))""")
+        columns = {row[1] for row in db.execute("PRAGMA table_info(mg_group_members)").fetchall()}
+        if "last_xp_at" not in columns:
+            db.execute("ALTER TABLE mg_group_members ADD COLUMN last_xp_at TEXT")
 
 
 def _welcome_html(chat, member, settings, message):
@@ -106,14 +109,27 @@ def record_group_activity(bot, message):
     # Count only unique, human-authored chat messages; duplicated updates cannot farm XP.
     if event_recorded and sender.get("id") is not None and not sender.get("is_bot"):
         with connect() as db:
+            previous = db.execute(
+                "SELECT last_xp_at FROM mg_group_members WHERE chat_id=? AND user_id=?",
+                (str(chat_id), str(sender["id"])),
+            ).fetchone()
+            award_xp = True
+            if previous and previous["last_xp_at"]:
+                try:
+                    elapsed = (datetime.fromisoformat(now) - datetime.fromisoformat(previous["last_xp_at"])).total_seconds()
+                    award_xp = elapsed >= 2
+                except (TypeError, ValueError):
+                    award_xp = True
             db.execute("""INSERT INTO mg_group_members
-                (chat_id,user_id,first_name,username,last_seen,message_count)
-                VALUES(?,?,?,?,?,1)
+                (chat_id,user_id,first_name,username,last_seen,message_count,last_xp_at)
+                VALUES(?,?,?,?,?,?,?)
                 ON CONFLICT(chat_id,user_id) DO UPDATE SET
                 first_name=excluded.first_name,username=excluded.username,
-                last_seen=excluded.last_seen,message_count=mg_group_members.message_count+1""",
+                last_seen=excluded.last_seen,
+                message_count=mg_group_members.message_count+excluded.message_count,
+                last_xp_at=CASE WHEN excluded.message_count>0 THEN excluded.last_xp_at ELSE mg_group_members.last_xp_at END""",
                 (str(chat_id),str(sender["id"]),str(sender.get("first_name") or "عضو"),
-                 str(sender.get("username") or ""),now))
+                 str(sender.get("username") or ""),now,1 if award_xp else 0,now if award_xp else None))
     settings = get_group_settings(chat_id)
     for member in message.get("new_chat_members") or []:
         if member.get("is_bot"):
