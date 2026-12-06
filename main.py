@@ -211,6 +211,65 @@ def _panel_home_text(role):
     return PUBLIC_PANEL_TEXT
 
 
+START_MESSAGE_DEFAULT = (
+    "سلام {name} عزیز! 👋\n"
+    "به <b>MASIH GUARD BALE</b> خوش آمدی.\n"
+    "📅 {weekday} | هفته {week} | {date}\n"
+    "⏰ ساعت ورود: {time}\n"
+    "🆔 شناسه: <code>{id}</code>\n"
+    "💎 وضعیت دسترسی: {access}\n\n"
+    "برای مشاهده امکانات، پنل را باز کن.\n"
+    "『 Masih Hackring 』"
+)
+
+
+def _runtime_setting(key, default=""):
+    try:
+        with connect() as db:
+            row = db.execute("SELECT value FROM settings WHERE key=?", ("runtime:" + key,)).fetchone()
+        return str(row["value"]) if row else default
+    except Exception:
+        log.exception("Could not read runtime setting %s", key)
+        return default
+
+
+def _set_runtime_setting(key, value):
+    with connect() as db:
+        db.execute(
+            "INSERT INTO settings(key,value) VALUES(?,?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+            ("runtime:" + key, str(value)),
+        )
+
+
+def _render_start_message(sender, until=None):
+    from datetime import datetime
+    now = datetime.now(TIMEZONE)
+    weekdays = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")
+    first = str(sender.get("first_name") or "دوست")
+    last = str(sender.get("last_name") or "")
+    full_name = " ".join(x for x in (first, last) if x).strip()
+    username = str(sender.get("username") or "").strip()
+    access = (f"فعال تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}" if until else "فعال")
+    values = {
+        "name": html.escape(full_name),
+        "username": html.escape("@" + username if username else "ثبت نشده"),
+        "id": html.escape(str(sender.get("id") or "")),
+        "date": now.strftime("%Y/%m/%d"),
+        "time": now.strftime("%H:%M:%S"),
+        "weekday": weekdays[now.weekday()],
+        "week": str(now.isocalendar().week),
+        "access": html.escape(access),
+    }
+    template = _runtime_setting("start_text", START_MESSAGE_DEFAULT)
+    rendered = html.escape(template)
+    rendered = rendered.replace("&lt;b&gt;", "<b>").replace("&lt;/b&gt;", "</b>")
+    rendered = rendered.replace("&lt;code&gt;", "<code>").replace("&lt;/code&gt;", "</code>")
+    for key, value in values.items():
+        rendered = rendered.replace("{" + key + "}", value)
+    return rendered
+
+
 def _panel_home_keyboard(bot, chat, sender):
     role = _panel_role(bot, chat, sender)
     mini_row = [[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]]
@@ -257,6 +316,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "💎 اقتصاد، الماس و VIP", "callback_data": "mg:diamonds"}, {"text": "🛍️ کاتالوگ VIP", "callback_data": "mg:vip_catalog"}],
             [{"text": "🎮 بازی‌ها و سرگرمی", "callback_data": "mg:games"}, {"text": "🧰 ابزارهای پیشرفته", "callback_data": "mg:tools"}],
             [{"text": "🤖 دستیار و هوش مصنوعی", "callback_data": "mg:assistant"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
+            [{"text": "📝 مدیریت متن‌های استارت و پیام‌ها", "callback_data": "mg:texts"}],
             [{"text": "📜 گزارش عملیات مدیران", "callback_data": "mg:owner_logs"}],
             [{"text": "⚙️ تنظیمات ذخیره‌شده", "callback_data": "mg:owner_settings"}],
             [{"text": "🩺 سلامت و خطاهای سرویس", "callback_data": "mg:owner_services"}],
@@ -925,6 +985,22 @@ def handle_panel_callback(bot, callback):
         return True
     if section == "home":
         show(PUBLIC_PANEL_TEXT, PANEL_INLINE_KEYBOARD, "HTML")
+    elif section == "texts":
+        if not is_owner:
+            show("⛔ مدیریت متن‌های اصلی فقط برای مالک ربات فعال است.")
+        else:
+            show(
+                "<b>📝 مرکز مدیریت متن‌های ربات</b>\n━━━━━━━━━━━━━━━━━━\n"
+                "متن شروع خصوصی با فرمان «تنظیم متن استارت متن دلخواه» قابل تغییر است.\n"
+                "متغیرها: <code>{name}</code>، <code>{username}</code>، <code>{id}</code>، "
+                "<code>{date}</code>، <code>{time}</code>، <code>{weekday}</code>، "
+                "<code>{week}</code>، <code>{access}</code>.\n"
+                "پیش‌نمایش: <code>پیش‌نمایش استارت</code>\n"
+                "بازنشانی: <code>استارت پیش‌فرض</code>\n\n"
+                "متن راهنما و پیام‌های سیستمی هنوز از قالب داخلی نسخه استفاده می‌کنند؛ "
+                "این صفحه فقط متن استارت را ویرایش می‌کند. متن خوشامد و خداحافظی هر گروه از پنل ابزار اعضای همان گروه تنظیم می‌شود.",
+                PANEL_BACK_KEYBOARD, "HTML",
+            )
     elif section == "assistant":
         show(
             "پاسخ‌گوی داخلی MASIH GUARD\n━━━━━━━━━━━━━━━━━━\n"
@@ -1550,20 +1626,40 @@ def handle_message(bot, message):
                 reply_markup=PUBLIC_PANEL_KEYBOARD,
             )
             return
-        start_access_text = (
-            f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n\n"
-            if until else "دسترسی مالک اصلی: <b>فعال</b>\n\n"
-        )
         bot.send_message(
             chat_id,
-            f"سلام! به <b>{html.escape(BOT_DISPLAY_NAME)}</b> خوش آمدی.\n"
-            + start_access_text
-            + "برای دیدن امکانات، دکمه «پنل» پایین صفحه را بزن.",
+            _render_start_message(sender, until),
             parse_mode="HTML",
             reply_markup=PUBLIC_PANEL_KEYBOARD,
         )
         log_action(uid, "start", "trial/access checked")
         return
+
+    if chat.get("type") == "private" and is_owner:
+        if text.startswith("تنظیم متن استارت "):
+            template = text[len("تنظیم متن استارت "):].strip()
+            if not template or len(template) > 2500:
+                bot.send_message(chat_id, "متن استارت باید بین ۱ تا ۲۵۰۰ نویسه باشد.")
+            else:
+                try:
+                    _set_runtime_setting("start_text", template)
+                    bot.send_message(chat_id, "✅ متن استارت ذخیره شد. از این به بعد /start با متن جدید پاسخ می‌دهد.")
+                    log_action(uid, "start_text_updated", str(len(template)))
+                except Exception:
+                    log.exception("Could not save start message template")
+                    bot.send_message(chat_id, "⚠️ ذخیره متن استارت انجام نشد؛ دیتابیس را بررسی کن.")
+            return
+        if lowered in ("استارت پیش‌فرض", "استارت پیشفرض"):
+            try:
+                _set_runtime_setting("start_text", START_MESSAGE_DEFAULT)
+                bot.send_message(chat_id, "✅ متن استارت به نسخه پیش‌فرض برگشت.")
+            except Exception:
+                log.exception("Could not reset start message template")
+                bot.send_message(chat_id, "⚠️ بازنشانی متن استارت انجام نشد.")
+            return
+        if lowered in ("پیش‌نمایش استارت", "متن استارت"):
+            bot.send_message(chat_id, _render_start_message(sender, None), parse_mode="HTML")
+            return
 
     if text.startswith("/help"):
         bot.send_message(chat_id, persian_help_text(), parse_mode="HTML", reply_markup=PUBLIC_PANEL_KEYBOARD)
