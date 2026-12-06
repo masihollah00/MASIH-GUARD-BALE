@@ -96,7 +96,7 @@ class MiniAppServiceTests(unittest.TestCase):
             "استارت پیش‌فرض", "تنظیم متن راهنما متن دلخواه",
             "پیش‌نمایش راهنما", "راهنما پیش‌فرض",
         ):
-            self.assertRegex(html, r'\\{cat:"مالک ربات",title:"[^"]+",cmd:"' + command + r'"')
+            self.assertRegex(html, r'\{cat:"مالک ربات",title:"[^"]+",cmd:"' + command + r'"')
         self.assertNotIn('data-command-category="الماس و اشتراک ویژه"', html)
         self.assertIn("یک مرکز فرماندهی برای گروه‌های بله", html)
         self.assertIn("نمایش یک گزینه در صفحه به‌تنهایی به معنی فعال بودن آن نیست", html)
