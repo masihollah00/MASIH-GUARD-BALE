@@ -317,6 +317,17 @@ def moderate_group_content(bot, message):
         # use safe defaults until the database recovers.
         settings = {}
     flags = enabled_flags(settings)
+    emergency_active = False
+    try:
+        if settings.get("vip_emergency_mode"):
+            from vip_security_service import group_vip_active
+            emergency_active = group_vip_active(chat.get("id"))
+    except Exception:
+        _LOGGER.exception("Could not verify VIP emergency-mode entitlement")
+    if emergency_active:
+        for key in ("link", "invite", "shortlink", "scam", "phishing", "fake_support",
+                    "mention_spam", "commands", "flood", "duplicate"):
+            flags[key] = True
 
     # Optional visual inspection requires the configured vision provider.
     if flags.get("adult") and (message.get("photo") or message.get("video") or message.get("animation")):
@@ -352,15 +363,15 @@ def moderate_group_content(bot, message):
 
     if reason is None and flags.get("duplicate") and key_text and len(key_text) >= 5:
         previous = _DUPLICATES.get(cache_key)
-        if previous and previous[0] == key_text and now - previous[1] <= 20:
+        if previous and previous[0] == key_text and now - previous[1] <= (10 if emergency_active else 20):
             reason = "duplicate"
         _DUPLICATES[cache_key] = (key_text, now)
 
     if reason is None and flags.get("flood"):
-        recent = [stamp for stamp in _FLOOD.get(cache_key, []) if now - stamp <= 6]
+        recent = [stamp for stamp in _FLOOD.get(cache_key, []) if now - stamp <= (5 if emergency_active else 6)]
         recent.append(now)
         _FLOOD[cache_key] = recent
-        if len(recent) > 8:
+        if len(recent) > (5 if emergency_active else 8):
             reason = "flood"
 
     if reason is None and flags.get("commands") and raw_text.startswith("/"):
