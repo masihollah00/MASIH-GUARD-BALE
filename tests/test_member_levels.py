@@ -102,6 +102,11 @@ class MemberLevelTests(unittest.TestCase):
         self.assertEqual(row["message_count"], 1)
 
     def test_activity_leaderboard_command_is_available_to_regular_members(self):
+        with database.connect() as db:
+            db.execute(
+                "INSERT INTO mg_group_members(chat_id,user_id,first_name,last_seen,message_count) VALUES(?,?,?,?,?)",
+                ("-100", "7", "Member", "2026-12-07T00:00:00+00:00", 30),
+            )
         message = {
             "chat": {"id": -100, "type": "supergroup"},
             "from": {"id": 7, "first_name": "Member"},
