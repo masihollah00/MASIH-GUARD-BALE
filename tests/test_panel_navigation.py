@@ -114,6 +114,19 @@ class PanelNavigationTests(unittest.TestCase):
         markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
         self.assertTrue(any(row[0]["callback_data"] == "mg:toggle_filter:link" and row[0]["text"].startswith("⚪") for row in markup))
 
+    def test_group_tools_panel_uses_live_tool_callbacks(self):
+        bot = FakeBot()
+        callback = self.callback("group_tools", chat_type="supergroup")
+        with patch("main.is_bot_admin", return_value=False):
+            handled = main.handle_panel_callback(bot, callback)
+        self.assertTrue(handled)
+        markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
+        callbacks = [button.get("callback_data", "") for row in markup for button in row]
+        self.assertIn("gt:welcome", callbacks)
+        self.assertIn("gt:stats", callbacks)
+        self.assertIn("gt:tag:active", callbacks)
+        self.assertIn("gt:aliases", callbacks)
+
     def test_home_restores_root_panel_in_place(self):
         bot = FakeBot()
         with patch("main.is_bot_admin", return_value=False):
