@@ -95,7 +95,7 @@ def _audit_text(chat_id):
         rows = db.execute(
             "SELECT actor_id,action,detail,created_at FROM audit_logs "
             "WHERE detail LIKE ? ORDER BY id DESC LIMIT 15",
-            (f"%chat_id={str(chat_id)}%",)
+            (f"%chat_id={str(chat_id)};%",)
         ).fetchall()
     if not rows:
         return "📜 هنوز رویداد مدیریتی ثبت‌شده‌ای برای این گروه پیدا نشد."
