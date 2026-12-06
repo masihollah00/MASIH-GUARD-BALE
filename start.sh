@@ -70,7 +70,7 @@ if [ "${FORCE_INSTALL:-0}" = "1" ] || [ "$REQ_HASH" != "$OLD_HASH" ]; then
   fi
   if "$PYTHON_BIN" -m pip --version >/dev/null 2>&1; then
     if "$PYTHON_BIN" -m pip install --disable-pip-version-check --no-input --retries 3 --timeout 25 --prefer-binary -r requirements.txt; then
-      printf '%s\\n' "$REQ_HASH" > .runtime/requirements.sha256
+      printf '%s\n' "$REQ_HASH" > .runtime/requirements.sha256
       echo "[MASIH GUARD] Dependencies are ready."
     else
       echo "[MASIH GUARD] WARNING: package server unavailable; checking installed dependencies."
