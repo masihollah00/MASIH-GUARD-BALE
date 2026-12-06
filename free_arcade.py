@@ -98,6 +98,20 @@ def _new_round(bot, chat, uid, kind):
                    (rid, str(uid), kind, "active", json.dumps(data, ensure_ascii=False), time.time()))
     _send(bot, chat, prompt + "\n\n<i>این بازی هیچ ورودی یا جایزه مالی ندارد.</i>", rows)
 
+def launch_game(bot, message, kind):
+    """Launch one allowlisted arcade round from a verified group mini-app request."""
+    if kind not in {g[0] for g in GAMES}:
+        raise ValueError("unknown arcade game")
+    chat = message.get("chat") or {}
+    actor = message.get("from") or message.get("from_user") or {}
+    if chat.get("type") not in ("group", "supergroup"):
+        return False
+    if chat.get("id") is None or actor.get("id") is None:
+        return False
+    _new_round(bot, chat["id"], actor["id"], kind)
+    return True
+
+
 def handle_callback(bot, callback):
     raw = str(callback.get("data") or "")
     if not raw.startswith("arc:"):
