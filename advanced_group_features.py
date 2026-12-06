@@ -418,3 +418,61 @@ def run_daily_reports(bot):
             send_daily_group_report(bot, chat_id, report_date)
         except Exception:
             log.exception("Daily analytics report failed for group %s", chat_id)
+
+
+def handle_vip_analytics_command(bot, message):
+    """Provide observed weekly/monthly group activity summaries to VIP admins."""
+    chat = message.get("chat") or {}
+    if chat.get("type") not in GROUP_TYPES:
+        return False
+    command = " ".join(str(message.get("text") or "").strip().split())
+    periods = {
+        "گزارش هفتگی گروه": 7,
+        "گزارش ماهانه گروه": 30,
+        "رتبه‌بندی اعضا": 1,
+    }
+    if command not in periods:
+        return False
+    sender = message.get("from") or message.get("from_user") or {}
+    uid, chat_id = sender.get("id"), chat.get("id")
+    if uid is None or chat_id is None:
+        return True
+    try:
+        from moderation_service import is_group_admin
+        if is_group_admin(bot, chat_id, uid) is not True:
+            bot.send_message(chat_id, "⛔ گزارش تحلیلی فقط برای مدیر تأییدشده همین گروه در دسترس است.")
+            return True
+        if not group_vip_active(chat_id):
+            bot.send_message(chat_id, "👑 گزارش تحلیلی پیشرفته مخصوص اشتراک فعال VIP است.")
+            return True
+        _ensure()
+        days = periods[command]
+        end_local = datetime.now(TIMEZONE)
+        start_local = end_local - timedelta(days=days)
+        start_utc = start_local.astimezone(timezone.utc)
+        end_utc = end_local.astimezone(timezone.utc)
+        messages, active_users, _hourly = _report_metrics(chat_id, start_utc, end_utc)
+        top = _top_chatters(chat_id, start_utc, end_utc, limit=10)
+        title = html.escape(str(chat.get("title") or chat_id)[:100])
+        period_title = "امروز" if days == 1 else "۷ روز گذشته" if days == 7 else "۳۰ روز گذشته"
+        lines = [
+            "『 <b>MASIH GUARD · گزارش VIP</b> 』",
+            f"🏷️ <b>گروه:</b> {title}",
+            f"🗓️ <b>بازه:</b> {period_title}",
+            f"💬 <b>پیام‌های ثبت‌شده:</b> {messages:,}",
+            f"👥 <b>اعضای فعال:</b> {active_users:,}",
+            "",
+            "<b>🏆 رتبه‌بندی اعضا</b>",
+        ]
+        if top:
+            for index, item in enumerate(top, 1):
+                name = html.escape(str(item.get("name") or "عضو")[:40])
+                lines.append(f"{index}. {name} — <b>{int(item.get('messages') or 0):,}</b> پیام")
+        else:
+            lines.append("در این بازه فعالیتی ثبت نشده است.")
+        lines.extend(["", "<i>آمار فقط از پیام‌هایی محاسبه شده که ربات دریافت کرده است؛ داده‌های پیش از نصب یا زمان قطعی ربات در آن نیست.</i>"])
+        bot.send_message(chat_id, "\\n".join(lines), parse_mode="HTML")
+    except Exception:
+        log.exception("VIP analytics command failed for group %s", chat_id)
+        bot.send_message(chat_id, "⚠️ گزارش تحلیلی آماده نشد؛ جزئیات خطا در لاگ سرور ثبت شد.")
+    return True
