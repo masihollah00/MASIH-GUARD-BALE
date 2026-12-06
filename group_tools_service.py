@@ -32,16 +32,65 @@ def _welcome_html(chat, member, settings, message):
         local_time = datetime.fromtimestamp(float(message.get("date")), timezone.utc).astimezone(TIMEZONE)
     except (TypeError, ValueError, OverflowError, OSError):
         local_time = datetime.now(TIMEZONE)
-    template = str(settings.get("welcome_text") or "👋 {name} به جمع {group} خوش اومدی!\n⏰ زمان ورود: {time}\n🌟 حضورت باعث خوشحالی ماست.")
-    replacements = {"__MG_NAME__": mention, "__MG_GROUP__": title,
-                    "__MG_TIME__": html.escape(local_time.strftime("%H:%M")),
-                    "__MG_DATE__": html.escape(local_time.strftime("%Y/%m/%d"))}
+    weekday_names = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")
+    week_number = local_time.isocalendar().week
+    username = str(member.get("username") or "").strip()
+    username_html = "@" + html.escape(username) if username else "ندارد"
+    replacements = {
+        "__MG_NAME__": mention, "__MG_GROUP__": title,
+        "__MG_TIME__": html.escape(local_time.strftime("%H:%M:%S")),
+        "__MG_DATE__": html.escape(local_time.strftime("%Y/%m/%d")),
+        "__MG_WEEKDAY__": html.escape(weekday_names[local_time.weekday()]),
+        "__MG_WEEK__": str(week_number),
+        "__MG_USERNAME__": username_html,
+        "__MG_ID__": html.escape(str(member_id or "نامشخص")),
+        "__MG_GROUP_ID__": html.escape(str(chat.get("id") or "نامشخص")),
+    }
+    template = str(settings.get("welcome_text") or
+        "👋 سلام {name}! به خانواده {group} خوش اومدی.\n"
+        "📅 {weekday} | هفته {week} | {date}\n"
+        "⏰ ساعت ورود: {time}\n🆔 شناسه: {id}\n🌟 حضورت باعث خوشحالی ماست.")
     for key, token in (("name", "__MG_NAME__"), ("group", "__MG_GROUP__"),
-                       ("time", "__MG_TIME__"), ("date", "__MG_DATE__")):
+                       ("time", "__MG_TIME__"), ("date", "__MG_DATE__"),
+                       ("weekday", "__MG_WEEKDAY__"), ("week", "__MG_WEEK__"),
+                       ("username", "__MG_USERNAME__"), ("id", "__MG_ID__"),
+                       ("group_id", "__MG_GROUP_ID__")):
         template = template.replace("{" + key + "}", token)
     rendered = html.escape(template)
     for token, value in replacements.items():
         rendered = rendered.replace(token, value)
+    return rendered
+
+
+def _goodbye_html(chat, member, settings, message):
+    first = str(member.get("first_name") or "").strip()
+    last = str(member.get("last_name") or "").strip()
+    display = " ".join(part for part in (first, last) if part) or "یکی از اعضا"
+    member_id = member.get("id")
+    safe_name = html.escape(display)
+    mention = f'<a href="tg://user?id={html.escape(str(member_id), quote=True)}">{safe_name}</a>' if member_id is not None else f"<b>{safe_name}</b>"
+    title = html.escape(str(chat.get("title") or "گروه"))
+    try:
+        local_time = datetime.fromtimestamp(float(message.get("date")), timezone.utc).astimezone(TIMEZONE)
+    except (TypeError, ValueError, OverflowError, OSError):
+        local_time = datetime.now(TIMEZONE)
+    weekday_names = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")
+    values = {
+        "__MG_NAME__": mention, "__MG_GROUP__": title,
+        "__MG_TIME__": html.escape(local_time.strftime("%H:%M:%S")),
+        "__MG_DATE__": html.escape(local_time.strftime("%Y/%m/%d")),
+        "__MG_WEEKDAY__": html.escape(weekday_names[local_time.weekday()]),
+        "__MG_WEEK__": str(local_time.isocalendar().week),
+        "__MG_ID__": html.escape(str(member_id or "نامشخص")),
+    }
+    template = str(settings.get("goodbye_text") or
+        "🚪 {name} از {group} خارج شد.\n📅 {weekday}، {date} | ⏰ {time}")
+    for key, token in (("name","__MG_NAME__"),("group","__MG_GROUP__"),
+                       ("time","__MG_TIME__"),("date","__MG_DATE__"),
+                       ("weekday","__MG_WEEKDAY__"),("week","__MG_WEEK__"),("id","__MG_ID__")):
+        template = template.replace("{"+key+"}",token)
+    rendered = html.escape(template)
+    for token,value in values.items(): rendered=rendered.replace(token,value)
     return rendered
 
 
@@ -83,13 +132,8 @@ def record_group_activity(bot, message):
                 log.exception("Could not send welcome message for new member in chat %s", chat_id)
     left=message.get("left_chat_member") or message.get("left_member")
     if left and not left.get("is_bot") and settings.get("goodbye_enabled", True):
-        first = str(left.get("first_name") or "").strip()
-        last = str(left.get("last_name") or "").strip()
-        name = html.escape(" ".join(part for part in (first, last) if part) or "یکی از اعضا")
-        member_id = left.get("id")
-        mention = f'<a href="tg://user?id={html.escape(str(member_id), quote=True)}">{name}</a>' if member_id is not None else f"<b>{name}</b>"
         try:
-            bot.send_message(chat_id, f"🚪 {mention} از گروه خارج شد.\n『 Masih Hackring 』", parse_mode="HTML")
+            bot.send_message(chat_id, _goodbye_html(chat, left, settings, message), parse_mode="HTML")
         except Exception:
             log.exception("Could not send leave message for member in chat %s", chat_id)
 
@@ -107,7 +151,7 @@ def _send(bot, chat_id, text, keyboard=None):
 def _keyboard():
     return [
         [{"text":"👋 خوشامدگویی روشن/خاموش","callback_data":"gt:welcome"},{"text":"🚪 خداحافظی روشن/خاموش","callback_data":"gt:goodbye"}],
-        [{"text":"✍️ متن خوشامد اختصاصی","callback_data":"gt:welcometext"}],
+        [{"text":"✍️ متن خوشامد اختصاصی","callback_data":"gt:welcometext"},{"text":"🚪 متن خداحافظی","callback_data":"gt:goodbyetext"}],
         [{"text":"📊 آمار گروه","callback_data":"gt:stats"},{"text":"📈 گزارش تصویری VIP","callback_data":"gt:report"}],
         [{"text":"🔧 دستورات سفارشی","callback_data":"gt:aliases"},{"text":"📌 راهنمای پین","callback_data":"gt:pinhelp"}],
         [{"text":"🏷️ تگ اعضای فعال","callback_data":"gt:tag:active"}],
@@ -188,26 +232,32 @@ def handle_group_tools_message(bot, message):
     # Bare «پنل» belongs to the main bot panel; group tools open only via explicit group-panel commands.
     actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin","خوشامد پیش‌فرض","خوشامد پیشفرض","پیش‌نمایش خوشامد"}
     custom_welcome = text.startswith("تنظیم خوشامد ")
-    if text not in actions and not custom_welcome: return False
+    custom_goodbye = text.startswith("تنظیم خداحافظی ")
+    if text not in actions and not custom_welcome and not custom_goodbye and text not in ("خداحافظ پیش‌فرض","خداحافظ پیشفرض","پیش‌نمایش خداحافظی"): return False
     sender=message.get("from") or message.get("from_user") or {}
     uid=sender.get("id"); chat_id=chat.get("id")
     if uid is None or not _admin(bot,chat_id,uid):
         _send(bot,chat_id,"⛔ فقط مدیران و مالک همین گروه اجازه استفاده از این فرمان را دارند.")
         return True
-    if custom_welcome:
-        template = raw_text[len("تنظیم خوشامد "):].strip()
-        if not template or len(template) > 1000:
-            _send(bot,chat_id,"فرمت: «تنظیم خوشامد متن دلخواه»\nحداکثر ۱۰۰۰ نویسه. متغیرها: {name}، {group}، {time}، {date}")
+    if custom_welcome or custom_goodbye:
+        prefix = "تنظیم خوشامد " if custom_welcome else "تنظیم خداحافظی "
+        template = raw_text[len(prefix):].strip()
+        if not template or len(template) > 1500:
+            _send(bot,chat_id,"متن باید بین ۱ تا ۱۵۰۰ نویسه باشد. برای متغیرها دکمه راهنمای متن را در پنل گروه ببین.")
             return True
         settings = get_group_settings(chat_id)
-        settings["welcome_text"] = template
+        settings["welcome_text" if custom_welcome else "goodbye_text"] = template
         set_group_settings(chat_id,settings)
-        _send(bot,chat_id,"✅ متن خوشامد اختصاصی همین گروه ذخیره شد. متغیرها: <code>{name}</code>، <code>{group}</code>، <code>{time}</code>، <code>{date}</code>")
-    elif text in ("خوشامد پیش‌فرض","خوشامد پیشفرض"):
+        _send(bot,chat_id,"✅ متن اختصاصی ذخیره شد و از ورود/خروج بعدی اجرا می‌شود.")
+    elif text in ("خوشامد پیش‌فرض","خوشامد پیشفرض","خداحافظ پیش‌فرض","خداحافظ پیشفرض"):
         settings = get_group_settings(chat_id)
-        settings.pop("welcome_text",None)
+        settings.pop("welcome_text" if text.startswith("خوشامد") else "goodbye_text",None)
         set_group_settings(chat_id,settings)
-        _send(bot,chat_id,"✅ متن خوشامد به متن پیش‌فرض بازگشت.")
+        _send(bot,chat_id,"✅ متن به پیش‌فرض بازگشت.")
+    elif text == "پیش‌نمایش خداحافظی":
+        settings = get_group_settings(chat_id)
+        sample = {"id": uid, "first_name": str(sender.get("first_name") or "مدیر")}
+        _send(bot,chat_id,_goodbye_html(chat,sample,settings,message))
     elif text == "پیش‌نمایش خوشامد":
         settings = get_group_settings(chat_id)
         sample = {"id": uid, "first_name": str(sender.get("first_name") or "مدیر")}
@@ -263,7 +313,9 @@ def handle_group_tools_callback(bot, callback):
             except Exception:
                 _send(bot,chat_id,"⚠️ گزارش ساخته یا ارسال نشد؛ خطای سرویس ثبت شده است و آمار ساختگی ارسال نمی‌شود.")
     elif action=="welcometext":
-        _send(bot,chat_id,"👋 <b>تنظیم خوشامد اختصاصی</b>\nفرمان: <code>تنظیم خوشامد متن دلخواه</code>\nمتغیرها: <code>{name}</code> نام عضو، <code>{group}</code> نام گروه، <code>{time}</code> ساعت ورود، <code>{date}</code> تاریخ\nبازگشت به متن پیش‌فرض: <code>خوشامد پیش‌فرض</code>\nپیش‌نمایش: <code>پیش‌نمایش خوشامد</code>")
+        _send(bot,chat_id,"👋 <b>مدیریت متن خوشامد</b>\nفرمان: <code>تنظیم خوشامد متن دلخواه</code>\nمتغیرها: <code>{name}</code> منشن و نام عضو، <code>{group}</code> نام گروه، <code>{time}</code> ساعت، <code>{date}</code> تاریخ، <code>{weekday}</code> روز هفته، <code>{week}</code> شماره هفته، <code>{username}</code> نام کاربری، <code>{id}</code> شناسه عضو، <code>{group_id}</code> شناسه گروه.\nبازنشانی: <code>خوشامد پیش‌فرض</code> | پیش‌نمایش: <code>پیش‌نمایش خوشامد</code>")
+    elif action=="goodbyetext":
+        _send(bot,chat_id,"🚪 <b>مدیریت متن خداحافظی</b>\nفرمان: <code>تنظیم خداحافظی متن دلخواه</code>\nمتغیرها: <code>{name}</code>، <code>{group}</code>، <code>{time}</code>، <code>{date}</code>، <code>{weekday}</code>، <code>{week}</code>، <code>{id}</code>.\nبازنشانی: <code>خداحافظ پیش‌فرض</code> | پیش‌نمایش: <code>پیش‌نمایش خداحافظی</code>")
     elif action=="pinhelp": _send(bot,chat_id,"📌 برای پین: روی پیام ریپلای کن و «پین» بفرست.\nبرای برداشتن سنجاق: «برداشتن پین»")
     elif action.startswith("tag:"):
         mode=action.split(":",1)[1]
