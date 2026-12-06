@@ -42,6 +42,7 @@ from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
 from advanced_group_features import handle_alias_admin_command, run_daily_reports
 from miniapp_service import parse_game_launch
 from minesweeper_game import handle_callback as handle_minesweeper_callback
+from command_aliases import persian_help_text as _persian_help_text
 
 logging.basicConfig(
     level=logging.INFO,
@@ -299,6 +300,9 @@ HELP = """🛡 <b>MASIH GUARD BALE | راهنمای جامع</b>
 <code>『 Masih Hackring 』</code> | <b>GLOBAL GUARD</b>
 👑 سازنده: <a href="https://t.me/masih_Hack">@masih_Hack</a>
 💬 <b>ربات بهتر از این دیدید؟ بگید؛ همین ربات رو بهتون می‌دم!</b>"""
+
+
+HELP = _persian_help_text()
 
 
 # Keep one main panel message per chat during the running process.
