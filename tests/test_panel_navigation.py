@@ -266,7 +266,7 @@ class PanelNavigationTests(unittest.TestCase):
             "id": "stale-callback",
             "data": "mg:home",
             "from": {"id": 12345},
-            "message": {"message_id": 87, "chat": {"id": 12345, "type": "private"}},
+            "message": {"message_id": 999999, "chat": {"id": 12345, "type": "private"}},
         }
         with patch("main.is_bot_admin", return_value=False):
             handled = main.handle_panel_callback(bot, stale)
