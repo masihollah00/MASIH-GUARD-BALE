@@ -95,5 +95,41 @@ class GroupToolsAccessTests(unittest.TestCase):
         log_error.assert_called_once()
 
 
+    @patch("group_tools_service.datetime")
+    def test_welcome_template_renders_full_member_and_calendar_variables(self, mocked_datetime):
+        from datetime import datetime, timezone
+        from group_tools_service import _welcome_html
+        fixed = datetime(2026, 12, 6, 12, 34, 56, tzinfo=timezone.utc)
+        mocked_datetime.fromtimestamp.return_value = fixed.astimezone(__import__("zoneinfo").ZoneInfo("Asia/Tehran"))
+        mocked_datetime.now.return_value = fixed.astimezone(__import__("zoneinfo").ZoneInfo("Asia/Tehran"))
+        rendered = _welcome_html(
+            {"id": -100, "title": "گروه تست"},
+            {"id": 987, "first_name": "Ali", "last_name": "Test", "username": "ali_test"},
+            {"welcome_text": "{name}|{group}|{time}|{date}|{weekday}|{week}|{username}|{id}|{group_id}"},
+            {"date": int(fixed.timestamp())},
+        )
+        self.assertIn('href="tg://user?id=987">Ali Test</a>', rendered)
+        self.assertIn("گروه تست", rendered)
+        self.assertIn("ali_test", rendered)
+        self.assertIn("987", rendered)
+        self.assertIn("-100", rendered)
+        self.assertNotIn("{weekday}", rendered)
+        self.assertNotIn("{week}", rendered)
+
+    def test_goodbye_template_supports_name_group_time_and_weekday(self):
+        from group_tools_service import _goodbye_html
+        rendered = _goodbye_html(
+            {"id": -100, "title": "گروه تست"},
+            {"id": 987, "first_name": "Ali"},
+            {"goodbye_text": "{name}|{group}|{time}|{date}|{weekday}|{week}|{id}"},
+            {},
+        )
+        self.assertIn('href="tg://user?id=987">Ali</a>', rendered)
+        self.assertIn("گروه تست", rendered)
+        self.assertNotIn("{weekday}", rendered)
+        self.assertNotIn("{week}", rendered)
+
+
+
 if __name__=="__main__":
     unittest.main()
