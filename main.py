@@ -1656,7 +1656,7 @@ def handle_message(bot, message):
     # Always route an explicit panel request before other group handlers.
     # This keeps the main panel reachable even when group tools also have shortcuts.
     panel_request = bool(re.fullmatch(
-        r"(?:پنل|پنل(?:\s+(?:گروه|مدیریت|ربات))?|منو|منوی ربات|menu|bot)"
+        r"(?:(?:پنل\s*)+|پنل(?:\s+(?:گروه|مدیریت|ربات))?|منو|منوی ربات|menu|bot)"
         r"(?:\s+(?:رو|را))?"
         r"(?:\s+(?:بده|بیار بالا|بیار|باز کن|بازش کن|نمایش بده|بالا))?",
         lowered,
