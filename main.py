@@ -934,12 +934,23 @@ def handle_panel_callback(bot, callback):
         )
     elif section == "mafia":
         show(
-            "مرکز بازی مافیا\n━━━━━━━━━━━━━━━━━━\n"
-            "در گروه بنویس: «شروع مافیا» یا /mafia\n"
-            "ظرفیت‌های ۶، ۸ و ۱۰ نفره، نقش خصوصی، شب، روز و رأی‌گیری\n"
-            "شروع اتاق فقط برای مالک، مدیر ربات یا مدیر تأییدشده همان گروه مجاز است. "
-            "بازیکنان برای دریافت نقش خصوصی باید قبلاً پیوی ربات را با /start فعال کرده باشند."
+            "مرکز بازی مافیا\\n━━━━━━━━━━━━━━━━━━\\n"
+            "ظرفیت‌های ۶، ۸ و ۱۰ نفره، نقش خصوصی، شب، روز و رأی‌گیری.\\n"
+            "بازیکنان برای دریافت نقش خصوصی باید قبلاً پیوی ربات را با /start فعال کرده باشند.\\n"
+            "این بازی صرفاً نقش‌آفرینی و رأی‌گیری دوستانه است؛ بدون شرط‌بندی و گروگذاری.",
+            {"inline_keyboard": [
+                [{"text": "🎭 ساخت اتاق مافیا در همین گروه", "callback_data": "mg:mafia_start"}],
+                [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
+            ]},
+            "HTML",
         )
+    elif section == "mafia_start":
+        if chat.get("type") not in ("group", "supergroup"):
+            show("برای ساخت اتاق مافیا، پنل را از داخل گروه باز کن.")
+        else:
+            synthetic = {"chat": chat, "from": actor, "text": "/mafia"}
+            if not handle_mafia_message(bot, synthetic):
+                show("ساخت اتاق مافیا انجام نشد؛ دسترسی مدیر گروه و وضعیت بازی را بررسی کن.")
     elif section == "commands":
         show(HELP, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "account":
@@ -952,8 +963,10 @@ def handle_panel_callback(bot, callback):
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "games":
         from games import games_menu, games_keyboard
-        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + PANEL_BACK_KEYBOARD["inline_keyboard"]
-        show(games_menu() + "\n\n" + extended_games_menu(), {"inline_keyboard": rows}, "HTML")
+        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1]
+        rows.append([{"text": "💣 میدان مین | بازی فکری", "callback_data": "ms:new"}])
+        rows += PANEL_BACK_KEYBOARD["inline_keyboard"]
+        show(games_menu() + "\n\n" + extended_games_menu() + "\n\n💣 میدان مین: بازی مهارتی بدون شرط‌بندی و کسر امتیاز.", {"inline_keyboard": rows}, "HTML")
     elif section == "advanced_games":
         show(extended_games_menu(), {"inline_keyboard": extended_games_keyboard()}, "HTML")
     elif section == "fonts":
