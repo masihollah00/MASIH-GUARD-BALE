@@ -90,6 +90,44 @@ def _group_summary(chat_id, title):
     )
 
 
+def _group_ai_context(chat_id, title):
+    """Build a privacy-preserving prompt from aggregates only; never reads raw chat messages."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    with connect() as db:
+        members = db.execute(
+            "SELECT COUNT(*) AS n, COALESCE(SUM(message_count),0) AS total, "
+            "SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END) AS active "
+            "FROM mg_group_members WHERE chat_id=?", (cutoff, str(chat_id))
+        ).fetchone()
+        top = db.execute(
+            "SELECT first_name,username,message_count FROM mg_group_members "
+            "WHERE chat_id=? ORDER BY message_count DESC,last_seen DESC LIMIT 5",
+            (str(chat_id),)
+        ).fetchall()
+        events = db.execute(
+            "SELECT action,COUNT(*) AS n FROM audit_logs WHERE detail LIKE ? "
+            "AND created_at>=? GROUP BY action ORDER BY n DESC LIMIT 8",
+            (f"%chat_id={str(chat_id)};%", cutoff)
+        ).fetchall()
+    top_text = "\\n".join(
+        f"- {str(row['first_name'] or row['username'] or 'عضو')}: {int(row['message_count'] or 0)} پیام، لول {int(row['message_count'] or 0)//30}"
+        for row in top
+    ) or "- داده کافی ثبت نشده"
+    event_text = "\\n".join(f"- {row['action']}: {int(row['n'])}" for row in events) or "- رویداد مدیریتی ثبت نشده"
+    return (
+        "به عنوان دستیار مدیریتی فارسی، فقط بر اساس داده‌های ساختاریافته زیر یک تحلیل کوتاه و کاربردی ارائه کن. "
+        "روندها را از داده‌های موجود جدا کن، عدم قطعیت را بگو و توصیه‌های عملی کم‌خطر بده. "
+        "هیچ واقعیتی درباره محتوای گفتگو، نیت اعضا یا تخلفی که در داده نیست حدس نزن. "
+        "این داده‌ها آمار فعالیت و گزارش رویدادها هستند؛ متن پیام‌های اعضا جمع‌آوری یا ارسال نشده است.\\n\\n"
+        f"گروه: {title}\\n"
+        f"اعضای ثبت‌شده: {int(members['n'] or 0)}\\n"
+        f"فعال در هفت روز اخیر: {int(members['active'] or 0)}\\n"
+        f"پیام‌های معتبر ثبت‌شده: {int(members['total'] or 0)}\\n"
+        f"اعضای پرتلاش:\\n{top_text}\\n"
+        f"رویدادهای مدیریتی هفت روز اخیر:\\n{event_text}"
+    )
+
+
 def _audit_text(chat_id):
     with connect() as db:
         rows = db.execute(
@@ -128,7 +166,7 @@ def _groups_text():
     return "\n".join(lines)
 
 
-def handle_admin_center_message(bot, message):
+def handle_admin_center_message(bot, message, ai_callback=None):
     chat = message.get("chat") or {}
     actor = message.get("from") or message.get("from_user") or {}
     uid = actor.get("id")
@@ -144,7 +182,7 @@ def handle_admin_center_message(bot, message):
         return True
     if chat.get("type") not in GROUP_TYPES:
         return False
-    commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تحلیل مدیریتی گروه"}
+    commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
     if normalized not in commands:
         return False
     if uid is None or is_group_admin(bot, chat_id, uid) is not True:
@@ -168,6 +206,13 @@ def handle_admin_center_message(bot, message):
     elif normalized == "گزارش رویدادهای گروه":
         _send(bot, chat_id, _audit_text(chat_id))
         log_action(uid, "group_audit_viewed", detail)
+    elif normalized == "تحلیل هوشمند گروه":
+        prompt = _group_ai_context(chat_id, chat.get("title"))
+        if callable(ai_callback):
+            _send(bot, chat_id, ai_callback(prompt))
+        else:
+            _send(bot, chat_id, _group_summary(chat_id, chat.get("title")))
+        log_action(uid, "group_ai_summary", detail)
     else:
         _send(bot, chat_id, _group_summary(chat_id, chat.get("title")))
         log_action(uid, "group_ai_summary", detail)
