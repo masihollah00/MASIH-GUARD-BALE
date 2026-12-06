@@ -36,8 +36,8 @@ class OriginRegistryTests(unittest.TestCase):
         self.assertTrue(handle_origin_message(bot, register, lambda *_: True))
         retrieve = {"chat": {"id": -100, "type": "supergroup"}, "from": {"id": 8}, "text": "اصل", "reply_to_message": {"from": {"id": 42, "first_name": "احسان"}}}
         self.assertTrue(handle_origin_message(bot, retrieve, lambda *_: False))
-        self.assertIn("احسان ۲۰ خوزستان", bot.sent[-1][1])
-        self.assertIn("ثبت فعال", bot.sent[-1][1])
+        self.assertEqual("احسان ۲۰ خوزستان", bot.sent[-1][1])
+        self.assertEqual({"reply_to_message_id": 11}, bot.sent[-1][2])
 
     def test_non_admin_cannot_register_and_other_groups_are_isolated(self):
         from origin_registry import handle_origin_message
@@ -49,3 +49,18 @@ class OriginRegistryTests(unittest.TestCase):
         retrieve = {"chat": {"id": -200, "type": "group"}, "from": {"id": 8}, "text": "اصل", "reply_to_message": {"from": {"id": 42}}}
         handle_origin_message(bot, retrieve, lambda *_: False)
         self.assertIn("هنوز اصلی", bot.sent[-1][1])
+
+    def test_my_origin_and_origin_deh_reply_with_exact_registered_text(self):
+        from origin_registry import handle_origin_message
+        bot = self.Bot()
+        original = {"message_id": 21, "from": {"id": 42, "first_name": "سارا"}, "text": "سارا ۱۸ شیراز"}
+        register = {"chat": {"id": -100, "type": "group"}, "from": {"id": 7}, "text": "ثبت اصل", "reply_to_message": original}
+        handle_origin_message(bot, register, lambda *_: True)
+        mine = {"chat": {"id": -100, "type": "group"}, "from": {"id": 42, "first_name": "سارا"}, "message_id": 30, "text": "اصل من"}
+        handle_origin_message(bot, mine, lambda *_: False)
+        self.assertEqual("سارا ۱۸ شیراز", bot.sent[-1][1])
+        self.assertEqual({"reply_to_message_id": 30}, bot.sent[-1][2])
+        ask = {"chat": {"id": -100, "type": "group"}, "from": {"id": 8}, "message_id": 31, "text": "اصل بده", "reply_to_message": {"message_id": 22, "from": {"id": 42, "first_name": "سارا"}}}
+        handle_origin_message(bot, ask, lambda *_: False)
+        self.assertEqual("سارا ۱۸ شیراز", bot.sent[-1][1])
+        self.assertEqual({"reply_to_message_id": 22}, bot.sent[-1][2])
