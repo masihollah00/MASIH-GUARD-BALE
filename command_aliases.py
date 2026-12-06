@@ -25,6 +25,7 @@ ALIASES = [
     ("بستن درخواست پشتیبانی ", "/supportclose "),
     ("فعال‌سازی ویژه کاربر ", "/supportvip "),
     ("فعال‌سازی اشتراک ", "/activate_group "),
+    ("فعال‌سازی ", "/activate_group "),
     ("ثبت اشتراک گروه ", "/activate_group "),
     ("تمدید اشتراک گروه ", "/grant_group "),
     ("تمدید دسترسی گروه ", "/grant_group "),
