@@ -96,7 +96,7 @@ class PublicTextFeatureTests(unittest.TestCase):
         self.assertNotIn("<b>", bot.sent[0][1])
 
     def test_bio_length_variants_each_send_one_message(self):
-        for command in ("بیو کوتاه", "بیو متوسط", "بیو بلند"):
+        for command in ("بیو کوتاه", "بیو متوسط", "بیو بلند", "یه بیو بفرست", "بیو متوسط بده"):
             bot = DummyBot()
             self.assertTrue(handle_bio_request(
                 bot,
