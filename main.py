@@ -152,7 +152,7 @@ PUBLIC_PANEL_KEYBOARD = {
 PUBLIC_PANEL_TEXT = (
     "<b>مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈</b>\n"
     "━━━━━━━━━━━━━━━━━━━━\n"
-    "به مرکز خدمات ربات خوش آمدی. از دکمه‌های زیر بخش موردنظرت را انتخاب کن.\n"
+    "به مرکز خدمات ربات خوش آمدید. برای ورود به هر بخش، گزینه موردنظر را انتخاب کنید.\n"
     "『 Masih Hackring 』"
 )
 PANEL_INLINE_KEYBOARD = {
@@ -174,8 +174,8 @@ PANEL_INLINE_KEYBOARD = {
         [{"text": "📋 فهرست فرمان‌های فارسی", "callback_data": "mg:commands"}],
         *([[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]] if MINI_APP_URL else []),
         [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
-        [{"text": "✉️ پیوی سازنده و کدنویس", "url": CREATOR_PROFILE}],
-        [{"text": "🛍️ پیوی پشتیبانی و سفارش VIP", "url": SELLER_PROFILE}],
+        [{"text": "✉️ گفت‌وگوی خصوصی سازنده و برنامه‌نویس", "url": CREATOR_PROFILE}],
+        [{"text": "🛍️ گفت‌وگوی خصوصی پشتیبانی و درخواست اشتراک ویژه", "url": SELLER_PROFILE}],
     ]
 }
 PANEL_BACK_KEYBOARD = {"inline_keyboard": [[{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}]]}
@@ -201,14 +201,14 @@ def _panel_home_text(role):
         return (
             "<b>🛡️ MASIH GUARD | پنل اختصاصی مدیر گروه</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
-            "مدیریت همین گروه؛ دسترسی مدیر بودن شما تأیید شده است. برای اجرای بعضی عملیات، ربات باید مجوز لازم را داشته باشد.\n"
+            "مدیریت همین گروه؛ دسترسی مدیریتی شما تأیید شده است. اجرای هر عملیات به مجوز مربوط برای ربات وابسته است.\n"
             "『 Masih Hackring 』"
         )
     if role == "bot_admin":
         return (
             "<b>🛡️ MASIH GUARD | پنل مدیر ربات</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
-            "ابزارهای مجاز اپراتوری، پشتیبانی و آمار؛ تنظیمات مخصوص مالک اصلی در دسترس نیست.\n"
+            "ابزارهای مجاز اپراتوری، پشتیبانی و آمار در دسترس است؛ تنظیمات ویژه مالک اصلی نمایش داده نمی‌شود.\n"
             "『 Masih Hackring 』"
         )
     return PUBLIC_PANEL_TEXT
@@ -264,7 +264,7 @@ def _group_dashboard_text(bot, chat):
     for key, label in permissions.items():
         granted = bool((bot_member or {}).get(key)) if isinstance(bot_member, dict) else False
         permission_lines.append(f"{'🟢' if granted else '🔴'} {label}")
-    permission_text = "\n".join(permission_lines) if bot_is_admin else "برای بررسی مجوزهای جزئی، ربات باید مدیر گروه باشد."
+    permission_text = "\n".join(permission_lines) if bot_is_admin else "برای مشاهده جزئیات مجوزها، ربات باید در گروه مدیر باشد."
     return (
         "<b>📊 داشبورد مدیریتی گروه</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
@@ -276,8 +276,8 @@ def _group_dashboard_text(bot, chat):
         f"🟢 <b>فعال در ۷ روز اخیر:</b> {active_count}\n\n"
         "<b>بررسی مجوزهای ربات:</b>\n"
         f"{permission_text}\n\n"
-        "<b>نکته:</b> برای خوشامد و آمار، دریافت پیام‌های اعضا را در تنظیمات ربات مجاز کن. "
-        "آمار فقط از زمان حضور و دریافت پیام توسط ربات محاسبه می‌شود."
+        "<b>نکته:</b> برای ثبت پیام خوشامد و آمار، دریافت پیام‌های اعضا را در تنظیمات ربات مجاز کنید. "
+        "آمار فقط از زمان حضور ربات و دریافت پیام‌های گروه محاسبه می‌شود."
     )
 
 
@@ -298,31 +298,31 @@ def _group_vip_text(chat_id):
         except (TypeError, ValueError):
             until_text = "تاریخ نامعتبر"
     status = "🟢 فعال" if active else "⚪ فعال نیست"
-    report = "فعال؛ ارسال به زمان‌بند گزارش روزانه وابسته است." if active else "ویژهٔ گروه‌های دارای اشتراک VIP است."
+    report = "فعال است؛ ارسال گزارش به زمان‌بندی روزانه وابسته است." if active else "فقط برای گروه‌های دارای اشتراک ویژه فعال است."
     return (
-        "<b>👑 وضعیت VIP همین گروه</b>\n"
+        "<b>👑 وضعیت اشتراک ویژه این گروه</b>\n"
         "━━━━━━━━━━━━━━━━━━\n"
         f"وضعیت: <b>{status}</b>\n"
         f"اعتبار تا: <b>{html.escape(until_text)}</b>\n"
         f"ظرفیت نام‌های سفارشی: <b>{alias_limit(chat_id)}</b>\n\n"
-        "<b>امکانات مرتبط با VIP گروه:</b>\n"
+        "<b>امکانات اشتراک ویژه گروه:</b>\n"
         "• گزارش تصویری روزانهٔ فعالیت گروه\n"
         "• ظرفیت بیشتر برای نام‌های سفارشی فرمان‌ها\n"
         "• آمار تحلیلی بر پایهٔ پیام‌های ثبت‌شده\n\n"
         f"📈 گزارش روزانه: {report}\n"
-        "برای فعال‌سازی یا تمدید، از پشتیبانی پیام بده؛ وضعیت اشتراک فقط پس از ثبت واقعی در سیستم تغییر می‌کند."
+        "برای فعال‌سازی یا تمدید، از بخش پشتیبانی درخواست ثبت کنید؛ وضعیت اشتراک فقط پس از ثبت قطعی در سامانه تغییر می‌کند."
     )
 
 
 
 START_MESSAGE_DEFAULT = (
-    "سلام {name} عزیز! 👋\n"
+    "سلام {name} گرامی! 👋\n"
     "به <b>MASIH GUARD BALE</b> خوش آمدی.\n"
     "📅 {weekday} | هفته {week} | {date}\n"
     "⏰ ساعت ورود: {time}\n"
     "🆔 شناسه: <code>{id}</code>\n"
     "💎 وضعیت دسترسی: {access}\n\n"
-    "برای مشاهده امکانات، پنل را باز کن.\n"
+    "برای مشاهده امکانات، پنل را باز کنید.\n"
     "『 Masih Hackring 』"
 )
 
@@ -382,7 +382,7 @@ def _panel_home_keyboard(bot, chat, sender):
         [{"text": "✉️ پیوی سازنده و کدنویس", "url": CREATOR_PROFILE}],
     ]
     if SELLER_PROFILE:
-        official_rows.append([{"text": "🛍️ پیوی فروشنده و سفارش VIP", "url": SELLER_PROFILE}])
+        official_rows.append([{"text": "🛍️ گفت‌وگوی خصوصی پشتیبانی و درخواست اشتراک ویژه", "url": SELLER_PROFILE}])
     if role == "group_admin":
         rows = [
             [{"text": "📊 داشبورد و سلامت گروه", "callback_data": "mg:group_dashboard"}],
@@ -390,7 +390,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "🔞 محافظ محتوا و ضداسپم", "callback_data": "mg:moderation"}],
             [{"text": "🚪 محافظ ورود و عضویت", "callback_data": "mg:entry"}],
             [{"text": "👥 ابزار اعضا و آمار گروه", "callback_data": "mg:group_tools"}],
-            [{"text": "👑 وضعیت و امکانات VIP گروه", "callback_data": "mg:group_vip"}],
+            [{"text": "👑 وضعیت و امکانات اشتراک ویژه گروه", "callback_data": "mg:group_vip"}],
             [{"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
             [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}],
             [{"text": "✍️ سبک‌های نوشتاری", "callback_data": "mg:fonts"}],
@@ -398,7 +398,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}],
             [{"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
             [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"}],
-            [{"text": "👑 اشتراک VIP گروه", "callback_data": "mg:vip"}],
+            [{"text": "👑 اشتراک ویژه گروه", "callback_data": "mg:vip"}],
             [{"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
         ]
     elif role == "bot_admin":
@@ -419,7 +419,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "🛡️ امنیت و مدیریت گروه‌ها", "callback_data": "mg:group"}, {"text": "📂 فهرست گروه‌ها", "callback_data": "mg:groups"}],
             [{"text": "👥 مدیریت کاربران", "callback_data": "mg:owner_users"}, {"text": "👑 مدیران ربات", "callback_data": "mg:owner_admins"}],
             [{"text": "📢 مدیریت پیشرفته کانال", "callback_data": "mg:channel"}],
-            [{"text": "💎 اقتصاد، الماس و VIP", "callback_data": "mg:diamonds"}, {"text": "🛍️ کاتالوگ VIP", "callback_data": "mg:vip_catalog"}],
+            [{"text": "💎 امتیازها و اشتراک ویژه", "callback_data": "mg:diamonds"}, {"text": "🛍️ فهرست قابلیت‌های ویژه", "callback_data": "mg:vip_catalog"}],
             [{"text": "🎮 بازی‌ها و سرگرمی", "callback_data": "mg:games"}, {"text": "🧰 ابزارهای پیشرفته", "callback_data": "mg:tools"}],
             [{"text": "🤖 دستیار و هوش مصنوعی", "callback_data": "mg:assistant"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
             [{"text": "📝 مدیریت متن‌های استارت و پیام‌ها", "callback_data": "mg:texts"}],
@@ -813,7 +813,7 @@ def reject_non_controller_panel_callback(bot, callback):
         try:
             bot.answer_callback(
                 callback_id,
-                "فقط کاربری که پنل را باز کرده اجازه استفاده از دکمه‌های آن را دارد.",
+                "فقط کاربری که این پنل را باز کرده است، مجاز به استفاده از دکمه‌های آن است.",
                 show_alert=True,
             )
         except Exception:
@@ -870,7 +870,7 @@ def handle_panel_callback(bot, callback):
     ):
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "این پنل قدیمی یا نامعتبر است؛ دوباره فرمان «پنل» را بفرست.", show_alert=True)
+                bot.answer_callback(callback_id, "این پنل دیگر معتبر نیست؛ لطفاً دوباره فرمان «پنل» را ارسال کنید.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -878,7 +878,7 @@ def handle_panel_callback(bot, callback):
     if controller_id is None or str(uid) != str(controller_id):
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "فقط کاربری که این پنل را باز کرده اجازه کنترل آن را دارد.", show_alert=True)
+                bot.answer_callback(callback_id, "کنترل این پنل فقط برای کاربری مجاز است که آن را باز کرده است.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -940,7 +940,7 @@ def handle_panel_callback(bot, callback):
     if group_access_denied or owner_access_denied:
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "برای این بخش دسترسی مدیریتی لازم است.", show_alert=True)
+                bot.answer_callback(callback_id, "برای استفاده از این بخش، دسترسی مدیریتی معتبر لازم است.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -992,7 +992,7 @@ def handle_panel_callback(bot, callback):
             ).fetchall()
         if not rows:
             show(
-                "📂 هنوز گروهی در فهرست ثبت‌شده ربات وجود ندارد.\n"
+                "📂 هنوز هیچ گروهی در فهرست گروه‌های ثبت‌شده ربات وجود ندارد.\n"
                 "پس از حضور ربات در گروه و دریافت نخستین پیام، گروه به‌صورت خودکار ثبت می‌شود.",
                 PANEL_BACK_KEYBOARD,
             )
