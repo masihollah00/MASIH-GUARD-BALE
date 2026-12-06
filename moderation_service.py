@@ -64,6 +64,33 @@ def _say(bot, chat_id, text, reply_to=None):
         return bot.send_message(chat_id, text, **payload)
 
 
+def _security_notice(bot, chat, title, member=None, reason="—", action="—", outcome="—", operator=None, reference=None):
+    """Send a consistent, branded and truthful security event report."""
+    member = member or {}
+    chat = chat or {}
+    member_name = str(member.get("first_name") or member.get("username") or "کاربر ناشناس")[:80]
+    member_id = str(member.get("id") or "نامشخص")
+    group_name = str(chat.get("title") or chat.get("id") or "گروه")[:100]
+    operator_name = str(operator.get("first_name") or operator.get("username") or "سامانه")[:80] if operator else "سامانه امنیتی"
+    lines = [
+        "『 <b>MASIH GUARD</b> 』",
+        "🛡️ <b>مرکز هوشمند امنیت گروه</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"🚨 <b>رویداد:</b> {html.escape(str(title))}",
+        f"🏷️ <b>گروه:</b> {html.escape(group_name)}",
+        f"👤 <b>عضو:</b> {html.escape(member_name)}",
+        f"🆔 <b>شناسه:</b> <code>{html.escape(member_id)}</code>",
+        f"📌 <b>علت:</b> {html.escape(str(reason))}",
+        f"⚡ <b>اقدام:</b> {html.escape(str(action))}",
+        f"📊 <b>نتیجه:</b> {html.escape(str(outcome))}",
+        f"🧑‍💼 <b>مسئول:</b> {html.escape(operator_name)}",
+    ]
+    if reference is not None:
+        lines.append(f"🧾 <b>شناسه پیگیری:</b> <code>{html.escape(str(reference))}</code>")
+    lines.extend(["━━━━━━━━━━━━━━━━━━", "『 MASIH HACKRING 』"])
+    return _say(bot, chat.get("id"), "\n".join(lines))
+
+
 def _group_trial(bot, chat, sender):
     active, until, started = group_trial_status(
         chat.get("id"), chat.get("title", ""),
@@ -344,8 +371,8 @@ def moderate_group_content(bot, message):
     notice_key = str(chat.get("id"))
     if now - _MOD_NOTICE.get(notice_key, 0) >= 8:
         try:
-            status = "حذف شد" if deleted else "شناسایی شد؛ برای حذف، دسترسی حذف پیام لازم است"
-            _say(bot, chat.get("id"), f"🛡️ پیام به دلیل <b>{html.escape(label(reason))}</b> {status}.")
+            outcome = "پیام متخلف با موفقیت حذف شد." if deleted else "پیام شناسایی شد، اما حذف نشد؛ مجوز حذف پیام ربات را بررسی کنید."
+            _security_notice(bot, chat, "شناسایی تخلف امنیتی", member=sender, reason=label(reason), action="پاکسازی پیام متخلف" if deleted else "تلاش برای پاکسازی پیام", outcome=outcome, reference=_message_id(message))
             _MOD_NOTICE[notice_key] = now
         except Exception:
             pass
@@ -444,28 +471,20 @@ def handle_group_message(bot, message):
             bot.restrict_chat_member(chat_id, target_id, permissions, until_date=until)
             hours, rem = divmod(mute_minutes, 60)
             duration = f"{hours} ساعت و {rem} دقیقه" if hours else f"{mute_minutes} دقیقه"
-            _say(
-                bot, chat_id,
-                "🔇 <b>حکم سکوت صادر شد</b>\n"
-                f"👤 عضو: <b>{target_name}</b>\n"
-                f"⏳ مدت: <b>{mute_minutes:,} دقیقه</b> ({duration})\n"
-                f"🛡️ صادرکننده: <b>{html.escape(str(sender.get('first_name') or 'مدیر'))}</b>\n"
-                "━━━━━━━━━━━━━━━━━━\n"
-                "این محدودیت با پایان زمان تعیین‌شده منقضی می‌شود.\nحداکثر زمان قابل اعمال در این نسخه ۵۲۷٬۰۳۹ دقیقه است.",
-            )
+            _security_notice(bot, chat, "اعمال محدودیت سکوت", member=target, reason="درخواست مدیر گروه", action=f"محدودیت ارسال پیام به مدت {duration}", outcome="محدودیت با موفقیت ثبت شد و پس از پایان زمان تعیین‌شده منقضی می‌شود.", operator=sender, reference=message.get("message_id"))
         elif is_ban:
             bot.ban_chat_member(chat_id, target_id)
-            _say(bot, chat_id, f"⛔ <b>عضو مسدود شد</b>\n👤 {target_name}\n🛡️ توسط مدیر گروه.")
+            _security_notice(bot, chat, "مسدودسازی عضو", member=target, reason="درخواست مدیر گروه", action="مسدودسازی دائمی", outcome="عملیات مسدودسازی با موفقیت انجام شد.", operator=sender, reference=message.get("message_id"))
         elif is_unban:
             bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
-            _say(bot, chat_id, f"✅ <b>مسدودیت عضو برداشته شد</b>\n👤 {target_name}")
+            _security_notice(bot, chat, "رفع مسدودیت عضو", member=target, reason="درخواست مدیر گروه", action="برداشتن مسدودیت", outcome="مسدودیت با موفقیت برداشته شد.", operator=sender, reference=message.get("message_id"))
         elif is_kick:
             bot.ban_chat_member(chat_id, target_id)
             try:
                 bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
-                _say(bot, chat_id, f"🚪 <b>عضو از گروه اخراج شد</b>\n👤 {target_name}\nامکان ورود مجدد با لینک دعوت وجود دارد.")
+                _security_notice(bot, chat, "اخراج عضو", member=target, reason="درخواست مدیر گروه", action="اخراج از گروه و بازکردن امکان ورود مجدد", outcome="عضو با موفقیت اخراج شد.", operator=sender, reference=message.get("message_id"))
             except Exception:
-                _say(bot, chat_id, f"⚠️ عضو {target_name} از گروه خارج شد، اما رفع بن خودکار تأیید نشد؛ مدیر باید وضعیت مسدودی را بررسی کند.")
+                _security_notice(bot, chat, "اخراج ناقص عضو", member=target, reason="درخواست مدیر گروه", action="اخراج انجام شد؛ رفع مسدودیت خودکار تأیید نشد", outcome="وضعیت مسدودیت را مدیر گروه بررسی کند.", operator=sender, reference=message.get("message_id"))
         elif is_unmute:
             permissions = {
                 "can_send_messages": True,
@@ -474,12 +493,9 @@ def handle_group_message(bot, message):
                 "can_add_web_page_previews": True,
             }
             bot.restrict_chat_member(chat_id, target_id, permissions)
-            _say(bot, chat_id, f"🔊 <b>محدودیت سکوت برداشته شد</b>\n👤 {target_name}")
+            _security_notice(bot, chat, "رفع محدودیت سکوت", member=target, reason="درخواست مدیر گروه", action="بازگرداندن مجوز ارسال پیام", outcome="محدودیت با موفقیت برداشته شد.", operator=sender, reference=message.get("message_id"))
     except Exception:
-        _say(
-            bot, chat_id,
-            "⚠️ عملیات انجام نشد. دسترسی مدیریتی ربات و امکان انجام این عملیات در سامانه بله را بررسی کنید.",
-        )
+        _security_notice(bot, chat, "عملیات مدیریتی ناموفق", member=target, reason="خطا در اجرای درخواست مدیر", action="عملیات اجرا نشد", outcome="هیچ موفقیتی تأیید نشده است؛ دسترسی ربات و گزارش خطا بررسی شود.", operator=sender, reference=message.get("message_id"))
     return True
 
 
