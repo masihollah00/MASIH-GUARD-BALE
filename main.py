@@ -248,10 +248,19 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
         ]
     elif role == "owner":
-        # The owner gets the complete legacy feature catalog plus the official links.
-        rows = [row for row in PANEL_INLINE_KEYBOARD["inline_keyboard"] if not any(
-            button.get("web_app") or button.get("url") for button in row
-        )]
+        rows = [
+            [{"text": "📊 داشبورد و آمار زنده", "callback_data": "mg:owner_dashboard"}],
+            [{"text": "🛡️ امنیت و مدیریت گروه‌ها", "callback_data": "mg:group"}, {"text": "📂 فهرست گروه‌ها", "callback_data": "mg:groups"}],
+            [{"text": "👥 مدیریت کاربران", "callback_data": "mg:owner_users"}, {"text": "👑 مدیران ربات", "callback_data": "mg:owner_admins"}],
+            [{"text": "📢 مدیریت پیشرفته کانال", "callback_data": "mg:channel"}],
+            [{"text": "💎 اقتصاد، الماس و VIP", "callback_data": "mg:diamonds"}, {"text": "🛍️ کاتالوگ VIP", "callback_data": "mg:vip_catalog"}],
+            [{"text": "🎮 بازی‌ها و سرگرمی", "callback_data": "mg:games"}, {"text": "🧰 ابزارهای پیشرفته", "callback_data": "mg:tools"}],
+            [{"text": "🤖 دستیار و هوش مصنوعی", "callback_data": "mg:assistant"}, {"text": "🎧 پشتیبانی", "callback_data": "mg:support"}],
+            [{"text": "📜 گزارش عملیات مدیران", "callback_data": "mg:owner_logs"}],
+            [{"text": "⚙️ تنظیمات ذخیره‌شده", "callback_data": "mg:owner_settings"}],
+            [{"text": "🩺 سلامت و خطاهای سرویس", "callback_data": "mg:owner_services"}],
+            [{"text": "🔎 جست‌وجو و راهنمای امکانات", "callback_data": "mg:commands"}],
+        ]
     else:
         return PANEL_INLINE_KEYBOARD
     return {"inline_keyboard": rows + mini_row + official_rows}
@@ -1148,6 +1157,115 @@ def handle_panel_callback(bot, callback):
                 [{"text": "بازگشت به صفحه قبل", "callback_data": "mg:back"}],
             ]}
             show(body, owner_keys, "HTML")
+    elif section == "owner_dashboard":
+        if not is_owner:
+            show("این بخش فقط برای مالک اصلی است.")
+        else:
+            with connect() as db:
+                users_count = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+                groups_count = db.execute("SELECT COUNT(*) FROM groups").fetchone()[0]
+                admins_count = db.execute("SELECT COUNT(*) FROM bot_admins").fetchone()[0]
+                logs_count = db.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0]
+                active_users = db.execute("SELECT COUNT(*) FROM users WHERE blocked=0").fetchone()[0]
+            body = (
+                "<b>📊 داشبورد فرماندهی MASIH GUARD</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+                f"👤 کاربران ثبت‌شده: <b>{users_count}</b>\\n"
+                f"🟢 حساب‌های مسدودنشده: <b>{active_users}</b>\\n"
+                f"👥 گروه‌های ثبت‌شده: <b>{groups_count}</b>\\n"
+                f"🛡️ مدیران ربات: <b>{admins_count}</b>\\n"
+                f"📜 رویدادهای ثبت‌شده: <b>{logs_count}</b>"
+            )
+            show(body, {"inline_keyboard": [
+                [{"text": "📂 گروه‌ها", "callback_data": "mg:groups"}, {"text": "👥 کاربران", "callback_data": "mg:owner_users"}],
+                [{"text": "📜 گزارش عملیات", "callback_data": "mg:owner_logs"}],
+                [{"text": "🩺 سلامت سرویس", "callback_data": "mg:owner_services"}],
+                [{"text": "🏠 صفحه اصلی", "callback_data": "mg:home"}],
+            ]}, "HTML")
+    elif section == "owner_users":
+        if not is_owner:
+            show("این بخش فقط برای مالک اصلی است.")
+        else:
+            with connect() as db:
+                rows = db.execute(
+                    "SELECT user_id,username,first_name,blocked,created_at FROM users ORDER BY created_at DESC LIMIT 20"
+                ).fetchall()
+                total = db.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            body = ["<b>👥 آخرین کاربران ثبت‌شده</b>", f"تعداد کل: {total}", "━━━━━━━━━━━━━━━━━━"]
+            for row in rows:
+                name = html.escape(str(row["first_name"] or row["username"] or "بدون نام"))
+                username = (" @" + html.escape(str(row["username"])) if row["username"] else "")
+                state = "⛔ مسدود" if row["blocked"] else "🟢 عادی"
+                body.append(f"• {name}{username} | <code>{html.escape(str(row['user_id']))}</code> | {state}")
+            if not rows:
+                body.append("هنوز کاربری ثبت نشده است.")
+            body.append("\\nبرای جست‌وجوی دقیق یا تغییر وضعیت، از فرمان‌های مدیریتی موجود استفاده کن؛ این صفحه فقط فهرست واقعی دیتابیس را نشان می‌دهد.")
+            show("\\n".join(body), {"inline_keyboard": [
+                [{"text": "🔄 تازه‌سازی", "callback_data": "mg:owner_users"}],
+                [{"text": "🏠 صفحه اصلی", "callback_data": "mg:home"}],
+            ]}, "HTML")
+    elif section == "owner_logs":
+        if not is_owner:
+            show("این بخش فقط برای مالک اصلی است.")
+        else:
+            with connect() as db:
+                rows = db.execute(
+                    "SELECT actor_id,action,detail,created_at FROM audit_logs ORDER BY id DESC LIMIT 15"
+                ).fetchall()
+            body = ["<b>📜 آخرین گزارش عملیات</b>", "━━━━━━━━━━━━━━━━━━"]
+            for row in rows:
+                detail = html.escape(str(row["detail"] or "")[:140])
+                body.append(
+                    f"• <b>{html.escape(str(row['action']))}</b> | "
+                    f"مدیر: <code>{html.escape(str(row['actor_id']))}</code>\\n"
+                    f"<i>{html.escape(str(row['created_at']))}</i>\\n{detail}"
+                )
+            if not rows:
+                body.append("هنوز رویدادی در گزارش عملیات ثبت نشده است.")
+            show("\\n\\n".join(body), {"inline_keyboard": [
+                [{"text": "🔄 تازه‌سازی گزارش", "callback_data": "mg:owner_logs"}],
+                [{"text": "🏠 صفحه اصلی", "callback_data": "mg:home"}],
+            ]}, "HTML")
+    elif section == "owner_settings":
+        if not is_owner:
+            show("این بخش فقط برای مالک اصلی است.")
+        else:
+            with connect() as db:
+                rows = db.execute("SELECT key,value FROM settings ORDER BY key LIMIT 40").fetchall()
+            body = ["<b>⚙️ تنظیمات پایدار ذخیره‌شده</b>", "━━━━━━━━━━━━━━━━━━"]
+            for row in rows:
+                key = str(row["key"])
+                # Never reveal credentials or secret-like setting values in the owner panel.
+                if any(word in key.casefold() for word in ("token", "secret", "password", "api_key")):
+                    value = "•••••• (محرمانه)"
+                else:
+                    value = html.escape(str(row["value"])[:100])
+                body.append(f"• <code>{html.escape(key)}</code>: {value}")
+            if not rows:
+                body.append("تنظیم ذخیره‌شده‌ای در جدول تنظیمات وجود ندارد.")
+            body.append("\\nاین صفحه فقط وضعیت ذخیره‌سازی را نمایش می‌دهد؛ تغییرات حساس از اینجا بدون فرم تأیید اجرا نمی‌شوند.")
+            show("\\n".join(body), {"inline_keyboard": [
+                [{"text": "🔄 تازه‌سازی", "callback_data": "mg:owner_settings"}],
+                [{"text": "🏠 صفحه اصلی", "callback_data": "mg:home"}],
+            ]}, "HTML")
+    elif section == "owner_services":
+        if not is_owner:
+            show("این بخش فقط برای مالک اصلی است.")
+        else:
+            age = max(0, int(time.monotonic() - HEALTH_STATE["last_poll"]))
+            error = html.escape(str(HEALTH_STATE.get("last_error") or "ثبت نشده")[:300])
+            body = (
+                "<b>🩺 سلامت سرویس MASIH GUARD</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+                f"وضعیت پردازش: <b>{'فعال' if age < 180 else 'بدون دریافت به‌روزرسانی اخیر'}</b>\\n"
+                f"آخرین Poll: <b>{age} ثانیه قبل</b>\\n"
+                f"تعداد به‌روزرسانی‌ها: <b>{HEALTH_STATE['updates']}</b>\\n"
+                f"آخرین خطای ثبت‌شده: <code>{error}</code>\\n\\n"
+                "وضعیت زنده فقط مربوط به همین نمونه اجرایی است؛ خطاهای کامل اجرا در گزارش لاگ میزبان دیده می‌شوند."
+            )
+            show(body, {"inline_keyboard": [
+                [{"text": "🔄 بررسی دوباره", "callback_data": "mg:owner_services"}],
+                [{"text": "📜 گزارش عملیات", "callback_data": "mg:owner_logs"}],
+                [{"text": "🏠 صفحه اصلی", "callback_data": "mg:home"}],
+            ]}, "HTML")
     elif section == "owner_admins":
         if not is_owner:
             show("این عملیات فقط در اختیار مالک اصلی است.")
