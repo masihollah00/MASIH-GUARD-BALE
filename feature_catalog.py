@@ -1054,7 +1054,7 @@ def vip_page_text(page):
             lines.append("<b>" + current + "</b>")
         status = "🟢 فعال در این نسخه" if item["id"] in (21, 22, 41, 42, 43, 44, 45) else "🕓 در صف توسعه"
         lines.append(f"{status} · <b>{item['id']:03d}.</b> {item['title']}")
-    lines += ["", "برای درخواست پیاده‌سازی، از بخش «پشتیبانی» درخواست قابلیت ثبت کن."]
+    lines += ["", "برای درخواست ساخت یا فعال‌سازی قابلیت، از بخش «پشتیبانی» پیام ثبت کنید."]
     return "\n".join(lines)
 
 def vip_page_keyboard(page):
