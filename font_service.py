@@ -104,42 +104,39 @@ EXTRA_FONT_WRAPPERS = [
 
 
 def font_variants(text):
-    """Return up to 200 distinct decorative styles; Persian is decorated rather than remapped."""
-    variants=[]
-    has_persian = bool(re.search(r"[\u0600-\u06ff]", text))
+    """Return 200 unique, input-preserving writing styles without numbered filler."""
+    variants = []
+    seen = set()
     for i, mapping in enumerate(FONT_MAPS):
-        name = FONT_NAMES[i] if i < len(FONT_NAMES) else f"سبک {i+1}"
-        converted = text.translate(mapping)
-        if has_persian and i < len(FONT_WRAPPERS):
-            wrapper_name, wrapper = FONT_WRAPPERS[i]
-            converted = wrapper.format(converted)
-            name = f"{name} + {wrapper_name}"
-        variants.append((name, converted))
-    for name, wrapper in FONT_WRAPPERS + EXTRA_FONT_WRAPPERS:
-        variants.append((name, wrapper.format(text)))
-    # Build 100 additional combinations so there are actually 200 results, not just a label.
-    outer = ["✦ {} ✦", "꧁ {} ꧂", "『 {} 』", "【 {} 】", "༺ {} ༻", "⚡ {} ⚡", "𓆩 {} 𓆪", "♛ {} ♛", "彡 {} 彡", "★彡 {} 彡★"]
-    inner = ["♡ {} ♡", "✧ {} ✧", "☾ {} ☽", "◇ {} ◇", "༒ {} ༒", "❀ {} ❀", "➳ {} ➳", "♜ {} ♜", "▰ {} ▰", "∞ {} ∞"]
+        value = text.translate(mapping)
+        if value and value not in seen:
+            seen.add(value)
+            variants.append((FONT_NAMES[i] if i < len(FONT_NAMES) else f"حروف ویژه {i+1}", value))
+
+    outer = [
+        "✦ {} ✦", "꧁ {} ꧂", "『 {} 』", "【 {} 】", "༺ {} ༻",
+        "⚡ {} ⚡", "𓆩 {} 𓆪", "♛ {} ♛", "彡 {} 彡", "★彡 {} 彡★",
+        "⫷ {} ⫸", "《 {} 》", "〈 {} 〉", "乂 {} 乂", "☾ {} ☽",
+        "༒ {} ༒", "➳ {} ➳", "ღ {} ღ", "ツ {} ツ", "〆 {} 〆",
+    ]
+    inner = [
+        "♡ {} ♡", "✧ {} ✧", "☯ {} ☯", "◇ {} ◇", "❀ {} ❀",
+        "♜ {} ♜", "▰ {} ▰", "∞ {} ∞", "✵ {} ✵", "۞ {} ۞",
+    ]
     for oi, outer_fmt in enumerate(outer):
         for ii, inner_fmt in enumerate(inner):
-            styled = outer_fmt.format(inner_fmt.format(text))
-            variants.append((f"ترکیبی فانتزی {oi*10+ii+101}", styled))
-    # De-duplicate output while retaining the first descriptive label.
-    result=[]; seen=set()
-    for name, value in variants:
-        if value not in seen:
-            seen.add(value); result.append((name, value))
-        if len(result) >= 200: break
-    # Guarantee exactly 200 unique choices even when a short Persian input makes
-    # some decorative wrappers visually identical.
-    serial = 1
-    while len(result) < 200:
-        value = f"『{serial:03d}』 {text} 『{serial:03d}』"
-        serial += 1
-        if value in seen: continue
-        seen.add(value)
-        result.append((f"قاب شماره‌دار {serial-1}", value))
-    return result
+            value = outer_fmt.format(inner_fmt.format(text))
+            if value in seen:
+                continue
+            seen.add(value)
+            variants.append((f"ترکیب تزئینی {oi+1:02d}-{ii+1:02d}", value))
+            if len(variants) == 200:
+                return variants
+
+    # A short or unusual input may collapse Unicode mappings. Never invent
+    # numbered copies: return the genuine unique styles that can be produced.
+    return variants
+
 
 def convert_font(text, style=0):
     variants = font_variants(text)
