@@ -62,6 +62,11 @@ def _welcome_html(chat, member, settings, message):
     rendered = html.escape(template)
     for token, value in replacements.items():
         rendered = rendered.replace(token, value)
+    if settings.get("mgx_onboarding_enabled", True):
+        rendered += html.escape("\\n\\n📌 راهنمای شروع: قوانین گروه را بخوان، از فرمان «راهنما» استفاده کن و برای پشتیبانی خصوصی فرمان «تیکت موضوع» را بفرست.")
+    brand = str(settings.get("mgx_brand_name") or "").strip()
+    if brand:
+        rendered += "\\n\\n🏷 " + html.escape(brand[:70])
     return rendered
 
 
