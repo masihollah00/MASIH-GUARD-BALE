@@ -69,5 +69,17 @@ class DatabaseMaintenanceTests(unittest.TestCase):
         self.assertTrue(status["directory_ready"])
 
 
+    def test_latest_backup_skips_corrupted_newest_file(self):
+        older = datetime(2026, 12, 7, 12, tzinfo=timezone.utc)
+        maintenance_service.run_database_maintenance(older)
+        folder = self.root / "private-backups"
+        corrupted = folder / "masih_guard_20261208.sqlite3"
+        corrupted.write_bytes(b"not a sqlite database")
+        latest = maintenance_service.get_latest_backup_path()
+        self.assertIsNotNone(latest)
+        self.assertEqual(latest.name, "masih_guard_20261207.sqlite3")
+
+
+
 if __name__ == "__main__":
     unittest.main()
