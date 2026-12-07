@@ -1,0 +1,86 @@
+import os
+import sqlite3
+import tempfile
+import unittest
+from contextlib import contextmanager
+from unittest.mock import patch
+
+import advanced_suite_service as suite
+
+
+class FakeBot:
+    def __init__(self):
+        self.sent = []
+
+    def send_message(self, chat_id, body, **kwargs):
+        self.sent.append((chat_id, body, kwargs))
+
+
+class AdvancedSuiteWorkflowTests(unittest.TestCase):
+    def test_crisis_mode_enables_and_restores_filter_settings(self):
+        chat = {"id": "-100123", "type": "supergroup", "title": "Test"}
+        message = {"chat": chat, "from": {"id": 7}}
+        settings = {
+            "strict_moderation_mode": False,
+            "moderation_extra_filters": {"flood": False, "commands": False},
+        }
+        bot = FakeBot()
+        with patch.object(suite, "_need_admin", return_value=chat), \
+             patch.object(suite, "_settings", return_value=settings), \
+             patch.object(suite, "_set_settings", side_effect=lambda _cid, value: (settings.clear(), settings.update(value))), \
+             patch.object(suite, "_audit"), \
+             patch.object(suite, "_send", side_effect=lambda b, cid, body: b.send_message(cid, body)):
+            suite._group_command(bot, message, "بحران روشن")
+            self.assertTrue(settings["mgx_incident_mode"])
+            self.assertTrue(settings["strict_moderation_mode"])
+            self.assertTrue(settings["moderation_extra_filters"]["flood"])
+            self.assertTrue(settings["moderation_extra_filters"]["commands"])
+            suite._group_command(bot, message, "بحران خاموش")
+            self.assertFalse(settings["mgx_incident_mode"])
+            self.assertFalse(settings["strict_moderation_mode"])
+            self.assertEqual(settings["moderation_extra_filters"], {"flood": False, "commands": False})
+
+    def test_ticket_body_is_saved_and_open_ticket_limit_is_enforced(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path = os.path.join(folder, "test.sqlite3")
+
+            @contextmanager
+            def connect():
+                db = sqlite3.connect(db_path)
+                db.row_factory = sqlite3.Row
+                try:
+                    yield db
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    raise
+                finally:
+                    db.close()
+
+            bot = FakeBot()
+            previous_ready = suite._READY
+            suite._READY = False
+            try:
+                with patch.object(suite, "connect", side_effect=connect), \
+                     patch.object(suite, "OWNER_ID", None), \
+                     patch.object(suite, "_send", side_effect=lambda b, cid, body: b.send_message(cid, body)):
+                    self.assertTrue(suite._dispatch_ticket(bot, 22, 99, "تیکت مشکل ورود | توضیحات کامل"))
+                    with connect() as db:
+                        row = db.execute("SELECT subject,body,status FROM mgx_tickets").fetchone()
+                    self.assertEqual(row["subject"], "مشکل ورود")
+                    self.assertEqual(row["body"], "توضیحات کامل")
+                    self.assertEqual(row["status"], "open")
+
+                    suite._dispatch_ticket(bot, 22, 99, "تیکت دوم")
+                    suite._dispatch_ticket(bot, 22, 99, "تیکت سوم")
+                    suite._dispatch_ticket(bot, 22, 99, "تیکت چهارم")
+                    with connect() as db:
+                        count = db.execute("SELECT COUNT(*) FROM mgx_tickets WHERE user_id='99' AND status='open'").fetchone()[0]
+                    self.assertEqual(count, 3)
+                    self.assertTrue(any("حداکثر ۳ تیکت باز" in body for _, body, _ in bot.sent))
+            finally:
+                suite._READY = previous_ready
+
+
+if __name__ == "__main__":
+    unittest.main()
