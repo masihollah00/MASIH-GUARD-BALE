@@ -9,6 +9,7 @@ MINES_GAME_COMMANDS = {"mines": "میدان مین"}
 
 BOARD_GAME_COMMANDS = {
     "ludo": "لودو",
+    "battleship": "نبرد دریایی",
     "snakes": "مار و پله",
 }
 
