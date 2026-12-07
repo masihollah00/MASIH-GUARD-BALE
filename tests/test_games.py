@@ -47,6 +47,21 @@ class GamesTests(unittest.TestCase):
             self.assertTrue(games.start_game(self.bot, self.message))
         self.assertIn("از فهرست خارج شده", self.bot.sent[-1][1])
 
+    def test_only_creator_or_group_admin_can_cancel_board_game(self):
+        board_game = {
+            "game_id": "board1", "kind": "ludo", "data": {"creator": "11", "players": [{"id": "11"}]}
+        }
+        self.message["text"] = "لغو بازی"
+        with patch.object(games, "_active", return_value=None), \
+             patch("extended_games._active", return_value=None), \
+             patch("advanced_board_games._active", return_value=board_game), \
+             patch("advanced_board_games._save") as save, \
+             patch("moderation_service.is_group_admin", return_value=False):
+            self.message["from"] = {"id": 22}
+            self.assertTrue(games.start_game(self.bot, self.message))
+            save.assert_not_called()
+            self.assertIn("فقط سازنده بازی یا مدیر گروه", self.bot.sent[-1][1])
+
     def test_start_button_dispatches_game_in_group(self):
         callback={
             "data":"gm:start:tic",
