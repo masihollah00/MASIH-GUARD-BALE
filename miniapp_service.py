@@ -9,11 +9,14 @@ MINES_GAME_COMMANDS = {"mines": "میدان مین"}
 
 BOARD_GAME_COMMANDS = {
     "ludo": "لودو",
-    "battleship": "نبرد دریایی",
     "snakes": "مار و پله",
 }
 
-BATTLESHIP_GAME_COMMANDS = {\n    "battleship": "نبرد دریایی",\n}\n\nMAFIA_GAME_COMMANDS = {
+BATTLESHIP_GAME_COMMANDS = {
+    "battleship": "نبرد دریایی",
+}
+
+MAFIA_GAME_COMMANDS = {
     "mafia": "/mafia",
 }
 
