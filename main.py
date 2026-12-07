@@ -52,6 +52,7 @@ from miniapp_service import parse_game_launch
 from minesweeper_game import handle_callback as handle_minesweeper_callback
 from advanced_board_games import handle_callback as handle_board_games_callback, handle_message as handle_board_games_message, keyboard as board_games_keyboard, menu as board_games_menu
 from battleship_game import handle_callback as handle_battleship_callback, handle_message as handle_battleship_message, keyboard as battleship_keyboard, menu as battleship_menu
+from chess_game import handle_callback as handle_chess_callback, handle_message as handle_chess_message, keyboard as chess_keyboard, menu as chess_menu
 from command_aliases import persian_help_text as _persian_help_text
 from origin_registry import init_origin_registry, handle_origin_message
 from guide_membership import require_guide_membership, handle_join_callback
@@ -1198,11 +1199,11 @@ def handle_panel_callback(bot, callback):
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "games":
-        rows = board_games_keyboard() + battleship_keyboard() + extended_games_keyboard()[:-1]
+        rows = board_games_keyboard() + battleship_keyboard() + chess_keyboard() + extended_games_keyboard()[:-1]
         rows.append([{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}])
         rows.append([{"text": "💣 میدان مین | بازی فکری", "callback_data": "ms:new"}])
         rows += PANEL_BACK_KEYBOARD["inline_keyboard"]
-        show("🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n\n" + board_games_menu() + "\n\n" + battleship_menu() + "\n\n" + extended_games_menu() + "\n\n💣 میدان مین: چالش مهارتی بدون شرط و امتیاز منفی.", {"inline_keyboard": rows}, "HTML")
+        show("🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n\n" + board_games_menu() + "\n\n" + battleship_menu() + "\n\n" + chess_menu() + "\n\n" + extended_games_menu() + "\n\n💣 میدان مین: چالش مهارتی بدون شرط و امتیاز منفی.", {"inline_keyboard": rows}, "HTML")
     elif section == "advanced_games":
         show(board_games_menu() + "\n\n" + battleship_menu() + "\n\n" + extended_games_menu(), {"inline_keyboard": board_games_keyboard() + battleship_keyboard() + extended_games_keyboard()}, "HTML")
     elif section == "fonts":
@@ -2362,6 +2363,9 @@ def handle_message(bot, message):
         if handle_media_message(bot, message):
             log_action(uid, "media_queue", "audio/video added to group queue")
             return
+        if handle_chess_message(bot, message):
+            log_action(uid, "chess_game", text[:100])
+            return
         if handle_battleship_message(bot, message):
             log_action(uid, "battleship_game", text[:100])
             return
@@ -2585,6 +2589,8 @@ def main():
                         ):
                             continue
                         if handle_minesweeper_callback(bot, callback):
+                            continue
+                        if handle_chess_callback(bot, callback):
                             continue
                         if handle_battleship_callback(bot, callback):
                             continue
