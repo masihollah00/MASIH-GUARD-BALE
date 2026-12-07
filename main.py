@@ -51,6 +51,7 @@ from advanced_group_features import handle_alias_admin_command, handle_vip_analy
 from miniapp_service import parse_game_launch
 from minesweeper_game import handle_callback as handle_minesweeper_callback
 from advanced_board_games import handle_callback as handle_board_games_callback, handle_message as handle_board_games_message, keyboard as board_games_keyboard, menu as board_games_menu
+from battleship_game import handle_callback as handle_battleship_callback, handle_message as handle_battleship_message, keyboard as battleship_keyboard, menu as battleship_menu
 from command_aliases import persian_help_text as _persian_help_text
 from origin_registry import init_origin_registry, handle_origin_message
 from guide_membership import require_guide_membership, handle_join_callback
@@ -1197,7 +1198,7 @@ def handle_panel_callback(bot, callback):
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "games":
-        rows = board_games_keyboard() + extended_games_keyboard()[:-1]
+        rows = board_games_keyboard() + battleship_keyboard() + extended_games_keyboard()[:-1]
         rows.append([{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}])
         rows.append([{"text": "💣 میدان مین | بازی فکری", "callback_data": "ms:new"}])
         rows += PANEL_BACK_KEYBOARD["inline_keyboard"]
@@ -2351,13 +2352,16 @@ def handle_message(bot, message):
             if not ensure_group_trial(bot, message):
                 return
             from games import games_menu, games_keyboard
-            rows = board_games_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}], [{"text": "💣 میدان مین", "callback_data": "ms:new"}], PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+            rows = board_games_keyboard() + battleship_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}], [{"text": "💣 میدان مین", "callback_data": "ms:new"}], PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
             bot.send_message(chat_id, games_menu() + "\n\n" + board_games_menu() + "\n\n" + extended_games_menu(),
                              parse_mode="HTML", reply_markup={"inline_keyboard": rows})
             log_action(uid, "open_games_menu", "advanced board games, Hokm and group games panel")
             return
         if handle_media_message(bot, message):
             log_action(uid, "media_queue", "audio/video added to group queue")
+            return
+        if handle_battleship_message(bot, message):
+            log_action(uid, "battleship_game", text[:100])
             return
         if handle_board_games_message(bot, message):
             log_action(uid, "advanced_board_game", text[:100])
@@ -2579,6 +2583,8 @@ def main():
                         ):
                             continue
                         if handle_minesweeper_callback(bot, callback):
+                            continue
+                        if handle_battleship_callback(bot, callback):
                             continue
                         if handle_board_games_callback(bot, callback):
                             continue
