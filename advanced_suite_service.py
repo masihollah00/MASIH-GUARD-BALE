@@ -238,8 +238,8 @@ def _group_command(bot, message, text):
     if text == "تیکت‌ها":
         _send(bot, chat_id, "برای حفظ حریم خصوصی، فهرست تیکت‌ها فقط در گفت‌وگوی خصوصی مالک نمایش داده می‌شود.")
         return True
-    if text.startswith("تیکت پاسخ ") and not _owner(sender):
-        _send(bot, chat_id, "⛔ پاسخ به تیکت فقط برای مالک اصلی ربات مجاز است.")
+    if text.startswith("تیکت پاسخ "):
+        _send(bot, chat_id, "برای حفظ حریم خصوصی، پاسخ به تیکت را فقط در گفت‌وگوی خصوصی مالک با فرمان «تیکت پاسخ شماره | متن» بفرست.")
         return True
 
     if text in ("بحران", "بحران روشن"):
