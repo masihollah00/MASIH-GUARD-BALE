@@ -131,5 +131,30 @@ class GroupToolsAccessTests(unittest.TestCase):
 
 
 
+    @patch("group_tools_service._stats", return_value="📊 گزارش آزمایشی")
+    def test_bare_stats_command_is_available_to_regular_members(self, _stats):
+        message=dict(self.message)
+        message["text"]="آمار"
+        with patch("group_tools_service.is_group_admin", return_value=False):
+            self.assertTrue(handle_group_tools_message(self.bot,message))
+        self.assertIn("گزارش آزمایشی",self.bot.sent[0][1])
+
+    @patch("group_tools_service._tag", return_value="تگ انجام شد")
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    def test_text_tag_active_command_is_admin_only_and_routed(self, _admin, tag):
+        message=dict(self.message)
+        message["text"]="تگ اعضای فعال"
+        self.assertTrue(handle_group_tools_message(self.bot,message))
+        tag.assert_called_once_with(self.bot,-100,"active")
+        self.assertIn("تگ انجام شد",self.bot.sent[0][1])
+
+    @patch("group_tools_service.is_group_admin", return_value=False)
+    def test_regular_member_cannot_use_text_tag_command(self, _admin):
+        message=dict(self.message)
+        message["text"]="تگ همه اعضا"
+        self.assertTrue(handle_group_tools_message(self.bot,message))
+        self.assertIn("فقط برای مدیر",self.bot.sent[0][1])
+
+
 if __name__=="__main__":
     unittest.main()
