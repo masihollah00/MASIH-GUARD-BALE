@@ -223,7 +223,7 @@ def _dispatch_ticket(bot, chat_id, uid, text):
     _send(bot, chat_id, "✅ تیکت شما با شماره <code>#%s</code> ثبت شد. پاسخ از همین گفت‌وگو پیگیری می‌شود." % cur.lastrowid)
     if OWNER_ID:
         try:
-            note = "🎧 <b>تیکت تازه MASIH GUARD</b>\\nشماره: <code>#%s</code>\\nکاربر: <code>%s</code>\\nموضوع: %s\\nتوضیحات: %s" % (cur.lastrowid, _esc(uid, 40), _esc(subject, 100), _esc(body or "بدون توضیحات", 700))
+            note = "🎧 <b>تیکت تازه MASIH GUARD</b>\nشماره: <code>#%s</code>\nکاربر: <code>%s</code>\nموضوع: %s\nتوضیحات: %s" % (cur.lastrowid, _esc(uid, 40), _esc(subject, 100), _esc(body or "بدون توضیحات", 700))
             _send(bot, OWNER_ID, note)
         except Exception:
             log.info("Could not notify owner about new ticket")
@@ -271,7 +271,7 @@ def _group_command(bot, message, text):
         settings["strict_moderation_mode"] = True
         _set_settings(chat_id, settings)
         _audit(chat_id, uid, "incident_on")
-        _send(bot, chat_id, "🚨 <b>حالت اضطراری روشن شد.</b>\\nکنترل ضدسیل و فرمان‌ها سخت‌گیرانه‌تر می‌شود؛ پیام‌هایی که فیلترهای فعال تخلف تشخیص دهند ممکن است حذف شوند. این حالت به‌تنهایی عضو را بن یا ساکت نمی‌کند.\\nبرای پایان: <code>بحران خاموش</code>")
+        _send(bot, chat_id, "🚨 <b>حالت اضطراری روشن شد.</b>\nکنترل ضدسیل و فرمان‌ها سخت‌گیرانه‌تر می‌شود؛ پیام‌هایی که فیلترهای فعال تخلف تشخیص دهند ممکن است حذف شوند. این حالت به‌تنهایی عضو را بن یا ساکت نمی‌کند.\nبرای پایان: <code>بحران خاموش</code>")
         return True
 
     if text == "بحران خاموش":
