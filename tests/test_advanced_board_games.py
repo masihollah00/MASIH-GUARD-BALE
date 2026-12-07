@@ -150,7 +150,7 @@ class AdvancedBoardGamesTests(unittest.TestCase):
         gid = "sixnomove"
         game = {
             "game_id": gid, "chat_id": str(self.chat["id"]), "kind": "ludo",
-            "state": "active", "updated": 1,
+            "state": "active",
             "data": {
                 "creator": "11", "players": [{"id": "11", "name": "A"}, {"id": "22", "name": "B"}],
                 "turn": 0, "rolled": None, "positions": {"11": [56, 57, 57, 57], "22": [57, 57, 57, 57]},
