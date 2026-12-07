@@ -208,6 +208,10 @@ def handle_callback(bot, callback):
     if not game or str(game["chat_id"]) != str(chat):
         _send(bot, chat, "این اتاق بازی پیدا نشد یا دیگر فعال نیست.")
         return True
+    if time.time() - float(game.get("updated") or 0) > 6 * 60 * 60:
+        _save(gid, chat, game["kind"], "expired", game["data"])
+        _send(bot, chat, "⏳ زمان این اتاق به پایان رسیده است؛ یک بازی تازه بسازید.")
+        return True
     if game["state"] not in ("lobby", "active"):
         _send(bot, chat, "این بازی پایان یافته است.")
         return True
@@ -276,6 +280,7 @@ def handle_callback(bot, callback):
                      if (pos < 0 and roll == 6) or (0 <= pos < LUDO_FINISH and pos + roll <= LUDO_FINISH)]
             if not moves:
                 d["rolled"] = None
+                d["six_streak"] = 0
                 d["turn"] = (d["turn"] + 1) % len(d["players"])
                 _save(gid, chat, game["kind"], "active", d)
                 _send(bot, chat, f"🎲 عدد {roll} آمد؛ حرکت مجاز وجود نداشت.\n" + _render_ludo(game) + "\n\n" + _turn_text(game),
@@ -313,6 +318,7 @@ def handle_callback(bot, callback):
         if game["kind"] != "ludo" or d["rolled"] is None:
             return True
         d["rolled"] = None
+        d["six_streak"] = 0
         d["turn"] = (d["turn"] + 1) % len(d["players"])
         _save(gid, chat, game["kind"], "active", d)
         _send(bot, chat, _render_ludo(game) + "\n\n" + _turn_text(game), _ludo_controls(game))
