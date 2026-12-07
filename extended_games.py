@@ -47,7 +47,11 @@ def _send(bot,chat,text,rows=None):
 def _btn(text,data):return {"text":text,"callback_data":data}
 
 def menu():
-    return "🎮 <b>بخش بازی‌های پیشرفته</b>\n━━━━━━━━━━━━━━━━━━\nچهار بازی گروهی با روند اجرا و امتیازدهی مشخص؛ بازی موردنظر را انتخاب کنید."
+    return ("🎮 <b>مرکز بازی‌های گروهی پیشرفته</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "چهار تجربه گروهی با روند مشخص، نوبت‌بندی و ثبت نتیجه در دسترس است. "
+            "برای مشاهده جزئیات و ایجاد اتاق، بازی دلخواه را انتخاب کنید.\n"
+            "<i>تمام بازی‌ها صرفاً سرگرمی هستند و فاقد شرط‌بندی یا پرداخت مالی‌اند.</i>")
 
 def keyboard():
     return [
@@ -60,7 +64,7 @@ def start_game(bot,message):
     chat=message.get("chat") or {}; sender=message.get("from") or {}
     chat_id=chat.get("id");uid=str(sender.get("id",""))
     if chat.get("type") not in ("group","supergroup"):
-        _send(bot,chat_id,"این بازی‌ها فقط در گروه قابل اجرا هستند.");return True
+        _send(bot,chat_id,"🎮 این بازی‌ها به‌صورت گروهی اجرا می‌شوند. لطفاً از داخل گروه موردنظر، اتاق بازی را ایجاد کنید.");return True
     text=(message.get("text") or "").strip().casefold()
     triggers={"حکم":"hokm","شروع حکم":"hokm","پانتومیم":"panto","شروع پانتومیم":"panto","نقاشی":"draw","نقاشی گروهی":"draw","اسم فامیل":"family","اسم‌وفامیل":"family","اسم و فامیل":"family"}
     kind=triggers.get(text)
@@ -73,7 +77,7 @@ def start_game(bot,message):
     from chess_game import _active as _chess_active
     from mafia_engine import _active_for_chat as _mafia_active
     if _active(chat_id) or _base_active(chat_id) or _board_active(chat_id) or _battleship_active(chat_id) or _chess_active(chat_id) or _mafia_active(chat_id):
-        _send(bot,chat_id,"⚠️ یک بازی دیگر در این گروه فعال است؛ ابتدا آن را تمام کنید.");return True
+        _send(bot,chat_id,"⚠️ در حال حاضر بازی دیگری در این گروه فعال است. پس از پایان یا لغو آن، امکان ایجاد اتاق جدید فراهم می‌شود.");return True
     gid=uuid.uuid4().hex[:8]
     name=sender.get("first_name") or sender.get("username") or "بازیکن"
     if kind=="panto":
@@ -84,7 +88,7 @@ def start_game(bot,message):
         except Exception:
             _save(gid,chat_id,kind,"finished",{"host":uid,"word":word,"guessed":False})
             _send(bot,chat_id,"برای دریافت واژه محرمانه، برگزارکننده باید ابتدا در گفت‌وگوی خصوصی ربات فرمان «شروع» را بفرستد.");return True
-        _send(bot,chat_id,"🎭 <b>پانتومیم شروع شد!</b> برگزارکننده واژه را فقط در گفت‌وگوی خصوصی دریافت کرده است. حدس‌های خود را در گروه بنویسید.")
+        _send(bot,chat_id,"🎭 <b>پانتومیم آغاز شد</b>\nواژه محرمانه برای برگزارکننده ارسال شده است. اعضای گروه می‌توانند حدس‌های خود را در همین گفت‌وگو ثبت کنند.")
     elif kind=="family":
         _save(gid,chat_id,kind,"active",{"host":uid,"letter":random.choice("سمرنکبپدآا"),"answers":{},"round":1})
         g=_get(gid)["data"]
@@ -97,7 +101,7 @@ def start_game(bot,message):
         _send(bot,chat_id,"🎨 <b>بوم نقاشی ۵×۵</b>\nفقط برگزارکننده می‌تواند خانه‌ها را تغییر دهد. برای رنگ‌آمیزی، خانه‌های موردنظر را انتخاب کنید.",rows)
     elif kind=="hokm":
         _save(gid,chat_id,kind,"lobby",{"players":[{"id":uid,"name":name}],"creator":uid,"hands":{},"trump":None,"trick":[],"tricks":[0,0],"turn":0,"round":1})
-        _send(bot,chat_id,"🃏 <b>اتاق حکم ساخته شد</b>\nچهار بازیکن لازم است. با انتخاب دکمه زیر به اتاق بپیوندید.",[[_btn("➕ پیوستن به حکم","xg:hkjoin:"+gid)]])
+        _send(bot,chat_id,"🃏 <b>اتاق حکم چهار‌نفره ایجاد شد</b>\nبرای آغاز دست، حضور چهار بازیکن ضروری است. بازیکنان از طریق دکمه زیر به اتاق بپیوندند.",[[_btn("➕ پیوستن به حکم","xg:hkjoin:"+gid)]])
     return True
 
 def _family_finish(bot,game):
@@ -190,7 +194,7 @@ def _hokm_start(bot,game):
     except Exception:
         d["hands"]={}
         _save(game["game_id"],game["chat_id"],"hokm","paused",d)
-        _send(bot,game["chat_id"],"⚠️ ارسال محرمانه کارت‌ها کامل نشد؛ این دست متوقف شد.")
+        _send(bot,game["chat_id"],"⚠️ توزیع محرمانه کارت‌ها برای همه بازیکنان تکمیل نشد؛ برای جلوگیری از ناهماهنگی، این دست متوقف شد. لطفاً دست تازه‌ای آغاز کنید.")
 
 def _hokm_rows(game,uid):
     d=game["data"];hand=d["hands"].get(uid,[])
