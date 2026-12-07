@@ -986,7 +986,7 @@ def handle_panel_callback(bot, callback):
     if controller_id is None or str(uid) != str(controller_id):
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "این پنل به حساب کاربری دیگری تعلق دارد؛ برای حفظ امنیت، امکان کنترل آن برای شما فعال نیست.", show_alert=True)
+                bot.answer_callback(callback_id, "فقط کاربری که این پنل را باز کرده است، مجاز به کنترل آن است؛ این محدودیت برای حفظ امنیت حساب‌ها اعمال می‌شود.", show_alert=True)
             except Exception:
                 pass
         return True
