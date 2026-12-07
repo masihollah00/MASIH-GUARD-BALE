@@ -226,11 +226,11 @@ def handle_message(bot, message):
         _send(bot, chat_id, "\n".join(body) if rows else "هنوز داده کافی ثبت نشده است.")
         return True
 
-    if text.startswith("تحلیل عضو "):
+    if text == "تحلیل عضو" or text.startswith("تحلیل عضو "):
         if not _is_admin(bot, chat, sender):
             _send(bot, chat_id, "⛔ فقط مدیران گروه به تحلیل اعضا دسترسی دارند.")
             return True
-        user_id = text[len("تحلیل عضو "):].strip()
+        user_id = text[len("تحلیل عضو"):].strip()
         if not user_id:
             reply = message.get("reply_to_message") or {}
             member = reply.get("from") or reply.get("from_user") or {}
