@@ -197,20 +197,34 @@ def _dispatch_ticket(bot, chat_id, uid, text):
     match = re.fullmatch(r"تیکت\s+(.+)", text, re.S)
     if not match:
         return False
-    subject = match.group(1).strip()[:100]
+    raw = match.group(1).strip()
+    if "|" in raw:
+        subject, body = (part.strip() for part in raw.split("|", 1))
+    else:
+        subject, body = raw, ""
+    subject = subject[:100]
+    body = body[:1000]
     if len(subject) < 3:
         _send(bot, chat_id, "موضوع تیکت باید حداقل ۳ نویسه باشد.")
         return True
     _ensure()
     with connect() as db:
+        open_count = db.execute(
+            "SELECT COUNT(*) FROM mgx_tickets WHERE user_id=? AND status='open'",
+            (str(uid),),
+        ).fetchone()[0]
+        if int(open_count or 0) >= 3:
+            _send(bot, chat_id, "حداکثر ۳ تیکت باز می‌توانی داشته باشی؛ ابتدا پاسخ تیکت‌های قبلی را پیگیری کن.")
+            return True
         cur = db.execute(
             "INSERT INTO mgx_tickets(user_id,subject,body,created_at,updated_at) VALUES(?,?,?,?,?)",
-            (str(uid), subject, "", _iso(), _iso()),
+            (str(uid), subject, body, _iso(), _iso()),
         )
     _send(bot, chat_id, "✅ تیکت شما با شماره <code>#%s</code> ثبت شد. پاسخ از همین گفت‌وگو پیگیری می‌شود." % cur.lastrowid)
     if OWNER_ID:
         try:
-            _send(bot, OWNER_ID, "🎧 <b>تیکت تازه MASIH GUARD</b>\nشماره: <code>#%s</code>\nکاربر: <code>%s</code>\nموضوع: %s" % (cur.lastrowid, _esc(uid, 40), _esc(subject, 100)))
+            note = "🎧 <b>تیکت تازه MASIH GUARD</b>\\nشماره: <code>#%s</code>\\nکاربر: <code>%s</code>\\nموضوع: %s\\nتوضیحات: %s" % (cur.lastrowid, _esc(uid, 40), _esc(subject, 100), _esc(body or "بدون توضیحات", 700))
+            _send(bot, OWNER_ID, note)
         except Exception:
             log.info("Could not notify owner about new ticket")
     return True
@@ -246,18 +260,26 @@ def _group_command(bot, message, text):
         settings = _settings(chat_id)
         if not settings.get("mgx_incident_mode"):
             settings["mgx_previous_strict_mode"] = bool(settings.get("strict_moderation_mode"))
+            settings["mgx_previous_extra_filters"] = settings.get("moderation_extra_filters")
+        extra = settings.get("moderation_extra_filters")
+        extra = dict(extra) if isinstance(extra, dict) else {}
+        extra["flood"] = True
+        extra["commands"] = True
+        settings["moderation_extra_filters"] = extra
         settings["mgx_incident_mode"] = True
         settings["mgx_incident_started"] = _iso()
         settings["strict_moderation_mode"] = True
         _set_settings(chat_id, settings)
         _audit(chat_id, uid, "incident_on")
-        _send(bot, chat_id, "🚨 <b>حالت اضطراری روشن شد.</b>\nاین حالت فقط هشدار مدیریتی و ثبت رویداد را فعال می‌کند؛ هیچ عضو یا پیامی را خودکار حذف یا محدود نمی‌کند.\nبرای پایان: <code>بحران خاموش</code>")
+        _send(bot, chat_id, "🚨 <b>حالت اضطراری روشن شد.</b>\\nکنترل ضدسیل و فرمان‌ها سخت‌گیرانه‌تر می‌شود؛ پیام‌هایی که فیلترهای فعال تخلف تشخیص دهند ممکن است حذف شوند. این حالت به‌تنهایی عضو را بن یا ساکت نمی‌کند.\\nبرای پایان: <code>بحران خاموش</code>")
         return True
 
     if text == "بحران خاموش":
         settings = _settings(chat_id)
         settings["mgx_incident_mode"] = False
         settings["strict_moderation_mode"] = bool(settings.pop("mgx_previous_strict_mode", False))
+        if "mgx_previous_extra_filters" in settings:
+            settings["moderation_extra_filters"] = settings.pop("mgx_previous_extra_filters")
         _set_settings(chat_id, settings)
         _audit(chat_id, uid, "incident_off")
         _send(bot, chat_id, "✅ حالت اضطراری خاموش شد.")
@@ -568,6 +590,16 @@ def _private_command(bot, message, text):
     chat_id = (message.get("chat") or {}).get("id")
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
+    close_match = re.fullmatch(r"بستن تیکت\\s+(\\d+)", text)
+    if close_match:
+        if not _owner(sender):
+            _send(bot, chat_id, "⛔ بستن تیکت فقط برای مالک اصلی ربات مجاز است.")
+            return True
+        _ensure()
+        with connect() as db:
+            cur = db.execute("UPDATE mgx_tickets SET status='closed',updated_at=? WHERE id=? AND status='open'", (_iso(), int(close_match.group(1))))
+        _send(bot, chat_id, "✅ تیکت #%s بسته شد." % close_match.group(1) if cur.rowcount else "تیکت باز معتبری با این شماره پیدا نشد.")
+        return True
     response_match = re.fullmatch(r"تیکت پاسخ\s+(\d+)\s*\|\s*(.+)", text, re.S)
     if response_match:
         if not _owner(sender):
