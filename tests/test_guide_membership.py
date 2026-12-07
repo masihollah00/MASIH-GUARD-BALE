@@ -30,6 +30,24 @@ class GuideMembershipTests(unittest.TestCase):
             bot = FakeBot({"status": status})
             self.assertEqual(check_guide_membership(bot, 123), (True, "joined"))
 
+    def test_accepts_bale_role_and_wrapped_member_response_shapes(self):
+        variants = (
+            {"role": "administrator"},
+            {"role": "admin"},
+            {"member_status": "creator"},
+            {"result": {"status": "administrator"}},
+            {"data": {"role": "owner"}},
+            {"chat_member": {"status": "member"}},
+        )
+        for member in variants:
+            with self.subTest(member=member):
+                self.assertEqual(check_guide_membership(FakeBot(member), 123), (True, "joined"))
+
+    def test_unknown_role_does_not_get_membership_access(self):
+        for member in ({"role": "left"}, {"member_status": "kicked"}, {"status": "pending"}):
+            with self.subTest(member=member):
+                self.assertEqual(check_guide_membership(FakeBot(member), 123), (False, "not_joined"))
+
     def test_restricted_user_only_passes_when_is_member_true(self):
         self.assertEqual(check_guide_membership(FakeBot({"status": "restricted", "is_member": True}), 123), (True, "joined"))
         self.assertEqual(check_guide_membership(FakeBot({"status": "restricted", "is_member": False}), 123), (False, "not_joined"))
