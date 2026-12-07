@@ -235,6 +235,8 @@ def _group_command(bot, message, text):
         settings = _settings(chat_id)
         settings["mgx_incident_mode"] = True
         settings["mgx_incident_started"] = _iso()
+        settings["mgx_previous_strict_mode"] = bool(settings.get("strict_moderation_mode"))
+        settings["strict_moderation_mode"] = True
         _set_settings(chat_id, settings)
         _audit(chat_id, uid, "incident_on")
         _send(bot, chat_id, "🚨 <b>حالت اضطراری روشن شد.</b>\nاین حالت فقط هشدار مدیریتی و ثبت رویداد را فعال می‌کند؛ هیچ عضو یا پیامی را خودکار حذف یا محدود نمی‌کند.\nبرای پایان: <code>بحران خاموش</code>")
@@ -243,6 +245,7 @@ def _group_command(bot, message, text):
     if text == "بحران خاموش":
         settings = _settings(chat_id)
         settings["mgx_incident_mode"] = False
+        settings["strict_moderation_mode"] = bool(settings.pop("mgx_previous_strict_mode", False))
         _set_settings(chat_id, settings)
         _audit(chat_id, uid, "incident_off")
         _send(bot, chat_id, "✅ حالت اضطراری خاموش شد.")
