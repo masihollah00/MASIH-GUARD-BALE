@@ -61,6 +61,14 @@ class MemberRewardsTests(unittest.TestCase):
         self.assertEqual(info["points"], 2)
         self.assertEqual(info["title"], "ستاره")
 
+    def test_rebuying_equipped_title_does_not_spend_points_again(self):
+        self.assertTrue(handle_member_rewards_message(self.bot, self.message("خرید عنوان ستاره")))
+        self.assertTrue(handle_member_rewards_message(self.bot, self.message("خرید عنوان ستاره")))
+        info = _member("-100", "7")
+        self.assertEqual(info["points"], 2)
+        self.assertEqual(info["title"], "ستاره")
+        self.assertIn("امتیازی کم نشد", self.bot.sent[-1][1])
+
     def test_cannot_purchase_title_without_enough_points(self):
         self.assertTrue(handle_member_rewards_message(self.bot, self.message("خرید عنوان اسطوره")))
         self.assertIn("نشان‌یار کافی نیست", self.bot.sent[-1][1])
