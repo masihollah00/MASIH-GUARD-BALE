@@ -79,6 +79,10 @@ def handle_advanced_group_message(bot, message):
 
     now=datetime.now(timezone.utc)
     if norm=="چالش هفتگی":
+        settings=get_group_settings(chat_id)
+        if settings.get("weekly_challenge_enabled", True) is False:
+            _send(bot,chat_id,"⏸️ چالش هفتگی توسط مدیران این گروه غیرفعال شده است.")
+            return True
         since=now-timedelta(days=7)
         rows=_period_counts(chat_id,since)
         members=_display_members(chat_id,[r["user_id"] for r in rows[:10]])
@@ -165,9 +169,15 @@ def handle_advanced_group_message(bot, message):
             return True
         aid=int(m.group(1)); status="approved" if m.group(2) in ("تأیید","تایید") else "rejected"
         with connect() as db:
+            appeal=db.execute("SELECT warning_id FROM mg_group_appeals WHERE id=? AND chat_id=? AND status='open'",
+                              (aid,str(chat_id))).fetchone()
             cur=db.execute("UPDATE mg_group_appeals SET status=?,reviewed_by=? WHERE id=? AND chat_id=? AND status='open'",
                            (status,str(uid),aid,str(chat_id)))
-        _send(bot,chat_id,"✅ نتیجه اعتراض ثبت شد." if cur.rowcount else "اعتراض باز با این شماره پیدا نشد.")
+            if cur.rowcount and status=="approved" and appeal and appeal["warning_id"]:
+                db.execute("UPDATE mg_group_warnings SET active=0 WHERE id=? AND chat_id=?",
+                           (int(appeal["warning_id"]),str(chat_id)))
+        _send(bot,chat_id,"✅ اعتراض تأیید شد و اخطار مرتبط غیرفعال شد." if cur.rowcount and status=="approved" else
+              ("✅ نتیجه اعتراض ثبت شد." if cur.rowcount else "اعتراض باز با این شماره پیدا نشد."))
         return True
 
     if norm.startswith("تنظیم امنیت"):
