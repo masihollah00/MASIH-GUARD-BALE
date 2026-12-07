@@ -83,7 +83,7 @@ def _ensure():
 
 def _norm(value):
     table = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩يكي", "01234567890123456789یکی")
-    return " ".join(str(value or "").translate(table).replace("\u200c", " ").split()).strip()
+    return " ".join(str(value or "").translate(table).split()).strip()
 
 
 def _send(bot, chat_id, body):
