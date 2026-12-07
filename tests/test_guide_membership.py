@@ -69,7 +69,7 @@ class GuideMembershipTests(unittest.TestCase):
             "message": {"message_id": 50, "chat": {"id": -100, "type": "supergroup"}},
         }
         self.assertTrue(handle_join_callback(bot, callback, lambda *_: True))
-        self.assertIn("تبریک", bot.edits[-1][2])
+        self.assertIn("فعال شد", bot.edits[-1][2])
         self.assertIn("دوباره", bot.edits[-1][2])
 
     def test_non_admin_cannot_use_join_confirmation_in_group(self):
