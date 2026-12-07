@@ -175,11 +175,13 @@ class PanelAccessTests(unittest.TestCase):
             keyboard = main._panel_home_keyboard(DummyBot(), chat, sender)
         rows = keyboard['inline_keyboard']
         callbacks = [button.get('callback_data', '') for row in rows for button in row]
-        urls = [button.get('web_app', {}).get('url') for row in rows for button in row if button.get('web_app')]
+        urls = [button.get('url') for row in rows for button in row if button.get('url')]
+        web_apps = [button for row in rows for button in row if button.get('web_app')]
         self.assertIn('mg:group_tools', callbacks)
         self.assertIn('mg:games', callbacks)
         self.assertFalse(any(value.startswith('mg:owner') or value == 'mg:channel' for value in callbacks))
         self.assertTrue(urls and urls[0].startswith('https://'))
+        self.assertFalse(web_apps, "group keyboards must use a regular URL button, not a Web App button")
 
     def test_bot_admin_panel_does_not_expose_owner_controls(self):
         import main
