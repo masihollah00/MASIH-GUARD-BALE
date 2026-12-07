@@ -171,7 +171,7 @@ def _activity(chat_id, days=7):
             ).fetchone()
             hours = db.execute(
                 "SELECT substr(event_at,12,2) AS hour,COUNT(*) AS n "
-                "FROM mg_group_message_events WHERE chat_id=? AND created_at>=? "
+                "FROM mg_group_message_events WHERE chat_id=? AND event_at>=? "
                 "GROUP BY hour ORDER BY hour",
                 (str(chat_id), start),
             ).fetchall()
@@ -402,6 +402,13 @@ def _group_command(bot, message, text):
         with connect() as db:
             row = db.execute("SELECT user_id,first_name,message_count FROM mg_group_members WHERE chat_id=? ORDER BY message_count DESC LIMIT 10", (chat_id,)).fetchall()
         lines = ["<b>🏅 دستاوردهای فعالیت گروه</b>"]
+        with connect() as db:
+            mission = db.execute("SELECT goal FROM mg_group_missions WHERE chat_id=?", (chat_id,)).fetchone()
+        if mission:
+            current_total = sum(int(item["message_count"] or 0) for item in row)
+            goal = int(mission["goal"])
+            progress = min(100, int(current_total * 100 / max(1, goal)))
+            lines.append("🎯 مأموریت جاری: %s پیام | پیشرفت ثبت‌شده: %s%%" % (goal, progress))
         for item in row:
             count = int(item["message_count"] or 0)
             badges = []
@@ -542,7 +549,7 @@ def _private_command(bot, message, text):
             _send(bot, chat_id, "تیکت باز معتبری پیدا نشد.")
         else:
             try:
-                _send(bot, int(row["user_id"]), "🎧 <b>پاسخ پشتیبانی تیکت #%s</b>\\n%s" % (ticket_id, _esc(response_match.group(2), 1200)))
+                _send(bot, int(row["user_id"]), "🎧 <b>پاسخ پشتیبانی تیکت #%s</b>\n%s" % (ticket_id, _esc(response_match.group(2), 1200)))
                 with connect() as db:
                     db.execute("UPDATE mgx_tickets SET updated_at=? WHERE id=?", (_iso(), ticket_id))
                 _send(bot, chat_id, "پاسخ برای صاحب تیکت ارسال شد.")
@@ -569,32 +576,6 @@ def _private_command(bot, message, text):
         with connect() as db:
             rows = db.execute("SELECT id,user_id,subject,created_at FROM mgx_tickets WHERE status='open' ORDER BY id DESC LIMIT 20").fetchall()
         _send(bot, chat_id, "<b>🎧 تیکت‌های باز</b>\n" + ("\n".join("#%s | %s | %s" % (r["id"], _esc(r["user_id"], 30), _esc(r["subject"], 100)) for r in rows) if rows else "تیکت بازی وجود ندارد."))
-        return True
-    if text.startswith("تیکت پاسخ "):
-        if not _owner(sender):
-            _send(bot, chat_id, "⛔ پاسخ به تیکت فقط برای مالک اصلی ربات مجاز است.")
-            return True
-        _send(bot, chat_id, "برای پاسخ به تیکت از گفت‌وگوی خصوصی مالک استفاده کنید: تیکت پاسخ شماره | متن")
-        return True
-    response_match = re.fullmatch(r"تیکت پاسخ\\s+(\\d+)\\s*\\|\\s*(.+)", text, re.S)
-    if response_match:
-        if not _owner(sender):
-            _send(bot, chat_id, "⛔ پاسخ به تیکت فقط برای مالک اصلی ربات مجاز است.")
-            return True
-        _ensure()
-        ticket_id = int(response_match.group(1))
-        with connect() as db:
-            row = db.execute("SELECT user_id,status FROM mgx_tickets WHERE id=?", (ticket_id,)).fetchone()
-        if not row or row["status"] != "open":
-            _send(bot, chat_id, "تیکت باز معتبری پیدا نشد.")
-        else:
-            try:
-                _send(bot, int(row["user_id"]), "🎧 <b>پاسخ پشتیبانی تیکت #%s</b>\n%s" % (ticket_id, _esc(response_match.group(2), 1200)))
-                with connect() as db:
-                    db.execute("UPDATE mgx_tickets SET updated_at=? WHERE id=?", (_iso(), ticket_id))
-                _send(bot, chat_id, "پاسخ برای صاحب تیکت ارسال شد.")
-            except Exception:
-                _send(bot, chat_id, "ارسال پاسخ انجام نشد؛ کاربر باید ابتدا گفت‌وگوی خصوصی با ربات را شروع کرده باشد.")
         return True
     if text == "تیکت من":
         _ensure()
