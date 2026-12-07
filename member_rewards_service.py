@@ -116,6 +116,8 @@ def handle_member_rewards_message(bot, message):
             return True
         _ensure()
         # Serialize balance check + purchase so concurrent commands cannot overspend.
+        result = "purchased"
+        available = 0
         with connect() as db:
             db.execute("BEGIN IMMEDIATE")
             member_row = db.execute(
@@ -127,24 +129,29 @@ def handle_member_rewards_message(bot, message):
                 (str(chat_id), str(user_id)),
             ).fetchone()
             current_title = str(reward_row["equipped_title"] or "") if reward_row else ""
-            if current_title == title:
-                bot.send_message(chat_id, f"🏷️ عنوان «{html.escape(title)}» هم‌اکنون روی پروفایل تو فعال است؛ امتیازی کم نشد.", parse_mode="HTML")
-                return True
             earned = (int(member_row["message_count"] or 0) // 30) if member_row else 0
             spent = int(reward_row["spent_points"] or 0) if reward_row else 0
             bonus = int(reward_row["bonus_points"] or 0) if reward_row else 0
             available = max(0, earned + bonus - spent)
-            if available < cost:
-                bot.send_message(chat_id, f"نشان‌یار کافی نیست؛ برای این عنوان {cost} نشان‌یار لازم داری و موجودی تو {available} است.")
-                return True
-            db.execute(
-                """INSERT INTO mg_member_rewards(chat_id,user_id,spent_points,equipped_title)
-                   VALUES(?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
-                   spent_points=mg_member_rewards.spent_points+excluded.spent_points,
-                   equipped_title=excluded.equipped_title,updated_at=CURRENT_TIMESTAMP""",
-                (str(chat_id), str(user_id), cost, title),
-            )
-        bot.send_message(chat_id, f"🎉 عنوان «{html.escape(title)}» برای پروفایل فعالیتت فعال شد.", parse_mode="HTML")
+            if current_title == title:
+                result = "already_equipped"
+            elif available < cost:
+                result = "insufficient"
+            else:
+                db.execute(
+                    """INSERT INTO mg_member_rewards(chat_id,user_id,spent_points,equipped_title)
+                       VALUES(?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                       spent_points=mg_member_rewards.spent_points+excluded.spent_points,
+                       equipped_title=excluded.equipped_title,updated_at=CURRENT_TIMESTAMP""",
+                    (str(chat_id), str(user_id), cost, title),
+                )
+        # Never hold a SQLite write lock while making a network request.
+        if result == "already_equipped":
+            bot.send_message(chat_id, f"🏷️ عنوان «{html.escape(title)}» هم‌اکنون روی پروفایل تو فعال است؛ امتیازی کم نشد.", parse_mode="HTML")
+        elif result == "insufficient":
+            bot.send_message(chat_id, f"نشان‌یار کافی نیست؛ برای این عنوان {cost} نشان‌یار لازم داری و موجودی تو {available} است.")
+        else:
+            bot.send_message(chat_id, f"🎉 عنوان «{html.escape(title)}» برای پروفایل فعالیتت فعال شد.", parse_mode="HTML")
         return True
     if normalized.startswith("اهدای نشان‌یار ") or normalized.startswith("اهدای نشان یار "):
         if is_group_admin(bot, chat_id, user_id) is not True:
