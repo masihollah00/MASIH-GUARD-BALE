@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import database
 from admin_center_service import (
-    _backup, _restore, _audit_text, _groups_text,
+    _backup, _restore, _audit_text, _groups_text, _bot_permissions_text,
     handle_admin_center_message,
 )
 
@@ -17,6 +17,16 @@ class FakeBot:
     def send_message(self, chat_id, text, **kwargs):
         self.sent.append((chat_id, text, kwargs))
         return {"message_id": 1}
+
+    def get_me(self):
+        return {"id": 999}
+
+    def get_chat_member(self, chat_id, user_id):
+        return {
+            "status": "administrator", "can_delete_messages": True,
+            "can_restrict_members": True, "can_pin_messages": False,
+            "can_invite_users": True,
+        }
 
 
 class AdminCenterTests(unittest.TestCase):
@@ -92,6 +102,21 @@ class AdminCenterTests(unittest.TestCase):
         self.assertIn("AI_RESULT", self.bot.sent[-1][1])
         self.assertIn("پیام‌های معتبر ثبت‌شده: 60", seen[0])
         self.assertIn("متن پیام‌های اعضا جمع‌آوری یا ارسال نشده", seen[0])
+
+    def test_bot_permissions_report_uses_explicit_bale_fields(self):
+        report = _bot_permissions_text(self.bot, "-100")
+        self.assertIn("حذف پیام: مجاز", report)
+        self.assertIn("سنجاق پیام: غیرفعال", report)
+        self.assertIn("وضعیت ربات", report)
+
+    @patch("admin_center_service.is_group_admin", return_value=True)
+    def test_group_admin_can_request_bot_permission_report(self, _admin):
+        message = {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 7}, "text": "بررسی مجوزهای ربات",
+        }
+        self.assertTrue(handle_admin_center_message(self.bot, message))
+        self.assertIn("گزارش مجوزهای MASIH GUARD", self.bot.sent[0][1])
 
     @patch("admin_center_service.OWNER_USERNAME", "masih_hack")
     def test_owner_can_open_multi_group_center(self):
