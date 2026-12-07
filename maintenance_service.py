@@ -104,6 +104,16 @@ def _prune(folder, now):
             continue
 
 
+def get_latest_backup_path():
+    """Return the newest verified-backup candidate path, if one exists."""
+    folder = backup_directory()
+    files = sorted(
+        (p for p in folder.glob(f"{BACKUP_PREFIX}????????.sqlite3") if p.is_file()),
+        key=lambda p: p.name,
+    ) if folder.exists() else []
+    return files[-1] if files else None
+
+
 def get_backup_status():
     folder = backup_directory()
     files = sorted(
