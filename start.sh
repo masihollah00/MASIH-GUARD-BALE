@@ -81,7 +81,7 @@ if [ "${FORCE_INSTALL:-0}" = "1" ] || [ "$REQ_HASH" != "$OLD_HASH" ]; then
     fi
   else
     echo "[MASIH GUARD] WARNING: pip unavailable; checking installed dependencies."
-    "$PYTHON_BIN" -c 'import requests, jdatetime, hijridate, dotenv, PIL, arabic_reshaper, bidi.algorithm' || {
+    "$PYTHON_BIN" -c 'import requests, jdatetime, hijridate, dotenv, PIL, arabic_reshaper, bidi.algorithm, chess' || {
       echo "[MASIH GUARD] ERROR: required packages are missing and pip is unavailable."
       exit 1
     }
