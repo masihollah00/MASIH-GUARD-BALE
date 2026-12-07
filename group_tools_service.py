@@ -347,7 +347,7 @@ def handle_group_tools_message(bot, message):
     sender=message.get("from") or message.get("from_user") or {}
     uid=sender.get("id"); chat_id=chat.get("id")
     if uid is None or not _admin(bot,chat_id,uid):
-        _send(bot,chat_id,"⛔ استفاده از این فرمان فقط برای مالک یا مدیر تأییدشده همین گروه مجاز است.")
+        _send(bot,chat_id,"⛔ فقط مدیران تأییدشده و مالک همین گروه مجاز به استفاده از این فرمان هستند.")
         return True
     if custom_welcome or custom_goodbye:
         prefix = "تنظیم خوشامد " if custom_welcome else "تنظیم خداحافظی "
