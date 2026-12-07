@@ -5,6 +5,7 @@ need a persistent volume or an external backup destination.
 """
 import os
 import sqlite3
+import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 
@@ -12,6 +13,8 @@ import database
 
 
 BACKUP_PREFIX = "masih_guard_"
+_LAST_SUCCESS_DAY = None
+_LAST_ATTEMPT_MONOTONIC = 0.0
 
 
 def backup_directory(db_path=None):
@@ -36,6 +39,7 @@ def _integrity(path):
 
 def run_database_maintenance(now=None):
     """Create at most one verified, atomic backup per UTC day and prune old copies."""
+    global _LAST_SUCCESS_DAY, _LAST_ATTEMPT_MONOTONIC
     source = Path(database.DB_PATH)
     if not source.is_file():
         return {"created": False, "reason": "database_missing", "latest": None, "count": 0}
@@ -43,6 +47,13 @@ def run_database_maintenance(now=None):
     if stamp.tzinfo is None:
         stamp = stamp.replace(tzinfo=timezone.utc)
     day = stamp.astimezone(timezone.utc).strftime("%Y%m%d")
+    if now is None and _LAST_SUCCESS_DAY == day:
+        return get_backup_status()
+    if now is None and time.monotonic() - _LAST_ATTEMPT_MONOTONIC < 300:
+        status = get_backup_status()
+        status["reason"] = "retry_throttled"
+        return status
+    _LAST_ATTEMPT_MONOTONIC = time.monotonic()
     folder = backup_directory(source)
     folder.mkdir(parents=True, exist_ok=True)
     try:
@@ -55,6 +66,7 @@ def run_database_maintenance(now=None):
         try:
             if _integrity(destination):
                 _prune(folder, stamp)
+                _LAST_SUCCESS_DAY = day
                 return get_backup_status()
         except sqlite3.Error:
             pass
@@ -77,6 +89,7 @@ def run_database_maintenance(now=None):
         pass
     os.replace(temporary, destination)
     _prune(folder, stamp)
+    _LAST_SUCCESS_DAY = day
     return get_backup_status()
 
 
