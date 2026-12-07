@@ -116,6 +116,17 @@ class MemberLevelTests(unittest.TestCase):
             self.assertTrue(handle_group_tools_message(self.bot, message))
         self.assertIn("برترین اعضای فعال", self.bot.sent[0][1])
 
+    def test_short_level_aliases_are_available_to_regular_members(self):
+        for command in ("لول", "سطح"):
+            message = {
+                "chat": {"id": -100, "type": "supergroup"},
+                "from": {"id": 7, "first_name": "Member"},
+                "text": command,
+            }
+            with patch("group_tools_service.is_group_admin", return_value=False):
+                self.assertTrue(handle_group_tools_message(self.bot, message))
+            self.assertIn("پروفایل فعالیت شما", self.bot.sent[-1][1])
+
     def test_level_command_is_available_to_regular_members(self):
         message = {
             "chat": {"id": -100, "type": "supergroup"},
