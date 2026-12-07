@@ -2,6 +2,7 @@
 import html
 import sqlite3
 import shutil
+import os
 from datetime import datetime, timedelta, timezone
 
 from config import OWNER_ID, OWNER_USERNAME, DB_PATH
@@ -92,6 +93,20 @@ def _health_report():
     checks.append(("فضای آزاد دیسک", free_mb >= 150, f"{free_mb} مگابایت آزاد"))
     db_size = DB_PATH.stat().st_size if DB_PATH.exists() else 0
     checks.append(("حجم پایگاه داده", True, f"{db_size // 1024} کیلوبایت"))
+    delivery_enabled = (
+        bool(OWNER_ID)
+        and os.getenv("DATABASE_BACKUP_DELIVERY", "1").strip().casefold() not in {"0", "false", "no", "off"}
+    )
+    with connect() as db:
+        delivered = db.execute(
+            "SELECT value FROM settings WHERE key='database_backup_delivery_success_day'"
+        ).fetchone()
+    checks.append((
+        "ارسال خارج از هاست به مالک",
+        delivery_enabled,
+        ("آخرین ارسال موفق: " + str(delivered["value"])) if delivered else
+        ("فعال؛ هنوز ارسال موفقی ثبت نشده است" if delivery_enabled else "غیرفعال یا شناسه مالک تنظیم نشده است"),
+    ))
     lines = ["🩺 <b>گزارش سلامت MASIH GUARD</b>", "━━━━━━━━━━━━━━━━━━"]
     for title, ok, detail in checks:
         lines.append(f"{'✅' if ok else '⚠️'} {title}: {html.escape(detail)}")
