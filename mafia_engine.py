@@ -524,6 +524,9 @@ def _end_game(bot, room, winner):
     room["phase"] = "finished"
     room["deadline"] = 0
     _save(room)
+    from game_hub_service import record_match
+    winning_ids = [str(p["id"]) for p in room["players"] if room["roles"].get(str(p["id"])) == ("mafia" if winner == "mafia" else "town")]
+    record_match(room["room_id"], "mafia", room["chat_id"], room["players"], winning_ids)
     team = "🎉 شهروندان" if winner == "town" else "🕶️ مافیا"
     lines = ["🏆 <b>پایان بازی!</b>", f"برنده: <b>{team}</b>", "", "🎭 <b>نقش‌های بازی:</b>"]
     for p in room["players"]:
