@@ -208,7 +208,7 @@ def _dispatch_ticket(bot, chat_id, uid, text):
     _send(bot, chat_id, "✅ تیکت شما با شماره <code>#%s</code> ثبت شد. پاسخ از همین گفت‌وگو پیگیری می‌شود." % cur.lastrowid)
     if OWNER_ID:
         try:
-            _send(bot, OWNER_ID, "🎧 <b>تیکت تازه MASIH GUARD</b>\\nشماره: <code>#%s</code>\\nکاربر: <code>%s</code>\\nموضوع: %s" % (cur.lastrowid, _esc(uid, 40), _esc(subject, 100)))
+            _send(bot, OWNER_ID, "🎧 <b>تیکت تازه MASIH GUARD</b>\nشماره: <code>#%s</code>\nکاربر: <code>%s</code>\nموضوع: %s" % (cur.lastrowid, _esc(uid, 40), _esc(subject, 100)))
         except Exception:
             log.info("Could not notify owner about new ticket")
     return True
@@ -217,6 +217,7 @@ def _dispatch_ticket(bot, chat_id, uid, text):
 def _group_command(bot, message, text):
     read_roles = {
         "نقشه فعالیت": ("observer", "senior"),
+        "رفتار مشکوک": ("security", "senior"),
         "فعالیت ساعتی": ("observer", "senior"),
         "دستاوردها": ("observer", "senior"),
         "صف بررسی": ("security", "senior"),
@@ -306,6 +307,22 @@ def _group_command(bot, message, text):
             )
         _audit(chat_id, uid, "review_" + status, "case=%s" % case_id)
         _send(bot, chat_id, "✅ نتیجه پرونده #%s ثبت شد." % case_id if cur.rowcount else "پرونده باز معتبری پیدا نشد.")
+        return True
+
+    if text == "رفتار مشکوک":
+        start = (_now() - timedelta(days=7)).isoformat()
+        pattern = "%chat_id=" + chat_id + ";%"
+        with connect() as db:
+            total = db.execute(
+                "SELECT COUNT(*) FROM audit_logs WHERE action='content_moderation' AND detail LIKE ? AND created_at>=?",
+                (pattern, start),
+            ).fetchone()[0]
+            rows = db.execute(
+                "SELECT created_at,actor_id FROM audit_logs WHERE action='content_moderation' AND detail LIKE ? AND created_at>=? ORDER BY id DESC LIMIT 10",
+                (pattern, start),
+            ).fetchall()
+        details = ["%s | شناسه عضو %s" % (r["created_at"][:16], _esc(r["actor_id"], 30)) for r in rows]
+        _send(bot, chat_id, "<b>🧠 گزارش رفتارهای مشکوک</b>\nتعداد رویدادهای ثبت‌شده در ۷ روز اخیر: <b>%s</b>\n%s\n\nاین گزارش از ثبت تخلف‌های فیلترهای موجود ربات استفاده می‌کند؛ تشخیص‌ها قطعی نیستند و برای بررسی انسانی‌اند." % (total, "\n".join(details) if details else "رویداد ثبت‌شده‌ای وجود ندارد."))
         return True
 
     if text in ("نقشه فعالیت", "فعالیت ساعتی"):
@@ -645,6 +662,27 @@ def handle_advanced_suite_message(bot, message):
         _send(bot, chat["id"], "📝 گزارش شما برای بررسی مدیران ثبت شد. شماره پرونده: <code>#%s</code>" % cur.lastrowid)
         return True
 
+    if text == "دستاوردها":
+        _ensure()
+        with connect() as db:
+            rows = db.execute("SELECT user_id,first_name,message_count FROM mg_group_members WHERE chat_id=? ORDER BY message_count DESC LIMIT 10", (str(chat["id"]),)).fetchall()
+            mission = db.execute("SELECT goal FROM mg_group_missions WHERE chat_id=?", (str(chat["id"]),)).fetchone()
+            total = int(db.execute("SELECT COALESCE(SUM(message_count),0) FROM mg_group_members WHERE chat_id=?", (str(chat["id"]),)).fetchone()[0] or 0)
+        lines = ["<b>🏅 دستاوردهای اعضای گروه</b>"]
+        if mission:
+            goal = int(mission["goal"])
+            lines.append("🎯 مأموریت جاری: %s پیام | پیشرفت: %s%%" % (goal, min(100, int(total * 100 / max(1, goal)))))
+        for item in rows:
+            count = int(item["message_count"] or 0)
+            badges = []
+            if count >= 30: badges.append("گفت‌وگوگر")
+            if count >= 100: badges.append("فعال")
+            if count >= 500: badges.append("ستاره گروه")
+            if badges:
+                lines.append("%s — %s پیام | %s" % (_esc(item["first_name"], 40), count, "، ".join(badges)))
+        _send(bot, chat["id"], "\n".join(lines) if len(lines) > (2 if mission else 1) else "هنوز دستاوردی ثبت نشده است؛ با فعالیت در گروه نشان دریافت می‌کنی.")
+        return True
+
     # Trigger exact configured keyword replies without interpreting arbitrary text as commands.
     rules = _settings(chat["id"]).get("mgx_automations", [])
     normalized = _norm(text).casefold()
@@ -665,7 +703,7 @@ def handle_advanced_suite_message(bot, message):
         "بحران", "بحران روشن", "بحران خاموش", "بحران وضعیت", "صف بررسی",
         "نقشه فعالیت", "فعالیت ساعتی", "نقش‌ها", "پشتیبان‌گیری", "تیکت‌ها",
         "دستاوردها", "اتوماسیون‌ها", "حذف اتوماسیون‌ها", "اعتراض‌ها",
-        "گزارش رویدادها", "راهنمای ورود", "سلامت پیشرفته", "داشبورد چندگروهی",
+        "گزارش رویدادها", "رفتار مشکوک", "راهنمای ورود", "سلامت پیشرفته", "داشبورد چندگروهی",
     }
     if text in management_exact or text.startswith(management_prefixes):
         try:
