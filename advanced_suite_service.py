@@ -529,6 +529,26 @@ def _private_command(bot, message, text):
     chat_id = (message.get("chat") or {}).get("id")
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
+    response_match = re.fullmatch(r"تیکت پاسخ\s+(\d+)\s*\|\s*(.+)", text, re.S)
+    if response_match:
+        if not _owner(sender):
+            _send(bot, chat_id, "⛔ پاسخ به تیکت فقط برای مالک اصلی ربات مجاز است.")
+            return True
+        _ensure()
+        ticket_id = int(response_match.group(1))
+        with connect() as db:
+            row = db.execute("SELECT user_id,status FROM mgx_tickets WHERE id=?", (ticket_id,)).fetchone()
+        if not row or row["status"] != "open":
+            _send(bot, chat_id, "تیکت باز معتبری پیدا نشد.")
+        else:
+            try:
+                _send(bot, int(row["user_id"]), "🎧 <b>پاسخ پشتیبانی تیکت #%s</b>\\n%s" % (ticket_id, _esc(response_match.group(2), 1200)))
+                with connect() as db:
+                    db.execute("UPDATE mgx_tickets SET updated_at=? WHERE id=?", (_iso(), ticket_id))
+                _send(bot, chat_id, "پاسخ برای صاحب تیکت ارسال شد.")
+            except Exception:
+                _send(bot, chat_id, "ارسال پاسخ انجام نشد؛ کاربر باید ابتدا گفت‌وگوی خصوصی با ربات را شروع کرده باشد.")
+        return True
     if _dispatch_ticket(bot, chat_id, uid, text):
         return True
     if text == "داشبورد چندگروهی":
@@ -539,7 +559,7 @@ def _private_command(bot, message, text):
             rows = db.execute("SELECT chat_id,title,access_until,trial_ends_at FROM groups ORDER BY title LIMIT 40").fetchall()
         lines = ["<b>🏢 داشبورد چندگروهی مالک</b>"]
         lines.extend("%s | %s | اعتبار: %s" % (_esc(r["title"] or "بدون نام", 60), _esc(r["chat_id"], 30), _esc((r["access_until"] or r["trial_ends_at"] or "ثبت‌نشده")[:10], 20)) for r in rows)
-        _send(bot, chat_id, "\\n".join(lines) if len(lines) > 1 else "هنوز گروهی ثبت نشده است.")
+        _send(bot, chat_id, "\n".join(lines) if len(lines) > 1 else "هنوز گروهی ثبت نشده است.")
         return True
     if text == "تیکت‌ها":
         if not _owner(sender):
@@ -548,7 +568,7 @@ def _private_command(bot, message, text):
         _ensure()
         with connect() as db:
             rows = db.execute("SELECT id,user_id,subject,created_at FROM mgx_tickets WHERE status='open' ORDER BY id DESC LIMIT 20").fetchall()
-        _send(bot, chat_id, "<b>🎧 تیکت‌های باز</b>\\n" + ("\\n".join("#%s | %s | %s" % (r["id"], _esc(r["user_id"], 30), _esc(r["subject"], 100)) for r in rows) if rows else "تیکت بازی وجود ندارد."))
+        _send(bot, chat_id, "<b>🎧 تیکت‌های باز</b>\n" + ("\n".join("#%s | %s | %s" % (r["id"], _esc(r["user_id"], 30), _esc(r["subject"], 100)) for r in rows) if rows else "تیکت بازی وجود ندارد."))
         return True
     if text.startswith("تیکت پاسخ "):
         if not _owner(sender):
@@ -569,7 +589,7 @@ def _private_command(bot, message, text):
             _send(bot, chat_id, "تیکت باز معتبری پیدا نشد.")
         else:
             try:
-                _send(bot, int(row["user_id"]), "🎧 <b>پاسخ پشتیبانی تیکت #%s</b>\\n%s" % (ticket_id, _esc(response_match.group(2), 1200)))
+                _send(bot, int(row["user_id"]), "🎧 <b>پاسخ پشتیبانی تیکت #%s</b>\n%s" % (ticket_id, _esc(response_match.group(2), 1200)))
                 with connect() as db:
                     db.execute("UPDATE mgx_tickets SET updated_at=? WHERE id=?", (_iso(), ticket_id))
                 _send(bot, chat_id, "پاسخ برای صاحب تیکت ارسال شد.")
@@ -619,7 +639,7 @@ def handle_advanced_suite_message(bot, message):
         return True
     if text.startswith("گزارش مشکوک ") or text.startswith("بررسی مشکوک "):
         _ensure()
-        report_body = re.sub(r"^(?:گزارش مشکوک|بررسی مشکوک)\\s+", "", text, count=1).strip()[:_MAX_TEXT]
+        report_body = re.sub(r"^(?:گزارش مشکوک|بررسی مشکوک)\s+", "", text, count=1).strip()[:_MAX_TEXT]
         if len(report_body) < 3:
             _send(bot, chat["id"], "متن گزارش خیلی کوتاه است.")
             return True
