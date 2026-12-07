@@ -99,13 +99,16 @@ def daily(uid):
         except sqlite3.IntegrityError: return False,balance(x,uid)
         credit(x,uid,5,"daily_reward"); return True,balance(x,uid)
 def vip_text():
-    return ("👑 <b>اشتراک ویژه مسیح گارد</b>\n━━━━━━━━━━━━━━━━━━━━\n"
-            "🟦 یک ماه: <b>۳۰٬۰۰۰ تومان</b> — <code>درخواست اشتراک ۳۰</code>\n"
-            "🟪 دو ماه: <b>۶۰٬۰۰۰ تومان</b> — <code>درخواست اشتراک ۶۰</code>\n"
-            "🟨 سه ماه: <b>۹۰٬۰۰۰ تومان</b> — <code>درخواست اشتراک ۹۰</code>\n\n"
-            "درخواست خرید در گفت‌وگوی خصوصی ثبت می‌شود و فقط پس از تأیید مالک فعال خواهد شد.\n"
-            "خرید با الماس: «خرید اشتراک با الماس ۳۰»، «خرید اشتراک با الماس ۶۰» یا «خرید اشتراک با الماس ۹۰».\n"
-            "درگاه پرداخت اینترنتی هنوز به سامانه متصل نشده است؛ هماهنگی خرید فقط از طریق پشتیبانی انجام می‌شود.")
+    return ("👑 <b>مرکز اشتراک ویژه | MASIH GUARD</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "با فعال‌سازی اشتراک ویژه، به قابلیت‌های تکمیلی و ظرفیت‌های بیشتر سامانه دسترسی خواهید داشت.\n\n"
+            "🟦 <b>دوره یک‌ماهه:</b> ۳۰٬۰۰۰ تومان\n"
+            "🟪 <b>دوره دوماهه:</b> ۶۰٬۰۰۰ تومان\n"
+            "🟨 <b>دوره سه‌ماهه:</b> ۹۰٬۰۰۰ تومان\n\n"
+            "برای ثبت درخواست، از بخش «پشتیبانی» در گفت‌وگوی خصوصی پیام ارسال کنید. "
+            "فعال‌سازی فقط پس از بررسی و تأیید مالک انجام می‌شود.\n"
+            "پرداخت خودکار در این نسخه فعال نیست؛ پیش از تأیید، هیچ اشتراکی فعال‌شده محسوب نمی‌شود.\n"
+            "『 Masih Hackring 』")
 def _market_stamp(value=None):
     if value:
         return str(value) + " (آخرین نرخ مرجع منتشرشده)"
@@ -291,9 +294,17 @@ def panel_content(section,uid):
     ensure_tables()
     if section=="diamonds":
         with db() as x: wallet(x,uid); b=balance(x,uid)
-        return (f"💎 <b>MASIH DIAMOND</b>\n━━━━━━━━━━━━━━━━━━━━\nموجودی: <b>{b:,} الماس</b>\n"
-                "🎁 پاداش آغاز کار: ۵۰ | 👥 دعوت موفق: ۵۰ | 📅 روزانه: ۵\n"
-                "فرمان‌های فارسی: «الماس»، «پاداش روزانه»، «لینک دعوت»، «تاریخچه الماس» و «رتبه‌بندی الماس»\nخرید اشتراک: «خرید اشتراک با الماس ۳۰»، «۶۰» یا «۹۰»\nهدیه مالک: «هدیه الماس شناسه مبلغ» | انتقال: «انتقال الماس به شناسه مبلغ»")
+        return (f"💎 <b>کیف پول MASIH DIAMOND</b>\n"
+                f"━━━━━━━━━━━━━━━━━━━━\n"
+                f"موجودی قابل استفاده: <b>{b:,} الماس</b>\n\n"
+                "🎁 پاداش شروع: <b>۵۰ الماس</b>\n"
+                "👥 معرفی موفق: <b>۵۰ الماس</b>\n"
+                "📅 پاداش روزانه: <b>۵ الماس</b>\n\n"
+                "برای مدیریت کیف پول از فرمان‌های «الماس»، «پاداش روزانه»، «لینک دعوت»، "
+                "«تاریخچه الماس» و «رتبه‌بندی الماس» استفاده کنید.\n"
+                "خرید با الماس: «خرید اشتراک با الماس ۳۰»، «۶۰» یا «۹۰».\n"
+                "انتقال: «انتقال الماس به شناسه مبلغ». هدیه الماس فقط در اختیار مالک اصلی است.\n"
+                "『 Masih Hackring 』")
     if section=="vip": return vip_text()
     if section=="market": return market_all()
     return "بخش معتبر نیست."
@@ -317,21 +328,21 @@ def handle_economy_market_message(bot,message):
         return False
     if text in {"/diamonds","الماس","موجودی الماس"}:
         with db() as x: wallet(x,uid); b=balance(x,uid)
-        send(bot,chat_id,f"💎 موجودی شما: <b>{b:,} الماس</b>"); return True
+        send(bot,chat_id,f"💎 <b>موجودی کیف پول شما</b>\n━━━━━━━━━━━━━━━━━━\nموجودی فعلی: <b>{b:,} الماس</b>"); return True
     if text in {"/daily","الماس روزانه","پاداش روزانه"}:
-        ok,b=daily(uid); send(bot,chat_id,(f"🎁 ۵ الماس روزانه دریافت شد. موجودی: <b>{b:,}</b>" if ok else f"⏳ پاداش امروز پیش‌تر دریافت شده است. موجودی: <b>{b:,}</b>")); return True
+        ok,b=daily(uid); send(bot,chat_id,(f"🎁 <b>پاداش روزانه با موفقیت ثبت شد.</b>\n۵ الماس به کیف پول شما افزوده شد.\nموجودی جدید: <b>{b:,} الماس</b>" if ok else f"⏳ پاداش امروز قبلاً دریافت شده است.\nموجودی فعلی: <b>{b:,} الماس</b>")); return True
     if text in {"/referral","لینک دعوت","دعوت دوستان"}:
         username=os.getenv("BALE_BOT_PUBLIC_USERNAME","Masihgardbot").lstrip("@")
-        send(bot,chat_id,f"👥 لینک دعوت اختصاصی:\n<code>https://ble.ir/{html.escape(username)}?start=ref_{uid}</code>\nهر کاربر جدید فقط یک‌بار ۵۰ الماس برای معرف می‌آورد."); return True
+        send(bot,chat_id,f"👥 <b>پیوند دعوت اختصاصی شما</b>\n━━━━━━━━━━━━━━━━━━\n<code>https://ble.ir/{html.escape(username)}?start=ref_{uid}</code>\n\nبا شروع کار یک کاربر جدید از طریق این پیوند، ۵۰ الماس به معرف تعلق می‌گیرد. هر کاربر فقط یک‌بار قابل ثبت است."); return True
     if text=="/diamondhistory":
         labels={"first_start":"شروع","successful_referral":"دعوت","daily_reward":"روزانه","owner_gift":"هدیه مالک","user_transfer_in":"دریافت","user_transfer_out":"ارسال","vip_purchase":"خرید اشتراک ویژه","vip_purchase_refund":"بازگشت هزینه اشتراک ویژه"}
         with db() as x: rows=x.execute("SELECT amount,reason,created_at FROM mg_diamond_ledger WHERE user_id=? ORDER BY id DESC LIMIT 8",(str(uid),)).fetchall()
         lines=[f"• {r['amount']:+} 💎 | {labels.get(r['reason'],r['reason'])} | {r['created_at'][:16]}" for r in rows] or ["تراکنشی ثبت نشده."]
-        send(bot,chat_id,"📜 <b>تاریخچه الماس</b>\n"+"\n".join(lines)); return True
+        send(bot,chat_id,"📜 <b>گردش حساب MASIH DIAMOND</b>\n━━━━━━━━━━━━━━━━━━\n"+"\n".join(lines)+"\n\n<i>نمایش شامل آخرین تراکنش‌های ثبت‌شده است.</i>"); return True
     if text.startswith("/gift "):
         p=text.split()
-        if not is_owner: send(bot,chat_id,"⛔ ثبت هدیه الماس فقط در اختیار مالک اصلی ربات است."); return True
-        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1: send(bot,chat_id,"نمونه: «هدیه الماس شناسه مبلغ»"); return True
+        if not is_owner: send(bot,chat_id,"⛔ <b>دسترسی غیرمجاز</b>\nثبت هدیه الماس از اختیارات انحصاری مالک اصلی سامانه است."); return True
+        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1: send(bot,chat_id,"ساختار فرمان صحیح نیست.\nنمونه: «هدیه الماس شناسه کاربر مبلغ»"); return True
         with db() as x: credit(x,p[1],min(int(p[2]),1000000000),"owner_gift",str(uid)); b=balance(x,p[1])
         send(bot,chat_id,f"✅ {int(p[2]):,} الماس به <code>{p[1]}</code> هدیه شد. موجودی: <b>{b:,}</b>")
         try: send(bot,p[1],f"🎁 مالک {int(p[2]):,} الماس به حسابت هدیه داد.")
