@@ -268,7 +268,7 @@ def handle_callback(bot, callback):
                 d["rolled"] = None
                 d["turn"] = (d["turn"] + 1) % len(d["players"])
                 _save(gid, chat, game["kind"], "active", d)
-                _send(bot, chat, "⛔ سه بار پیاپی ۶ آمد؛ نوبت از دست رفت.\\n" + _render_ludo(game) + "\\n\\n" + _turn_text(game), _ludo_controls(game))
+                _send(bot, chat, "⛔ سه بار پیاپی ۶ آمد؛ نوبت از دست رفت.\n" + _render_ludo(game) + "\n\n" + _turn_text(game), _ludo_controls(game))
                 return True
             positions = d["positions"][uid]
             moves = [i for i, pos in enumerate(positions)
