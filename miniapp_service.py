@@ -12,6 +12,10 @@ BOARD_GAME_COMMANDS = {
     "snakes": "مار و پله",
 }
 
+CHESS_GAME_COMMANDS = {
+    "chess": "شطرنج",
+}
+
 BATTLESHIP_GAME_COMMANDS = {
     "battleship": "نبرد دریایی",
 }
@@ -43,6 +47,8 @@ def parse_game_launch(raw):
         raise ValueError("missing game identifier")
     if game_id in MINES_GAME_COMMANDS:
         return "mines", MINES_GAME_COMMANDS[game_id], game_id
+    if game_id in CHESS_GAME_COMMANDS:
+        return "chess", CHESS_GAME_COMMANDS[game_id], game_id
     if game_id in BATTLESHIP_GAME_COMMANDS:
         return "battleship", BATTLESHIP_GAME_COMMANDS[game_id], game_id
     if game_id in MAFIA_GAME_COMMANDS:
