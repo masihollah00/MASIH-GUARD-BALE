@@ -242,9 +242,10 @@ def _group_command(bot, message, text):
 
     if text in ("بحران", "بحران روشن"):
         settings = _settings(chat_id)
+        if not settings.get("mgx_incident_mode"):
+            settings["mgx_previous_strict_mode"] = bool(settings.get("strict_moderation_mode"))
         settings["mgx_incident_mode"] = True
         settings["mgx_incident_started"] = _iso()
-        settings["mgx_previous_strict_mode"] = bool(settings.get("strict_moderation_mode"))
         settings["strict_moderation_mode"] = True
         _set_settings(chat_id, settings)
         _audit(chat_id, uid, "incident_on")
