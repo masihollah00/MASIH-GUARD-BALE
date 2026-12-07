@@ -36,7 +36,7 @@ class ShortEnterpriseAliasTests(unittest.TestCase):
     def test_legacy_long_commands_still_work(self):
         self.assertEqual(translate_persian_command("داشبورد سازمانی گروه"), "/enterprise_dashboard")
         self.assertEqual(translate_persian_command("ثبت پرسش قوانین | پاسخ"), "/faq_add قوانین | پاسخ")
-        self.assertEqual(translate_persian_command("درخواست تمدید گروه -100123 30"), "/reseller_request گروه -100123 30")
+        self.assertEqual(translate_persian_command("درخواست تمدید گروه -100123 30"), "/reseller_request -100123 30")
 
 
 if __name__ == "__main__":
