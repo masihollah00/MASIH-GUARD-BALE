@@ -71,7 +71,8 @@ def start_game(bot,message):
     from advanced_board_games import _active as _board_active
     from battleship_game import _active as _battleship_active
     from chess_game import _active as _chess_active
-    if _active(chat_id) or _base_active(chat_id) or _board_active(chat_id) or _battleship_active(chat_id) or _chess_active(chat_id):
+    from mafia_engine import _active_for_chat as _mafia_active
+    if _active(chat_id) or _base_active(chat_id) or _board_active(chat_id) or _battleship_active(chat_id) or _chess_active(chat_id) or _mafia_active(chat_id):
         _send(bot,chat_id,"⚠️ یک بازی دیگر در این گروه فعال است؛ ابتدا آن را تمام کنید.");return True
     gid=uuid.uuid4().hex[:8]
     name=sender.get("first_name") or sender.get("username") or "بازیکن"
