@@ -8,7 +8,7 @@ This compatibility module intentionally refuses old arcade launch requests.
 
 def menu_text():
     return (
-        "🎮 بخش آرکید قدیمی غیرفعال شده است.\\n"
+        "🎮 بخش آرکید قدیمی غیرفعال شده است.\n"
         "برای بازی‌های چندنفره از لودو یا مار و پله استفاده کنید."
     )
 
