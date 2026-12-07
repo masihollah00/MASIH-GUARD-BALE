@@ -1197,16 +1197,12 @@ def handle_panel_callback(bot, callback):
         )
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "games":
-        from games import games_menu, games_keyboard
-        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1]
+        rows = board_games_keyboard() + extended_games_keyboard()[:-1]
         rows.append([{"text": "💣 میدان مین | بازی فکری", "callback_data": "ms:new"}])
-        rows.append([{"text": "🎮 ۱۰ بازی آرکید بدون شرط‌بندی", "callback_data": "mg:free_arcade"}])
         rows += PANEL_BACK_KEYBOARD["inline_keyboard"]
-        show(games_menu() + "\n\n" + extended_games_menu() + "\n\n" + free_arcade_menu_text() + "\n\n💣 میدان مین: بازی مهارتی بدون شرط‌بندی و کسر امتیاز.", {"inline_keyboard": rows}, "HTML")
+        show(games_menu() + "\n\n" + board_games_menu() + "\n\n" + extended_games_menu() + "\n\n💣 میدان مین: چالش مهارتی بدون شرط و امتیاز منفی.", {"inline_keyboard": rows}, "HTML")
     elif section == "advanced_games":
-        show(extended_games_menu(), {"inline_keyboard": extended_games_keyboard()}, "HTML")
-    elif section == "free_arcade":
-        show(free_arcade_menu_text(), {"inline_keyboard": free_arcade_keyboard()}, "HTML")
+        show(board_games_menu() + "\n\n" + extended_games_menu(), {"inline_keyboard": board_games_keyboard() + extended_games_keyboard()}, "HTML")
     elif section == "fonts":
         show(
             "مرکز ۲۰۰ سبک نوشتاری\n━━━━━━━━━━━━━━━━━━\n"
@@ -2436,10 +2432,10 @@ def handle_message(bot, message):
 
     if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
         from games import games_menu, games_keyboard
-        rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + free_arcade_keyboard()[:-2] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
-        bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu() + "\n\n" + free_arcade_menu_text(), parse_mode="HTML",
+        rows = board_games_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "💣 میدان مین", "callback_data": "ms:new"}], PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+        bot.send_message(chat_id, games_menu() + "\n\n" + board_games_menu() + "\n\n" + extended_games_menu(), parse_mode="HTML",
                          reply_markup={"inline_keyboard": rows})
-        log_action(uid, "open_games_menu", "combined 10-game interactive panel")
+        log_action(uid, "open_games_menu", "advanced board games, Hokm and Mafia-compatible game hub")
         return
 
 
