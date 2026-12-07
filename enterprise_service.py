@@ -256,7 +256,11 @@ def handle_enterprise_message(bot, message):
     # Persian aliases are normalized by the main dispatcher before this handler.
     aliases = (
         ("/enterprise", "مرکز سازمانی"), ("/customers", "گزارش مشتریان"),
-        ("/resellers", "پنل نمایندگان"), ("/reseller_add ", "افزودن نماینده "),
+        ("/resellers", "پنل نمایندگان"),
+        ("/reseller_requests", "درخواست‌های نمایندگان"),
+        ("/reseller_approve ", "تأیید تمدید "),
+        ("/reseller_reject ", "رد درخواست نماینده "),
+        ("/reseller_request ", "درخواست تمدید گروه "), ("/reseller_add ", "افزودن نماینده "),
         ("/reseller_remove ", "حذف نماینده "), ("/enterprise_dashboard", "داشبورد سازمانی گروه"),
         ("/enterprise_growth", "گزارش رشد گروه"), ("/feature_usage", "آمار قابلیت‌ها"),
         ("/faq_add ", "ثبت پرسش "), ("/faq ", "پرسش "), ("/rule_add ", "ثبت قانون "),
