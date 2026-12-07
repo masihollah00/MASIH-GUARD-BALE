@@ -1,6 +1,7 @@
 """Correlated, privacy-conscious runtime incident references."""
 import logging
 import uuid
+import html
 
 from database import log_action
 
@@ -24,3 +25,30 @@ def record_incident(component, exc, chat_id=None, actor_id=None):
     except Exception:
         logger.error("Could not persist incident reference %s", reference)
     return reference
+
+
+def recent_incidents(limit=10):
+    from database import connect
+    limit = max(1, min(int(limit), 25))
+    with connect() as db:
+        rows = db.execute(
+            "SELECT detail,created_at FROM audit_logs WHERE action='system_incident' ORDER BY id DESC LIMIT ?",
+            (limit,),
+        ).fetchall()
+    if not rows:
+        return "✅ هنوز رخداد خطای ثبت‌شده‌ای در سامانه وجود ندارد."
+    lines = ["🧾 <b>رخدادهای فنی اخیر MASIH GUARD</b>", "━━━━━━━━━━━━━━━━━━"]
+    for row in rows:
+        fields = {}
+        for part in str(row["detail"] or "").split("; "):
+            if "=" in part:
+                key, value = part.split("=", 1)
+                fields[key] = value
+        stamp = str(row["created_at"] or "").replace("T", " ")[:16]
+        lines.append(
+            f"• <code>{fields.get('reference', 'نامشخص')}</code> | "
+            f"{fields.get('component', 'بخش نامشخص')} | "
+            f"{html.escape(fields.get('type', 'خطا'))} | {html.escape(stamp)}"
+        )
+    lines.append("\\nبرای بررسی جزئیات فنی، شناسه رخداد را در گزارش اجرای هاست جست‌وجو کنید.")
+    return "\\n".join(lines)
