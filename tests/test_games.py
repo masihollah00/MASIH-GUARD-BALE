@@ -23,20 +23,13 @@ class GamesTests(unittest.TestCase):
         self.trial.start()
         self.addCleanup(self.trial.stop)
 
-    def test_number_game_starts_and_persists(self):
-        with patch.object(games,"_active",return_value=None), patch.object(games,"_save",side_effect=lambda *a:self.saved.append(a)):
-            self.assertTrue(games.start_game(self.bot,self.message))
-        self.assertEqual(self.saved[0][2],"number")
-        self.assertEqual(self.saved[0][3],"active")
-        self.assertIn("بین ۱ تا ۵۰",self.bot.sent[0][1])
+    def test_number_and_tic_games_are_retired(self):
+        for command in ("حدس عدد", "دوز", "چهار در یک ردیف", "حدس کلمه", "مسابقه", "تاس", "زنجیره کلمات"):
+            with self.subTest(command=command):
+                self.message["text"] = command
+                self.assertTrue(games.start_game(self.bot, self.message))
+                self.assertIn("از فهرست خارج شده", self.bot.sent[-1][1])
 
-    def test_tic_tac_toe_creates_join_button(self):
-        self.message["text"]="دوز"
-        with patch.object(games,"_active",return_value=None), patch.object(games,"_save",side_effect=lambda *a:self.saved.append(a)):
-            self.assertTrue(games.start_game(self.bot,self.message))
-        self.assertEqual(self.saved[0][2],"tic")
-        markup=self.bot.sent[0][2]["reply_markup"]["inline_keyboard"]
-        self.assertTrue(any("gm:join:" in button["callback_data"] for row in markup for button in row))
 
     def test_quiz_callback_marks_game_finished(self):
         game={"game_id":"abc123","chat_id":"-1001","kind":"quiz","state":"active",
