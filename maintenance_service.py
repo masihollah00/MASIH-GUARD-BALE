@@ -111,7 +111,13 @@ def get_latest_backup_path():
         (p for p in folder.glob(f"{BACKUP_PREFIX}????????.sqlite3") if p.is_file()),
         key=lambda p: p.name,
     ) if folder.exists() else []
-    return files[-1] if files else None
+    for candidate in reversed(files):
+        try:
+            if candidate.stat().st_size > 0 and _integrity(candidate):
+                return candidate
+        except (OSError, sqlite3.Error):
+            continue
+    return None
 
 
 def get_backup_status():
