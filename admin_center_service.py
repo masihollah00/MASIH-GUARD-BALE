@@ -15,8 +15,8 @@ GROUP_TYPES = ("group", "supergroup")
 BACKUP_PREFIX = "MASIH_GUARD_BACKUP_V1\n"
 
 
-def _send(bot, chat_id, text):
-    return bot.send_message(chat_id, text)
+def _send(bot, chat_id, text, **kwargs):
+    return bot.send_message(chat_id, text, **kwargs)
 
 
 def _is_owner(actor):
@@ -252,15 +252,6 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         _send(bot, chat_id, _groups_text())
         log_action(uid, "multi_group_center", "owner opened registered group list")
         return True
-    if chat.get("type") not in GROUP_TYPES:
-        return False
-    if normalized == "بررسی مجوزهای ربات":
-        if uid is None or is_group_admin(bot, chat_id, uid) is not True:
-            _send(bot, chat_id, "⛔ این گزارش فقط برای مدیر تأییدشده همین گروه در دسترس است.")
-            return True
-        _send(bot, chat_id, _bot_permissions_text(bot, chat_id), parse_mode="HTML")
-        log_action(uid, "bot_group_permissions_checked", f"chat_id={chat_id}; command={normalized}")
-        return True
     if normalized == "بازیابی نسخه پشتیبان کامل":
         reply = message.get("reply_to_message") or message.get("reply_to") or {}
         document = reply.get("document") or {}
@@ -279,6 +270,15 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         except Exception as exc:
             log.exception("Full database restore failed (%s)", type(exc).__name__)
             _send(bot, chat_id, "⚠️ فایل بازیابی معتبر نبود یا عملیات انجام نشد؛ پایگاه داده بدون تأیید سلامت جایگزین نمی‌شود.")
+        return True
+    if chat.get("type") not in GROUP_TYPES:
+        return False
+    if normalized == "بررسی مجوزهای ربات":
+        if uid is None or is_group_admin(bot, chat_id, uid) is not True:
+            _send(bot, chat_id, "⛔ این گزارش فقط برای مدیر تأییدشده همین گروه در دسترس است.")
+            return True
+        _send(bot, chat_id, _bot_permissions_text(bot, chat_id), parse_mode="HTML")
+        log_action(uid, "bot_group_permissions_checked", f"chat_id={chat_id}; command={normalized}")
         return True
     commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
     if normalized not in commands:
