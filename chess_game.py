@@ -295,7 +295,7 @@ def handle_message(bot, message):
     outcome = _result(board)
     if board.is_checkmate():
         _save(game["game_id"], chat.get("id"), "finished", data)
-        winner = data["players"][1 - current_index]["name"]
+        winner = data["players"][current_index]["name"]
         _send(bot, chat.get("id"), f"🏆 <b>{html.escape(str(winner))}</b> با حرکت <b>{san}</b> برنده شد؛ مات!\n" + _board_text(board))
         return True
     if outcome and not outcome.startswith("شرایط ادعای تساوی"):
