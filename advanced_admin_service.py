@@ -87,7 +87,9 @@ def handle_advanced_group_message(bot, message):
         since=now-timedelta(days=7)
         rows=_period_counts(chat_id,since)
         members=_display_members(chat_id,[r["user_id"] for r in rows[:10]])
-        total=sum(int(r["n"]) for r in rows)
+        with connect() as db:
+            total=db.execute("SELECT COUNT(*) AS n FROM mg_group_message_events WHERE chat_id=? AND event_at>=?",
+                              (str(chat_id),since.isoformat())).fetchone()["n"]
         lines=["🏁 <b>چالش هفتگی فعالیت گروه</b>","━━━━━━━━━━━━━━━━━━",
                "هدف پیشنهادی: ۳۰ پیام معتبر طی ۷ روز؛ امتیازها نمایشی و غیرپولی‌اند.",
                f"مجموع پیام‌های ثبت‌شده: <b>{total}</b>",""]
@@ -115,9 +117,9 @@ def handle_advanced_group_message(bot, message):
     if norm=="گزارش مدیران":
         with connect() as db:
             rows=db.execute("""SELECT actor_id,action,COUNT(*) AS n FROM audit_logs
-                WHERE created_at>=? AND (detail LIKE ? OR detail LIKE ?)
+                WHERE created_at>=? AND detail LIKE ?
                 GROUP BY actor_id,action ORDER BY n DESC LIMIT 15""",
-                ((now-timedelta(days=7)).isoformat(),f"%chat_id={chat_id}%",f"%{chat_id}%")).fetchall()
+                ((now-timedelta(days=7)).isoformat(),f"%chat_id={chat_id};%")).fetchall()
         lines=["🧾 <b>گزارش رویدادهای مدیریتی (۷ روز اخیر)</b>"]
         lines += [f"• مدیر {html.escape(str(r['actor_id']))} — {html.escape(str(r['action']))}: {r['n']}" for r in rows]
         if not rows: lines.append("رویداد مدیریتی ثبت‌شده‌ای برای این گروه پیدا نشد.")
