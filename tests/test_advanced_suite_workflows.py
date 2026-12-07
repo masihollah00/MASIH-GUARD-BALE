@@ -27,7 +27,7 @@ class AdvancedSuiteWorkflowTests(unittest.TestCase):
         bot = FakeBot()
         with patch.object(suite, "_need_admin", return_value=chat), \
              patch.object(suite, "_settings", return_value=settings), \
-             patch.object(suite, "_set_settings", side_effect=lambda _cid, value: (settings.clear(), settings.update(value))), \
+             patch.object(suite, "_set_settings", side_effect=lambda _cid, value: (lambda saved: (settings.clear(), settings.update(saved)))(dict(value))), \
              patch.object(suite, "_audit"), \
              patch.object(suite, "_send", side_effect=lambda b, cid, body: b.send_message(cid, body)):
             suite._group_command(bot, message, "بحران روشن")
