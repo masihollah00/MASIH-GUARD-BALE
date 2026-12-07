@@ -1735,6 +1735,18 @@ def ask_ai(question):
 
 
 
+
+def _append_owner_suffix(answer, sender, user_id):
+    """Keep the requested owner greeting consistent for online and offline answers."""
+    username = str((sender or {}).get("username") or (sender or {}).get("user_name") or "").lstrip("@").casefold()
+    owner = bool((OWNER_ID and str(user_id) == str(OWNER_ID)) or (OWNER_USERNAME and username == str(OWNER_USERNAME).lstrip("@").casefold()))
+    value = str(answer or "")
+    if owner and value.strip() and not value.rstrip().endswith("سازنده جون"):
+        value = value.rstrip() + "\n\nسازنده جون"
+    return value
+
+
+
 def _guide_gated_command(text):
     """Recognize management commands without blocking ordinary group conversation."""
     value = normalize(text)
@@ -1828,6 +1840,7 @@ def handle_message(bot, message):
                 if not isinstance(question, str) or not question.strip() or len(question) > 1500:
                     raise ValueError("invalid assistant question")
                 answer = ask_ai(question.strip()) if AI_API_KEY else reply_for_text(question.strip(), owner=False)
+                answer = _append_owner_suffix(answer, sender, uid)
                 bot.send_message(chat_id, answer, parse_mode="HTML")
                 log_action(uid, "miniapp_assistant_question", question[:120])
                 return
@@ -2550,51 +2563,6 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
 
-    # Replies to the bot receive a clear status while the AI assistant is being completed.
-    replied_message = message.get("reply_to_message") or message.get("reply_to") or {}
-    replied_sender = replied_message.get("from") or replied_message.get("from_user") or replied_message.get("sender") or {}
-    bot_id = str(TOKEN).split(":", 1)[0].strip()
-    if (not text.startswith("/") and replied_message and bot_id.isdigit()
-            and str(replied_sender.get("id") or "") == bot_id):
-        # Show this rollout notice only once per user, across all chats and restarts.
-        notice_key = f"assistant_rollout_notice_user_{str(uid)}"
-        should_notify = False
-        try:
-            with connect() as db:
-                row = db.execute("SELECT value FROM settings WHERE key=?", (notice_key,)).fetchone()
-                if row is None:
-                    db.execute(
-                        "INSERT INTO settings(key,value) VALUES(?,?)",
-                        (notice_key, str(time.time())),
-                    )
-                    should_notify = True
-        except Exception:
-            log.exception("Could not persist assistant rollout notice state")
-            return
-        if should_notify:
-            try:
-                bot.send_message(
-                    chat_id,
-                    "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n"
-                    "━━━━━━━━━━━━━━━━━━━━\n"
-                    "درخواست شما دریافت شد. قابلیت پاسخ‌گویی هوشمند و تعامل پیشرفته با دستیار در حال پیاده‌سازی و تکمیل اتصال فنی است.\n\n"
-                    "🔧 تیم توسعه در حال آماده‌سازی این بخش برای ارائه پاسخ‌های دقیق‌تر، پایدارتر و هماهنگ با امکانات ربات است.\n"
-                    "⏳ لطفاً تا انتشار نسخه نهایی شکیبا باشید. پس از فعال‌سازی، امکان گفت‌وگوی هوشمند از طریق پاسخ به پیام‌های ربات در دسترس قرار خواهد گرفت.\n\n"
-                    "📚 تا آن زمان، برای استفاده از قابلیت‌های فعال، عبارت «راهنما» یا «پنل» را ارسال کنید.\n"
-                    "━━━━━━━━━━━━━━━━━━━━\n"
-                    "『 Masih Hackring 』",
-                    parse_mode="HTML",
-                )
-                log_action(uid, "assistant_reply_rollout_notice", str(replied_message.get("message_id") or "")[:40])
-            except Exception:
-                # Permit a later retry if message delivery failed.
-                try:
-                    with connect() as db:
-                        db.execute("DELETE FROM settings WHERE key=?", (notice_key,))
-                except Exception:
-                    log.exception("Could not roll back assistant notice marker")
-                log.exception("Assistant rollout notice delivery failed")
-        return
     # Reply to any private text, or to group messages explicitly addressed to the bot.
     # This prevents ordinary questions from being silently dropped.
     if not text.startswith("/"):
@@ -2602,6 +2570,7 @@ def handle_message(bot, message):
         if addressed_text is not None:
             try:
                 answer = ask_ai(addressed_text) if AI_API_KEY else reply_for_text(addressed_text, owner=is_owner)
+                answer = _append_owner_suffix(answer, sender, uid)
                 bot.send_message(chat_id, answer, parse_mode="HTML")
                 log_action(uid, "assistant_reply", addressed_text[:150])
             except Exception:
