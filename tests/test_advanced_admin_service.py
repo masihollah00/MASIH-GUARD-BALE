@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import database
-from advanced_admin_service import handle_advanced_group_message
+from advanced_admin_service import handle_advanced_group_message, _ensure
 
 class FakeBot:
     def __init__(self): self.sent=[]
@@ -15,6 +15,7 @@ class AdvancedAdminTests(unittest.TestCase):
         self.patch=patch("database.DB_PATH",Path(self.temp.name)/"test.sqlite3")
         self.patch.start()
         database.init_db()
+        _ensure()
         with database.connect() as db:
             db.execute("""CREATE TABLE mg_group_members(
                 chat_id TEXT NOT NULL,user_id TEXT NOT NULL,first_name TEXT DEFAULT '',
