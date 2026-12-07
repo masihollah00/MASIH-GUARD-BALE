@@ -186,7 +186,7 @@ def handle_admin_center_message(bot, message, ai_callback=None):
     if normalized not in commands:
         return False
     if uid is None or is_group_admin(bot, chat_id, uid) is not True:
-        _send(bot, chat_id, "⛔ استفاده از این ابزار فقط برای مالک یا مدیر تأییدشده همین گروه مجاز است.")
+        _send(bot, chat_id, "⛔ فقط مدیر تأییدشده یا مالک همین گروه مجاز به استفاده از این ابزار است.")
         return True
     detail = f"chat_id={chat_id}; command={normalized}"
     if normalized == "پشتیبان گروه":
