@@ -103,7 +103,8 @@ def start_game(bot, message):
     from games import _active as base_active
     from extended_games import _active as extended_active
     from advanced_board_games import _active as board_active
-    if base_active(chat_id) or extended_active(chat_id) or board_active(chat_id):
+    from chess_game import _active as chess_active
+    if base_active(chat_id) or extended_active(chat_id) or board_active(chat_id) or chess_active(chat_id):
         _send(bot, chat_id, "⚠️ ابتدا بازی فعال گروه را تمام کنید.")
         return True
     gid = uuid.uuid4().hex[:10]
