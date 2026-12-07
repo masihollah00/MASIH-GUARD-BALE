@@ -330,7 +330,7 @@ def handle_group_tools_message(bot, message):
     raw_text=str(message.get("text") or "").strip()
     text=raw_text.casefold().replace("ي","ی").replace("ك","ک")
     # Level/profile queries are available to all members; management actions remain admin-only.
-    level_commands = {"لول من", "سطح من", "رتبه من", "جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی لول", "رتبه‌بندی لول"}
+    level_commands = {"لول", "سطح", "لول من", "سطح من", "رتبه من", "جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی لول", "رتبه‌بندی لول"}
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
     # Read-only group statistics are available to every member by the short command.
