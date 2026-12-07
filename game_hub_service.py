@@ -36,6 +36,7 @@ def _db():
             updated_at REAL NOT NULL)""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_mg_game_stats_rating ON mg_game_player_stats(rating DESC, wins DESC)")
         con.execute("CREATE INDEX IF NOT EXISTS idx_mg_game_matches_game ON mg_game_matches(game,created_at DESC)")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_mines_records(user_id TEXT PRIMARY KEY, wins INTEGER NOT NULL DEFAULT 0, best_seconds REAL)""")
         yield con
         con.commit()
     except Exception:
@@ -98,6 +99,17 @@ def record_match(match_id, game, chat_id, players, winner_ids=None, draw=False):
     return True
 
 def leaderboard_text(limit=10, game=None):
+    if game == "mines":
+        with _db() as con:
+            rows = con.execute("SELECT user_id,wins,best_seconds FROM mg_mines_records ORDER BY wins DESC,best_seconds ASC LIMIT ?",
+                               (max(1, min(int(limit), 20)),)).fetchall()
+        if not rows:
+            return "💣 هنوز رکوردی در میدان مین ثبت نشده است."
+        lines = ["💣 <b>رتبه‌بندی میدان مین</b>", "━━━━━━━━━━━━━━━━━━"]
+        for i, row in enumerate(rows, 1):
+            best = "—" if row["best_seconds"] is None else f"{int(row['best_seconds'])} ثانیه"
+            lines.append(f"{i}. بازیکن <code>{_esc(row['user_id'])}</code> — برد {row['wins']} | بهترین زمان {best}")
+        return "\n".join(lines)
     if game:
         if game not in GAME_LABELS:
             return "🎮 نام بازی شناخته نشد."
@@ -150,11 +162,19 @@ def profile_text(user_id):
         recent = con.execute("""SELECT game,is_draw,winners_json,players_json,created_at
             FROM mg_game_matches WHERE players_json LIKE ? ORDER BY created_at DESC LIMIT 5""",
             ('%"id": "' + str(user_id) + '"%',)).fetchall()
-    if not row:
+    with _db() as con:
+        mines = con.execute("SELECT wins,best_seconds FROM mg_mines_records WHERE user_id=?", (str(user_id),)).fetchone()
+    if not row and not mines:
         return "🎮 هنوز سابقه مسابقه‌ای برای شما ثبت نشده است."
+    if not row:
+        best = "—" if mines["best_seconds"] is None else f"{int(mines['best_seconds'])} ثانیه"
+        return f"💣 <b>رکورد میدان مین</b>\nبردهای موفق: {mines['wins']}\nبهترین زمان: {best}"
     lines = [f"🎮 <b>پروفایل بازی { _esc(row['display_name']) }</b>",
              f"⭐ رتبه: <b>{row['rating']}</b> | امتیاز: <b>{row['points']}</b>",
              f"🎯 مسابقه: {row['played']} | 🏆 برد: {row['wins']} | 🤝 مساوی: {row['draws']} | باخت: {row['losses']}"]
+    if mines:
+        best = "—" if mines["best_seconds"] is None else f"{int(mines['best_seconds'])} ثانیه"
+        lines.append(f"💣 میدان مین: {mines['wins']} برد | بهترین زمان {best}")
     if recent:
         lines += ["", "🕘 <b>پنج نتیجه اخیر</b>"]
         for item in recent:
@@ -176,7 +196,7 @@ def handle_message(bot, message):
         return True
     if lowered.startswith("رتبه بازی "):
         requested = lowered[len("رتبه بازی "):].strip()
-        aliases = {"شطرنج":"chess", "نبرد دریایی":"battleship", "لودو":"ludo", "مار و پله":"snakes", "حکم":"hokm", "مافیا":"mafia", "پانتومیم":"panto", "اسم و فامیل":"family", "اسم‌وفامیل":"family", "نقاشی":"draw"}
+        aliases = {"شطرنج":"chess", "نبرد دریایی":"battleship", "لودو":"ludo", "مار و پله":"snakes", "حکم":"hokm", "مافیا":"mafia", "پانتومیم":"panto", "اسم و فامیل":"family", "اسم‌وفامیل":"family", "نقاشی":"draw", "میدان مین":"mines", "مین":"mines"}
         key = aliases.get(requested)
         if not key:
             bot.send_message((message.get("chat") or {}).get("id"), "نام بازی را از فهرست بازی‌های ربات انتخاب کن.")
