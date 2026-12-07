@@ -143,13 +143,13 @@ def start_game(bot, message, kind):
     if kind not in ("ludo", "snakes"):
         return False
     if chat.get("type") not in ("group", "supergroup") or not uid:
-        _send(bot, chat_id, "این بازی را از داخل گروه اجرا کنید.")
+        _send(bot, chat_id, "🎲 این بازی رومیزی فقط در گروه قابل اجراست. لطفاً از داخل گروه موردنظر اتاق بازی را بسازید.")
         return True
     from moderation_service import ensure_group_trial
     if not ensure_group_trial(bot, message):
         return True
     if _active(chat_id):
-        _send(bot, chat_id, "⚠️ یک بازی رومیزی در این گروه فعال است؛ ابتدا همان را تمام کنید.")
+        _send(bot, chat_id, "⚠️ یک بازی رومیزی در این گروه در جریان است. ابتدا آن را به پایان برسانید یا لغو کنید.")
         return True
     from games import _active as base_active
     from extended_games import _active as extended_active
@@ -209,12 +209,12 @@ def handle_callback(bot, callback):
     gid = parts[2]
     game = _get(gid)
     if not game or str(game["chat_id"]) != str(chat):
-        _send(bot, chat, "این اتاق بازی پیدا نشد یا دیگر فعال نیست.")
+        _send(bot, chat, "اتاق بازی پیدا نشد یا دیگر فعال نیست. ممکن است اتاق منقضی یا قبلاً بسته شده باشد؛ یک اتاق تازه ایجاد کنید.")
         return True
     updated_at = game.get("updated")
     if updated_at is not None and time.time() - float(updated_at) > 6 * 60 * 60:
         _save(gid, chat, game["kind"], "expired", game["data"])
-        _send(bot, chat, "⏳ زمان این اتاق به پایان رسیده است؛ یک بازی تازه بسازید.")
+        _send(bot, chat, "⏳ مهلت این اتاق به پایان رسیده است. برای ادامه، لطفاً اتاق بازی جدیدی ایجاد کنید.")
         return True
     if game["state"] not in ("lobby", "active"):
         _send(bot, chat, "این بازی پایان یافته است.")
@@ -236,10 +236,10 @@ def handle_callback(bot, callback):
 
     if action == "begin" and game["state"] == "lobby":
         if uid != str(d["creator"]):
-            _send(bot, chat, "فقط سازنده اتاق می‌تواند بازی را آغاز کند.")
+            _send(bot, chat, "⛔ آغاز بازی فقط در اختیار سازنده اتاق است.")
             return True
         if len(d["players"]) < 2:
-            _send(bot, chat, "برای شروع دست‌کم دو بازیکن لازم است.")
+            _send(bot, chat, "برای آغاز رقابت، حضور دست‌کم دو بازیکن در اتاق ضروری است.")
             return True
         d["turn"] = 0
         d["rolled"] = None
