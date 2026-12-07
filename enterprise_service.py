@@ -33,6 +33,12 @@ def _ensure():
         CREATE TABLE IF NOT EXISTS mg_enterprise_resellers(
             user_id TEXT PRIMARY KEY, added_by TEXT NOT NULL, created_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS mg_reseller_requests(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, reseller_id TEXT NOT NULL,
+            chat_id TEXT NOT NULL, days INTEGER NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL,
+            reviewed_at TEXT, reviewed_by TEXT
+        );
         CREATE TABLE IF NOT EXISTS mg_group_schedules(
             id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
             creator_id TEXT NOT NULL, body TEXT NOT NULL, due_at TEXT NOT NULL,
@@ -180,6 +186,37 @@ def _owner_commands(bot, chat_id, actor, text):
             rows = db.execute("SELECT user_id,created_at FROM mg_enterprise_resellers ORDER BY created_at DESC LIMIT 40").fetchall()
         _send(bot, chat_id, "🤝 <b>پنل نمایندگان</b>\n" + ("\n".join("• <code>{}</code>".format(html.escape(str(r["user_id"]))) for r in rows) or "هنوز نماینده‌ای ثبت نشده است.") + "\n\nافزودن: <code>افزودن نماینده شناسه</code>\nحذف: <code>حذف نماینده شناسه</code>")
         return True
+    if text == "درخواست‌های نمایندگان":
+        with connect() as db:
+            rows = db.execute("SELECT id,reseller_id,chat_id,days FROM mg_reseller_requests WHERE status='pending' ORDER BY id LIMIT 30").fetchall()
+        body = ["📨 <b>درخواست‌های باز نمایندگان</b>"]
+        body.extend("#{} | نماینده {} | گروه {} | {} روز".format(r["id"], r["reseller_id"], r["chat_id"], r["days"]) for r in rows)
+        _send(bot, chat_id, "\n".join(body) if rows else "درخواست بازی وجود ندارد.")
+        return True
+    match_request = re.fullmatch(r"(?:تأیید|تایید) تمدید (?:درخواست )?(\d+)", text)
+    if match_request:
+        request_id = int(match_request.group(1))
+        with connect() as db:
+            row = db.execute("SELECT chat_id,days,status FROM mg_reseller_requests WHERE id=?", (request_id,)).fetchone()
+        if not row or row["status"] != "pending":
+            _send(bot, chat_id, "درخواست باز و معتبری پیدا نشد.")
+            return True
+        try:
+            from database import grant_group_access
+            until = grant_group_access(row["chat_id"], row["days"])
+        except Exception:
+            _send(bot, chat_id, "تمدید انجام نشد؛ گروه باید قبلاً ثبت شده باشد.")
+            return True
+        with connect() as db:
+            db.execute("UPDATE mg_reseller_requests SET status='approved',reviewed_at=?,reviewed_by=? WHERE id=?", (_now(), str(uid), request_id))
+        _send(bot, chat_id, "✅ درخواست #{} تأیید شد؛ اعتبار گروه تا {} تمدید شد.".format(request_id, until.isoformat()[:10]))
+        return True
+    match_request = re.fullmatch(r"رد درخواست نماینده (\d+)", text)
+    if match_request:
+        with connect() as db:
+            cur = db.execute("UPDATE mg_reseller_requests SET status='rejected',reviewed_at=?,reviewed_by=? WHERE id=? AND status='pending'", (_now(), str(uid), int(match_request.group(1))))
+        _send(bot, chat_id, "درخواست رد شد." if cur.rowcount else "درخواست باز پیدا نشد.")
+        return True
     match = re.fullmatch(r"(افزودن نماینده|حذف نماینده)\s+(\d+)", text)
     if match:
         target = match.group(2)
@@ -237,9 +274,30 @@ def handle_enterprise_message(bot, message):
             break
     _ensure()
     if chat.get("type") == "private":
-        if not _owner(actor):
-            return False
-        return _owner_commands(bot, chat["id"], actor, text)
+        if _owner(actor):
+            return _owner_commands(bot, chat["id"], actor, text)
+        if text.startswith("درخواست تمدید گروه "):
+            match = re.fullmatch(r"درخواست تمدید گروه (-?\d+) (\d{1,4})", text)
+            if not match:
+                _send(bot, chat["id"], "فرمت: درخواست تمدید گروه شناسه‌گروه تعدادروز")
+                return True
+            group_id, days = match.group(1), int(match.group(2))
+            if not 1 <= days <= 3650:
+                _send(bot, chat["id"], "مدت باید بین ۱ تا ۳۶۵۰ روز باشد.")
+                return True
+            with connect() as db:
+                reseller = db.execute("SELECT 1 FROM mg_enterprise_resellers WHERE user_id=?", (str(actor["id"]),)).fetchone()
+                group = db.execute("SELECT 1 FROM groups WHERE chat_id=?", (group_id,)).fetchone()
+                if not reseller:
+                    _send(bot, chat["id"], "دسترسی نمایندگی برای این حساب فعال نیست.")
+                    return True
+                if not group:
+                    _send(bot, chat["id"], "گروه هنوز در سامانه ثبت نشده است.")
+                    return True
+                cur = db.execute("INSERT INTO mg_reseller_requests(reseller_id,chat_id,days,created_at) VALUES(?,?,?,?)", (str(actor["id"]), group_id, days, _now()))
+            _send(bot, chat["id"], "✅ درخواست تمدید #{} برای بررسی مالک ثبت شد؛ فعال‌سازی پس از تأیید انجام می‌شود.".format(cur.lastrowid))
+            return True
+        return False
 
     if chat.get("type") not in GROUP_TYPES:
         return False
