@@ -62,6 +62,10 @@ def _ensure():
             chat_id TEXT NOT NULL, user_id TEXT NOT NULL, code TEXT NOT NULL,
             awarded_at TEXT NOT NULL, PRIMARY KEY(chat_id,user_id,code)
         );
+        CREATE TABLE IF NOT EXISTS mg_group_missions(
+            chat_id TEXT PRIMARY KEY, goal INTEGER NOT NULL,
+            created_by TEXT NOT NULL, created_at TEXT NOT NULL
+        );
         CREATE TABLE IF NOT EXISTS mgx_appeals(
             id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
             user_id TEXT NOT NULL, body TEXT NOT NULL,
@@ -557,6 +561,19 @@ def handle_advanced_suite_message(bot, message):
         _send(bot, chat["id"], "📨 اعتراض شما با شماره #%s ثبت شد." % cur.lastrowid)
         return True
     if text.startswith("گزارش مشکوک ") or text.startswith("بررسی مشکوک "):
+        _ensure()
+        report_body = re.sub(r"^(?:گزارش مشکوک|بررسی مشکوک)\\s+", "", text, count=1).strip()[:_MAX_TEXT]
+        if len(report_body) < 3:
+            _send(bot, chat["id"], "متن گزارش خیلی کوتاه است.")
+            return True
+        with connect() as db:
+            cur = db.execute(
+                "INSERT INTO mgx_review_queue(chat_id,reporter_id,body,created_at) VALUES(?,?,?,?)",
+                (str(chat["id"]), str(sender.get("id")), report_body, _iso()),
+            )
+        _audit(chat["id"], sender.get("id"), "review_reported", "case=%s" % cur.lastrowid)
+        _send(bot, chat["id"], "📝 گزارش شما برای بررسی مدیران ثبت شد. شماره پرونده: <code>#%s</code>" % cur.lastrowid)
+        return True
         try:
             return _group_command(bot, message, text)
         except Exception:
