@@ -1,4 +1,5 @@
 """Advanced non-wagering multiplayer board games: Ludo and Snakes & Ladders."""
+import html
 import json
 import random
 import sqlite3
@@ -51,8 +52,8 @@ def _get(gid):
 def _active(chat):
     with _db() as db:
         row = db.execute("""SELECT * FROM mg_board_games
-            WHERE chat_id=? AND state IN ('lobby','active')
-            ORDER BY updated DESC LIMIT 1""", (str(chat),)).fetchone()
+            WHERE chat_id=? AND state IN ('lobby','active') AND updated>?
+            ORDER BY updated DESC LIMIT 1""", (str(chat), time.time() - 6 * 60 * 60)).fetchone()
     if not row:
         return None
     item = dict(row)
@@ -97,7 +98,7 @@ def _render_ludo(game):
     for i, player in enumerate(d["players"]):
         positions = d["positions"][str(player["id"])]
         pieces = " ".join("🏁" if p == LUDO_FINISH else ("🏠" if p < 0 else str(p)) for p in positions)
-        lines.append(f"{COLORS[i]} <b>{player['name']}</b>: {pieces}")
+        lines.append(f"{COLORS[i]} <b>{html.escape(str(player['name']))}</b>: {pieces}")
     lines.append("خانه: مهره خارج از مسیر | عدد: خانه مسیر | 🏁: پایان")
     return "\n".join(lines)
 
@@ -123,7 +124,7 @@ def _render_snakes(game):
     d = game["data"]
     lines = ["🐍 <b>وضعیت مار و پله</b>"]
     for i, player in enumerate(d["players"]):
-        lines.append(f"{COLORS[i]} <b>{player['name']}</b>: خانه <b>{d['positions'][str(player['id'])]}</b>")
+        lines.append(f"{COLORS[i]} <b>{html.escape(str(player['name']))}</b>: خانه <b>{d['positions'][str(player['id'])]}</b>")
     lines.append("پله‌ها: " + "، ".join(f"{a}→{b}" for a, b in SNAKES_LADDERS.items() if b > a))
     lines.append("مارها: " + "، ".join(f"{a}→{b}" for a, b in SNAKES_LADDERS.items() if b < a))
     return "\n".join(lines)
@@ -131,7 +132,7 @@ def _render_snakes(game):
 
 def _turn_text(game):
     player = game["data"]["players"][game["data"]["turn"]]
-    return f"نوبت {COLORS[game['data']['turn']]} <b>{player['name']}</b> است."
+    return f"نوبت {COLORS[game['data']['turn']]} <b>{html.escape(str(player['name']))}</b> است."
 
 
 def start_game(bot, message, kind):
@@ -298,7 +299,7 @@ def handle_callback(bot, callback):
             d["rolled"] = None
             if landing == 100:
                 _save(gid, chat, game["kind"], "finished", d)
-                _send(bot, chat, f"🏆 <b>{current['name']}</b> برنده مار و پله شد!\n" + _render_snakes(game))
+                _send(bot, chat, f"🏆 <b>{html.escape(str(current['name']))}</b> برنده مار و پله شد!\n" + _render_snakes(game))
                 return True
             d["turn"] = (d["turn"] + 1) % len(d["players"])
             _save(gid, chat, game["kind"], "active", d)
@@ -356,7 +357,7 @@ def handle_callback(bot, callback):
         d["rolled"] = None
         if won:
             _save(gid, chat, game["kind"], "finished", d)
-            _send(bot, chat, f"🏆 <b>{current['name']}</b> برنده لودو شد!\n" + _render_ludo(game))
+            _send(bot, chat, f"🏆 <b>{html.escape(str(current['name']))}</b> برنده لودو شد!\n" + _render_ludo(game))
             return True
         if not extra_turn:
             d["turn"] = (d["turn"] + 1) % len(d["players"])
