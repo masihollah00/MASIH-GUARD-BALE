@@ -50,5 +50,5 @@ def recent_incidents(limit=10):
             f"{fields.get('component', 'بخش نامشخص')} | "
             f"{html.escape(fields.get('type', 'خطا'))} | {html.escape(stamp)}"
         )
-    lines.append("\\nبرای بررسی جزئیات فنی، شناسه رخداد را در گزارش اجرای هاست جست‌وجو کنید.")
-    return "\\n".join(lines)
+    lines.append("\nبرای بررسی جزئیات فنی، شناسه رخداد را در گزارش اجرای هاست جست‌وجو کنید.")
+    return "\n".join(lines)
