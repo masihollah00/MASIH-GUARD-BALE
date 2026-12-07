@@ -41,6 +41,7 @@ from admin_center_service import handle_admin_center_message
 from member_rewards_service import handle_member_rewards_message
 from advanced_admin_service import handle_advanced_group_message
 from premium_operations_service import handle_premium_operations_message
+from enterprise_service import handle_enterprise_message, run_due_scheduled_messages
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
 from support_service import init_support, handle_support_message, handle_support_callback, support_panel
@@ -1850,6 +1851,11 @@ def handle_message(bot, message):
         return
 
     try:
+        run_due_scheduled_messages(bot)
+    except Exception:
+        log.exception("Scheduled message dispatcher failed")
+
+    try:
         if handle_premium_operations_message(bot, message):
             return
     except Exception:
@@ -1859,6 +1865,12 @@ def handle_message(bot, message):
                 bot.send_message(chat_id, "⚠️ این قابلیت موقتاً در دسترس نیست؛ عملیات ذخیره نشد.")
         except Exception:
             pass
+
+    try:
+        if handle_enterprise_message(bot, message):
+            return
+    except Exception:
+        log.exception("Enterprise service handler failed")
 
     try:
         if handle_admin_center_message(bot, message, ask_ai if AI_API_KEY else None):
