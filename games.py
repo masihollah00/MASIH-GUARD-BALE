@@ -186,6 +186,12 @@ def start_game(bot, message):
         if extended:
             _extended_save(extended["game_id"],chat_id,extended["kind"],"finished",extended["data"])
             _send(bot,chat_id,"🛑 بازی پیشرفته لغو شد.")
+            return True
+        from advanced_board_games import _active as _board_active, _save as _board_save
+        board_game = _board_active(chat_id)
+        if board_game:
+            _board_save(board_game["game_id"], chat_id, board_game["kind"], "finished", board_game["data"])
+            _send(bot, chat_id, "🛑 بازی رومیزی لغو شد.")
         else:
             _send(bot,chat_id,"بازی فعالی برای لغو پیدا نشد.")
         return True
