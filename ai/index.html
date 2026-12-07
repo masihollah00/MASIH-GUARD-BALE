@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="fa" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10101a"><title>MASIH AI | هوش مصنوعی پیشرفته</title>
+<style>
+:root{color-scheme:dark;--bg:#10101a;--panel:#1b1b2a;--line:#ffffff18;--gold:#e8c78b;--cyan:#68e0d1;--muted:#aaa9ba}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 85% 0,#294b543d,transparent 35%),radial-gradient(ellipse at 0 40%,#55417b2b,transparent 35%),var(--bg);color:#f5f2fa;font-family:Tahoma,Arial,sans-serif}
+header{max-width:1000px;margin:auto;padding:25px 22px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--line)}
+.brand{font-weight:900;letter-spacing:.5px}.brand small{display:block;color:var(--muted);font-size:11px;margin-top:7px;letter-spacing:0}
+.pill{border:1px solid #e8c78b55;color:var(--gold);padding:9px 13px;border-radius:22px;font-size:11px}
+main{max-width:1000px;margin:35px auto;padding:0 20px;display:grid;grid-template-columns: minmax(0,1.3fr) minmax(230px,.7fr);gap:20px}
+.card{background:linear-gradient(145deg,#222337ed,#191925ed);border:1px solid var(--line);border-radius:24px;padding:22px;box-shadow:0 20px 60px #0004}
+h1{font-size:clamp(25px,4vw,40px);margin:7px 0 12px}.lead{color:#c4c1d0;line-height:2;font-size:13px}.eyebrow{color:var(--cyan);font-size:11px;font-weight:bold}
+textarea{width:100%;min-height:130px;resize:vertical;background:#10101a;border:1px solid #ffffff24;border-radius:16px;padding:15px;color:#fff;font:14px Tahoma;line-height:2;outline:none}
+textarea:focus{border-color:var(--cyan)}button{border:0;border-radius:14px;padding:13px 20px;font-weight:bold;cursor:pointer;font:inherit}
+.send{width:100%;margin-top:12px;background:linear-gradient(100deg,#67dfd0,#b4e6d3);color:#102b2b}
+.result{display:none;margin-top:18px;padding:16px;border:1px solid #6be0d144;border-radius:16px;background:#0f171b;white-space:pre-wrap;line-height:2;font-size:13px;overflow-wrap:anywhere}
+.status{color:var(--muted);font-size:11px;margin-top:12px;line-height:1.9}
+.features{display:grid;gap:10px;margin-top:15px}.feature{padding:14px;border:1px solid var(--line);border-radius:15px;background:#ffffff06}.feature b{display:block;font-size:13px}.feature span{display:block;color:var(--muted);font-size:11px;line-height:1.8;margin-top:6px}
+footer{max-width:1000px;margin:0 auto;padding:0 20px 30px;color:#858394;font-size:10px;line-height:2}
+@media(max-width:720px){main{grid-template-columns:1fr;margin:18px auto}header{padding:18px}.card{padding:18px}}
+</style></head><body>
+<header><div class="brand">✦ MASIH AI<small>ULTRA PREMIUM INTELLIGENCE</small></div><div class="pill">نسخه در حال توسعه</div></header>
+<main><section class="card"><div class="eyebrow">مرکز هوش مصنوعی یکپارچه</div><h1>فراتر از یک چت ساده.</h1><p class="lead">پرسش‌های عمومی، یادگیری، تحلیل، ایده‌پردازی و کمک در کارهای روزمره را در یک فضای فارسی و حرفه‌ای دنبال کن.</p>
+<textarea id="question" maxlength="6000" placeholder="هر پرسشی داری اینجا بنویس..."></textarea><button class="send" id="send">ارسال پرسش به MASIH AI</button><div class="status" id="status">برای شروع، کلید سرویس هوش مصنوعی باید در متغیر AI_API_KEY هاست تنظیم شده باشد.</div><div class="result" id="result"></div></section>
+<aside class="card"><div class="eyebrow">ماژول‌های پلتفرم</div><h2>ابزارهای هوشمند</h2><div class="features">
+<div class="feature"><b>🧠 دستیار متنی</b><span>گفت‌وگوی فارسی و پاسخ به پرسش‌های متنوع؛ متصل به API ارائه‌دهنده هوش مصنوعی.</span></div>
+<div class="feature"><b>🖼️ استودیوی تصویر</b><span>ویرایش و تولید تصویر؛ اتصال ارائه‌دهنده تصویری در مرحله بعد.</span></div>
+<div class="feature"><b>🎬 استودیوی ویدیو</b><span>برش، تبدیل و پردازش فایل؛ نیازمند FFmpeg و فضای ذخیره‌سازی مناسب.</span></div>
+<div class="feature"><b>🎧 استودیوی صوت</b><span>برش و تبدیل فایل صوتی؛ ابزار پردازش سمت سرور در مرحله بعد.</span></div>
+<div class="feature"><b>💎 حساب و اشتراک VIP</b><span>اتصال به سامانه اشتراک و ثبت رویدادهای فعال‌سازی و تمدید.</span></div>
+</div><p class="status">ماژول‌هایی که هنوز به سرویس پردازش متصل نشده‌اند، عمداً به‌عنوان قابلیت فعال نمایش داده نمی‌شوند.</p></aside></main>
+<footer>『 Masih Hackring 』 · MASIH AI<br>از این سرویس برای استفاده مسئولانه و قانونی بهره ببر.</footer>
+<script>
+const $=id=>document.getElementById(id);
+async function ask(){const q=$("question").value.trim();if(!q){$("status").textContent="اول پرسشت را بنویس.";return}
+$("send").disabled=true;$("send").textContent="در حال دریافت پاسخ…";$("status").textContent="در حال اتصال امن به سرویس هوش مصنوعی…";$("result").style.display="none";
+try{const r=await fetch("/api/ai/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({question:q})});const d=await r.json();if(!r.ok)throw new Error(d.error||"پاسخ دریافت نشد.");$("result").textContent=d.answer;$("result").style.display="block";$("status").textContent="پاسخ آماده شد."}
+catch(e){$("status").textContent=e.message||"ارتباط ناموفق بود."}
+finally{$("send").disabled=false;$("send").textContent="ارسال پرسش به MASIH AI"}}
+$("send").addEventListener("click",ask);$("question").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey))ask()});
+</script></body></html>
