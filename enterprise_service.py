@@ -2,7 +2,7 @@
 
 All records are scoped to a Bale group. Owner-only reseller and license operations
 are separated from per-group administrator controls. Scheduled posts are dispatched
-when the bot receives an update after the scheduled time.
+from the polling loop, so due announcements are checked even when the group is quiet.
 """
 import html
 import json
