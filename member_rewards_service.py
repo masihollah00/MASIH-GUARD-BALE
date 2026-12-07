@@ -147,7 +147,7 @@ def handle_member_rewards_message(bot, message):
                 )
         # Never hold a SQLite write lock while making a network request.
         if result == "already_equipped":
-            bot.send_message(chat_id, f"🏷️ عنوان «{html.escape(title)}» از قبل روی پروفایل شما فعال است؛ بنابراین امتیازی از موجودی کسر نشد.", parse_mode="HTML")
+            bot.send_message(chat_id, f"🏷️ عنوان «{html.escape(title)}» از قبل روی پروفایل شما فعال است؛ امتیازی کم نشد و هیچ هزینه‌ای از موجودی کسر نشد.", parse_mode="HTML")
         elif result == "insufficient":
             bot.send_message(chat_id, f"امتیاز نشان‌یار کافی نیست. برای دریافت این عنوان به {cost} نشان‌یار نیاز دارید؛ موجودی فعلی شما {available} است.")
         else:
