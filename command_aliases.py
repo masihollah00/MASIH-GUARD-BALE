@@ -16,6 +16,7 @@ ALIASES = [
     ("پنل نمایندگان", "/resellers"),
     ("افزودن نماینده ", "/reseller_add "),
     ("حذف نماینده ", "/reseller_remove "),
+    ("لایسنس گروه ", "/license_group "),
     ("داشبورد سازمانی گروه", "/enterprise_dashboard"),
     ("گزارش رشد گروه", "/enterprise_growth"),
     ("آمار قابلیت‌ها", "/feature_usage"),
