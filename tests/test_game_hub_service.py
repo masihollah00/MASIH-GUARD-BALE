@@ -30,6 +30,17 @@ class GameHubTests(unittest.TestCase):
         self.assertIn("مساوی: 1", hub.profile_text("a"))
         self.assertIn("رتبه: <b>1000</b>", hub.profile_text("a"))
 
+    def test_per_game_leaderboard_aggregates_results(self):
+        players = [{"id": "x", "name": "X"}, {"id": "y", "name": "Y"}]
+        hub.record_match("chess-a", "chess", 1, players, ["x"])
+        hub.record_match("chess-b", "chess", 1, players, ["y"])
+        hub.record_match("ludo-a", "ludo", 1, players, ["x"])
+        board = hub.leaderboard_text(game="chess")
+        self.assertIn("رتبه‌بندی شطرنج", board)
+        self.assertIn("X", board)
+        self.assertIn("Y", board)
+        self.assertNotIn("لودو", board)
+
     def test_team_match_records_all_winners(self):
         players = [{"id": str(i), "name": f"P{i}"} for i in range(4)]
         self.assertTrue(hub.record_match("hokm1", "hokm", 1, players, ["0", "2"]))
