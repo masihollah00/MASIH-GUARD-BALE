@@ -207,10 +207,16 @@ def _groups_text():
         "",
         "<b>فهرست گروه‌ها</b>",
     ]
+    now = datetime.now(timezone.utc).isoformat()
     for row in rows:
         until = row["access_until"] or row["trial_ends_at"] or "ثبت‌نشده"
         expiry = str(until)[:10]
-        state = "اشتراک فعال" if row["access_until"] else ("دوره آزمایشی" if row["trial_ends_at"] else "نیازمند بررسی اعتبار")
+        if row["access_until"] and str(row["access_until"]) > now:
+            state = "اشتراک فعال"
+        elif row["trial_ends_at"] and str(row["trial_ends_at"]) > now:
+            state = "دوره آزمایشی فعال"
+        else:
+            state = "منقضی یا بدون اعتبار"
         lines.append(
             f"• <b>{html.escape(str(row['title'] or 'گروه بدون نام'))}</b> "
             f"| <code>{html.escape(str(row['chat_id']))}</code> "
