@@ -1873,6 +1873,21 @@ def handle_message(bot, message):
     message["text"] = text
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+
+    # Promote a replied-to user before any group feature handler can consume the short command.
+    reply_for_admin = message.get("reply_to_message") or message.get("reply_to") or {}
+    target_for_admin = reply_for_admin.get("from") or reply_for_admin.get("from_user") or reply_for_admin.get("sender") or {}
+    if lowered in {"ادمین", "ادمین کن", "مدیر", "مدیر کن"} and target_for_admin.get("id"):
+        if not is_owner:
+            bot.send_message(chat_id, "⛔ افزودن مدیر ربات فقط توسط مالک اصلی انجام می‌شود.")
+        elif str(target_for_admin.get("id")) in {str(uid), str(OWNER_ID or "")}:
+            bot.send_message(chat_id, "ℹ️ این حساب از قبل بالاترین سطح دسترسی را دارد.")
+        else:
+            target_id = str(target_for_admin["id"])
+            add_bot_admin(target_id, uid)
+            log_action(uid, "add_bot_admin", target_id)
+            bot.send_message(chat_id, f"👑 <b>ارتقای دسترسی با موفقیت انجام شد</b>\\n━━━━━━━━━━━━━━━━━━\\nکاربر <a href=\"tg://user?id={html.escape(target_id, quote=True)}\">مشخص‌شده</a> اکنون مدیر سامانه MASIH GUARD است.\\n\\nبرای فعال‌شدن پنل، گفت‌وگوی خصوصی ربات را باز کند و «پنل» را بفرستد؛ سپس می‌تواند پنل مدیریتی خود را مشاهده کند.\\n<i>این نقش، مدیریت خود ربات است و به‌تنهایی مجوز مدیریت گروه‌ها در بله ایجاد نمی‌کند.</i>", parse_mode="HTML")
+        return
     if handle_game_hub_message(bot, message):
         log_action(uid, "game_hub_profile", text[:80])
         return
