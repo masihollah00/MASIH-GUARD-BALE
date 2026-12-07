@@ -129,7 +129,7 @@ class AdvancedBoardGamesTests(unittest.TestCase):
             board.handle_callback(self.bot, self.callback(f"xbg:roll:{gid}"))
         self.assertEqual(game["data"]["positions"]["11"], 14)
         self.assertEqual(game["data"]["turn"], 1)
-        self.assertIn("۴ به ۱۴", self.bot.sent[-1][1])
+        self.assertIn("4 به 14", self.bot.sent[-1][1])
 
     def test_non_current_player_cannot_roll(self):
         gid = "turntest"
