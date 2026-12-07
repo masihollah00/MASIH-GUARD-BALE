@@ -53,10 +53,10 @@ def handle_advanced_group_message(bot, message):
     raw=str(message.get("text") or "").strip()
     norm=_norm(raw)
     if not norm: return False
-    _ensure()
 
     # Member-facing appeal flow: reply to a warning message or use the latest warning.
     if norm.startswith("اعتراض به اخطار"):
+        _ensure()
         reason=raw[len("اعتراض به اخطار"):].strip()
         if len(reason)<5:
             _send(bot,chat_id,"برای ثبت اعتراض، دلیل را کامل‌تر بنویس: اعتراض به اخطار توضیحات")
@@ -73,6 +73,7 @@ def handle_advanced_group_message(bot, message):
     admin_commands=("چالش هفتگی","آمار مدیریتی گروه","گزارش مدیران","اعضای غیرفعال","پرونده عضو","اخطار عضو","ثبت اخطار","فهرست اعتراض‌ها","بررسی اعتراض","تنظیم امنیت")
     if not any(norm==x or norm.startswith(x+" ") for x in admin_commands):
         return False
+    _ensure()
     if not _admin(bot,chat_id,uid):
         _send(bot,chat_id,"⛔ این فرمان فقط برای مدیر تأییدشده همین گروه فعال است.")
         return True
