@@ -51,14 +51,14 @@ def handle_message(bot,message):
         db.execute("INSERT INTO mg_media_queue(chat_id,file_id,media_type,title,status,created) VALUES(?,?,?,?,?,?)",
                    (str(chat_id),str(file_id),kind,str(title or kind),"queued",time.time()))
         count=db.execute("SELECT COUNT(*) FROM mg_media_queue WHERE chat_id=? AND status='queued'",(str(chat_id),)).fetchone()[0]
-    _say(bot,chat_id,f"🎵 <b>رسانه به فهرست انتظار افزوده شد</b>\n{title}\nموارد در انتظار پخش: {count}\nبرای مدیریت فهرست، از دکمه‌های زیر استفاده کنید.")
+    _say(bot,chat_id,f"🎵 <b>فایل صوتی به صف افزوده شد</b>\n{title}\nموارد در انتظار پخش: {count}\nبرای مدیریت فهرست، از دکمه‌های زیر استفاده کنید.")
     return True
 
 def _next(bot,chat_id):
     with _db() as db:
         row=db.execute("SELECT * FROM mg_media_queue WHERE chat_id=? AND status='queued' ORDER BY id LIMIT 1",(str(chat_id),)).fetchone()
         if not row:
-            _say(bot,chat_id,"فهرست پخش خالی است. یک فایل صوتی یا ویدئویی در گروه ارسال کنید.")
+            _say(bot,chat_id,"فهرست پخش خالی است. یک فایل صوتی یا ویس در گروه ارسال کنید.")
             return True
         db.execute("UPDATE mg_media_queue SET status='sent' WHERE id=?",(row["id"],))
     try:
@@ -77,10 +77,19 @@ def handle_callback(bot,callback):
     if not data.startswith("md:"):return False
     msg=callback.get("message") or {};chat=msg.get("chat") or {};chat_id=chat.get("id")
     action=data.split(":",1)[1]
-    try:bot.answer_callback(callback.get("id"),"انجام شد")
-    except Exception:pass
     if chat.get("type") not in ("group","supergroup"):
-        bot.send_message(chat_id,"مدیریت فهرست رسانه فقط در گروه امکان‌پذیر است.");return True
+        try: bot.answer_callback(callback.get("id"),"مدیریت صف فقط در گروه امکان‌پذیر است.",show_alert=True)
+        except Exception: pass
+        return True
+    actor=callback.get("from") or callback.get("from_user") or callback.get("user") or {}
+    uid=actor.get("id")
+    from moderation_service import is_group_admin
+    if uid is None or is_group_admin(bot,chat_id,uid) is not True:
+        try: bot.answer_callback(callback.get("id"),"کنترل صف رسانه فقط برای مدیران گروه مجاز است.",show_alert=True)
+        except Exception: pass
+        return True
+    try: bot.answer_callback(callback.get("id"),"در حال اجرا…")
+    except Exception: pass
     if action in ("play","next"):return _next(bot,chat_id)
     if action=="stop":
         with _db() as db:
