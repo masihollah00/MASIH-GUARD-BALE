@@ -85,13 +85,13 @@ class AdvancedBoardGamesTests(unittest.TestCase):
             "state": "active",
             "data": {
                 "creator": "11", "players": [{"id": "11", "name": "A"}, {"id": "22", "name": "B"}],
-                "turn": 0, "rolled": 1, "positions": {"11": [12, -1, -1, -1], "22": [0, -1, -1, -1]},
+                "turn": 0, "rolled": 1, "positions": {"11": [13, -1, -1, -1], "22": [1, -1, -1, -1]},
                 "six_streak": 0,
             },
         }
         with patch.object(board, "_get", return_value=game), patch.object(board, "_save"):
             board.handle_callback(self.bot, self.callback(f"xbg:move:{gid}:0"))
-        self.assertEqual(game["data"]["positions"]["11"][0], 13)
+        self.assertEqual(game["data"]["positions"]["11"][0], 14)
         self.assertEqual(game["data"]["positions"]["22"][0], -1)
 
     def test_third_consecutive_six_skips_turn(self):
