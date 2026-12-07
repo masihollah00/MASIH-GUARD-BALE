@@ -451,18 +451,20 @@ def _render_start_message(sender, until=None, template_override=None):
     return rendered
 
 
+def _mini_app_keyboard(chat):
+    """Return a Bale-compatible launcher for the current chat type."""
+    if not MINI_APP_URL:
+        return None
+    if (chat or {}).get("type") in ("group", "supergroup"):
+        # Group clients may reject Web App buttons; use a normal HTTPS launcher.
+        return {"inline_keyboard": [[{"text": "🚀 ورود به برنامه همراه", "url": MINI_APP_URL}]]}
+    return {"inline_keyboard": [[{"text": "🚀 ورود به برنامه همراه", "web_app": {"url": MINI_APP_URL}}]]}
+
+
 def _panel_home_keyboard(bot, chat, sender):
     role = _panel_role(bot, chat, sender)
-    is_group_chat = chat.get("type") in ("group", "supergroup")
-    # Bale clients may reject Web App keyboard buttons in group chats. Keep the
-    # group panel deliverable by using a normal URL button there; private chats
-    # retain the native Web App button.
-    if MINI_APP_URL and is_group_chat:
-        mini_row = [[{"text": "📱 مینی‌اپ MASIH GUARD", "url": MINI_APP_URL}]]
-    elif MINI_APP_URL:
-        mini_row = [[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]]
-    else:
-        mini_row = []
+    mini_keyboard = _mini_app_keyboard(chat)
+    mini_row = (mini_keyboard or {}).get("inline_keyboard", [])
     official_rows = [
         [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ گفت‌وگوی خصوصی سازنده و برنامه‌نویس", "url": CREATOR_PROFILE}],
@@ -2407,7 +2409,7 @@ def handle_message(bot, message):
                     chat_id,
                     "📱 <b>مرکز بازی و خدمات مسیح گارد</b>\nبرای اجرای بازی‌های همین گروه، برنامه همراه را باز کنید.",
                     parse_mode="HTML",
-                    reply_markup={"inline_keyboard": [[{"text": "🚀 ورود به برنامه همراه", "web_app": {"url": MINI_APP_URL}}]]},
+                    reply_markup=_mini_app_keyboard(chat),
                 )
             return
         if text.casefold() in {"بازی", "بازی ها", "بازی‌ها", "گیم"} or text.startswith("/games") or text.startswith("/game"):
