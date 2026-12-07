@@ -453,7 +453,16 @@ def _render_start_message(sender, until=None, template_override=None):
 
 def _panel_home_keyboard(bot, chat, sender):
     role = _panel_role(bot, chat, sender)
-    mini_row = [[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]]
+    is_group_chat = chat.get("type") in ("group", "supergroup")
+    # Bale clients may reject Web App keyboard buttons in group chats. Keep the
+    # group panel deliverable by using a normal URL button there; private chats
+    # retain the native Web App button.
+    if MINI_APP_URL and is_group_chat:
+        mini_row = [[{"text": "📱 مینی‌اپ MASIH GUARD", "url": MINI_APP_URL}]]
+    elif MINI_APP_URL:
+        mini_row = [[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]]
+    else:
+        mini_row = []
     official_rows = [
         [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ گفت‌وگوی خصوصی سازنده و برنامه‌نویس", "url": CREATOR_PROFILE}],
@@ -831,17 +840,25 @@ def _panel_request_allowed(bot, chat, sender):
 
 
 def send_public_panel(bot, chat_id, controller_id=None, chat=None, sender=None):
-    """Send a fresh panel message for every explicit panel request."""
+    """Send a fresh panel; gracefully fall back if a client rejects its keyboard."""
     chat = chat or {"id": chat_id, "type": "private"}
     sender = sender or {"id": controller_id}
     role = _panel_role(bot, chat, sender)
     home_text = _panel_home_text(role or "public")
     home_keyboard = _panel_home_keyboard(bot, chat, sender)
     # Every explicit request sends a new message; never edit/reuse the old panel.
-    result = bot.send_message(
-        chat_id, home_text, parse_mode="HTML",
-        reply_markup=home_keyboard,
-    )
+    try:
+        result = bot.send_message(
+            chat_id, home_text, parse_mode="HTML",
+            reply_markup=home_keyboard,
+        )
+    except Exception:
+        log.exception("Panel message with interactive keyboard failed; retrying as plain text")
+        try:
+            result = bot.send_message(chat_id, home_text, parse_mode="HTML")
+        except Exception:
+            log.exception("Panel plain-text fallback failed")
+            return
     message_id = None
     if isinstance(result, dict):
         message_id = result.get("message_id")
