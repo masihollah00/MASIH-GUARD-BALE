@@ -70,7 +70,7 @@ class ChessGameTests(unittest.TestCase):
 
     def test_fools_mate_finishes_and_attributes_black_as_winner(self):
         gid = self.create_active_game()
-        for uid, move in ((1, "e2 e4"), (2, "e7 e5"), (1, "g2 g4"), (2, "d8 h4")):
+        for uid, move in ((1, "f2 f3"), (2, "e7 e5"), (1, "g2 g4"), (2, "d8 h4")):
             game.handle_message(self.bot, self.message(uid, "حرکت " + move))
         saved = game._get(gid)
         self.assertEqual(saved["state"], "finished")
