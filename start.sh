@@ -74,7 +74,7 @@ if [ "${FORCE_INSTALL:-0}" = "1" ] || [ "$REQ_HASH" != "$OLD_HASH" ]; then
       echo "[MASIH GUARD] Dependencies are ready."
     else
       echo "[MASIH GUARD] WARNING: package server unavailable; checking installed dependencies."
-      "$PYTHON_BIN" -c 'import requests, jdatetime, hijridate, dotenv, PIL, arabic_reshaper, bidi.algorithm' || {
+      "$PYTHON_BIN" -c 'import requests, jdatetime, hijridate, dotenv, PIL, arabic_reshaper, bidi.algorithm, chess' || {
         echo "[MASIH GUARD] ERROR: required packages are missing and could not be installed."
         exit 1
       }
