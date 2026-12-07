@@ -150,7 +150,7 @@ def deliver_backup_to_owner(bot):
         bot.send_document(
             str(OWNER_ID),
             path,
-            caption="🛡️ <b>پشتیبان روزانه MASIH GUARD</b>\\nاین فایل شامل اطلاعات پایگاه داده است؛ آن را محرمانه نگهداری کنید.",
+            caption="🛡️ <b>پشتیبان روزانه MASIH GUARD</b>\nاین فایل شامل اطلاعات پایگاه داده است؛ آن را محرمانه نگهداری کنید.",
             parse_mode="HTML",
         )
         log.info("Daily database backup delivered privately to owner (day=%s)", day)
