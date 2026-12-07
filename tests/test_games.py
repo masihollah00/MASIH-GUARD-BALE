@@ -47,16 +47,12 @@ class GamesTests(unittest.TestCase):
         self.assertEqual(save.call_args.args[3],"finished")
         self.assertIn("پاسخ درست",self.bot.sent[-1][1])
 
-    def test_games_menu_has_clickable_buttons_for_real_games(self):
-        menu=games.games_menu()
-        keyboard=games.games_keyboard()
-        self.assertIn("مرکز بازی‌های MASIH GUARD",menu)
-        callbacks=[button["callback_data"] for row in keyboard for button in row]
-        for kind in ("tic","number","word","quiz","chain","dice"):
-            self.assertIn("gm:start:"+kind,callbacks)
-        self.assertNotIn("gm:start:mafia",callbacks)
-        labels=[button["text"] for row in keyboard for button in row]
-        self.assertFalse(any("حکم" in label or "پانتومیم" in label for label in labels))
+    def test_simple_games_are_retired_from_public_menu(self):
+        self.assertEqual(games.games_keyboard(), [])
+        self.message["text"] = "دوز"
+        with patch.object(games, "_active", return_value=None):
+            self.assertTrue(games.start_game(self.bot, self.message))
+        self.assertIn("از فهرست خارج شده", self.bot.sent[-1][1])
 
     def test_start_button_dispatches_game_in_group(self):
         callback={
