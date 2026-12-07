@@ -1,4 +1,7 @@
+import sqlite3
+import tempfile
 import unittest
+from pathlib import Path
 from guide_membership import check_guide_membership, handle_join_callback, require_guide_membership
 
 
@@ -119,6 +122,29 @@ class GuideMembershipTests(unittest.TestCase):
         approve.assert_called_once_with(456)
         self.assertIn("فعال شد", bot.edits[-1][2])
 
+    def test_self_attestation_persists_and_skips_future_channel_api_checks(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path = Path(folder) / "guide.sqlite3"
+            def connect():
+                return sqlite3.connect(str(db_path))
+            bot = FakeBot(error=RuntimeError("channel API should not be called"))
+            from guide_membership import _approve
+            from unittest.mock import patch
+            with patch("guide_membership.connect", side_effect=connect):
+                _approve(789)
+                self.assertTrue(require_guide_membership(bot, -100, 789))
+            self.assertEqual(bot.sent, [])
+
+    def test_unapproved_user_still_requires_membership_check(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path = Path(folder) / "guide.sqlite3"
+            def connect():
+                return sqlite3.connect(str(db_path))
+            bot = FakeBot({"status": "left"})
+            from unittest.mock import patch
+            with patch("guide_membership.connect", side_effect=connect):
+                self.assertFalse(require_guide_membership(bot, -100, 790))
+            self.assertTrue(bot.sent)
 
 
 if __name__ == "__main__":
