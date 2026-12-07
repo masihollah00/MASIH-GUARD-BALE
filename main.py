@@ -1747,6 +1747,8 @@ def handle_message(bot, message):
                     start_minesweeper_game(bot, synthetic)
                 elif engine == "board":
                     handle_board_games_message(bot, synthetic)
+                elif engine == "battleship":
+                    handle_battleship_message(bot, synthetic)
                 elif engine == "mafia":
                     # The Mafia engine enforces group-admin permissions, private
                     # role delivery, room capacity and phase transitions itself.
