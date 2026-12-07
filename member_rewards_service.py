@@ -115,11 +115,28 @@ def handle_member_rewards_message(bot, message):
             bot.send_message(chat_id, "عنوان در فروشگاه موجود نیست. «فروشگاه افتخارات» را ببین.")
             return True
         _ensure()
-        info = _member(chat_id, user_id)
-        if info["points"] < cost:
-            bot.send_message(chat_id, f"نشان‌یار کافی نیست؛ برای این عنوان {cost} نشان‌یار لازم داری و موجودی تو {info['points']} است.")
-            return True
+        # Serialize balance check + purchase so concurrent commands cannot overspend.
         with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
+            member_row = db.execute(
+                "SELECT message_count FROM mg_group_members WHERE chat_id=? AND user_id=?",
+                (str(chat_id), str(user_id)),
+            ).fetchone()
+            reward_row = db.execute(
+                "SELECT spent_points,bonus_points,equipped_title FROM mg_member_rewards WHERE chat_id=? AND user_id=?",
+                (str(chat_id), str(user_id)),
+            ).fetchone()
+            current_title = str(reward_row["equipped_title"] or "") if reward_row else ""
+            if current_title == title:
+                bot.send_message(chat_id, f"🏷️ عنوان «{html.escape(title)}» هم‌اکنون روی پروفایل تو فعال است؛ امتیازی کم نشد.", parse_mode="HTML")
+                return True
+            earned = (int(member_row["message_count"] or 0) // 30) if member_row else 0
+            spent = int(reward_row["spent_points"] or 0) if reward_row else 0
+            bonus = int(reward_row["bonus_points"] or 0) if reward_row else 0
+            available = max(0, earned + bonus - spent)
+            if available < cost:
+                bot.send_message(chat_id, f"نشان‌یار کافی نیست؛ برای این عنوان {cost} نشان‌یار لازم داری و موجودی تو {available} است.")
+                return True
             db.execute(
                 """INSERT INTO mg_member_rewards(chat_id,user_id,spent_points,equipped_title)
                    VALUES(?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
