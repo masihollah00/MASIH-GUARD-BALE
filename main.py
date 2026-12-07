@@ -2556,19 +2556,44 @@ def handle_message(bot, message):
     bot_id = str(TOKEN).split(":", 1)[0].strip()
     if (not text.startswith("/") and replied_message and bot_id.isdigit()
             and str(replied_sender.get("id") or "") == bot_id):
-        bot.send_message(
-            chat_id,
-            "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "درخواست شما دریافت شد. قابلیت پاسخ‌گویی هوشمند و تعامل پیشرفته با دستیار در حال پیاده‌سازی و تکمیل اتصال فنی است.\n\n"
-            "🔧 تیم توسعه در حال آماده‌سازی این بخش برای ارائه پاسخ‌های دقیق‌تر، پایدارتر و هماهنگ با امکانات ربات است.\n"
-            "⏳ لطفاً تا انتشار نسخه نهایی شکیبا باشید. پس از فعال‌سازی، امکان گفت‌وگوی هوشمند از طریق پاسخ به پیام‌های ربات در دسترس قرار خواهد گرفت.\n\n"
-            "📚 تا آن زمان، برای استفاده از قابلیت‌های فعال، عبارت «راهنما» یا «پنل» را ارسال کنید.\n"
-            "━━━━━━━━━━━━━━━━━━━━\n"
-            "『 Masih Hackring 』",
-            parse_mode="HTML",
-        )
-        log_action(uid, "assistant_reply_rollout_notice", str(replied_message.get("message_id") or "")[:40])
+        # Show this rollout notice only once per user, across all chats and restarts.
+        notice_key = f"assistant_rollout_notice_user_{str(uid)}"
+        should_notify = False
+        try:
+            with connect() as db:
+                row = db.execute("SELECT value FROM settings WHERE key=?", (notice_key,)).fetchone()
+                if row is None:
+                    db.execute(
+                        "INSERT INTO settings(key,value) VALUES(?,?)",
+                        (notice_key, str(time.time())),
+                    )
+                    should_notify = True
+        except Exception:
+            log.exception("Could not persist assistant rollout notice state")
+            return
+        if should_notify:
+            try:
+                bot.send_message(
+                    chat_id,
+                    "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n"
+                    "━━━━━━━━━━━━━━━━━━━━\n"
+                    "درخواست شما دریافت شد. قابلیت پاسخ‌گویی هوشمند و تعامل پیشرفته با دستیار در حال پیاده‌سازی و تکمیل اتصال فنی است.\n\n"
+                    "🔧 تیم توسعه در حال آماده‌سازی این بخش برای ارائه پاسخ‌های دقیق‌تر، پایدارتر و هماهنگ با امکانات ربات است.\n"
+                    "⏳ لطفاً تا انتشار نسخه نهایی شکیبا باشید. پس از فعال‌سازی، امکان گفت‌وگوی هوشمند از طریق پاسخ به پیام‌های ربات در دسترس قرار خواهد گرفت.\n\n"
+                    "📚 تا آن زمان، برای استفاده از قابلیت‌های فعال، عبارت «راهنما» یا «پنل» را ارسال کنید.\n"
+                    "━━━━━━━━━━━━━━━━━━━━\n"
+                    "『 Masih Hackring 』",
+                    parse_mode="HTML",
+                )
+                log_action(uid, "assistant_reply_rollout_notice", str(replied_message.get("message_id") or "")[:40])
+            except Exception:
+                # Permit a later retry if message delivery failed.
+                try:
+                    with connect() as db:
+                        db.execute("DELETE FROM settings WHERE key=?", (notice_key,))
+                except Exception:
+                    log.exception("Could not roll back assistant notice marker")
+                log.exception("Assistant rollout notice delivery failed")
         return
     # Reply to any private text, or to group messages explicitly addressed to the bot.
     # This prevents ordinary questions from being silently dropped.
