@@ -2,6 +2,7 @@
 import json
 import sqlite3
 import time
+from contextlib import contextmanager
 from config import DB_PATH
 
 GAME_LABELS = {
@@ -17,23 +18,31 @@ GAME_LABELS = {
     "mines": "میدان مین",
 }
 
+@contextmanager
 def _db():
     con = sqlite3.connect(str(DB_PATH), timeout=30)
     con.row_factory = sqlite3.Row
-    con.execute("PRAGMA journal_mode=WAL")
-    con.execute("""CREATE TABLE IF NOT EXISTS mg_game_matches(
-        match_id TEXT PRIMARY KEY, game TEXT NOT NULL, chat_id TEXT NOT NULL,
-        players_json TEXT NOT NULL, winners_json TEXT NOT NULL,
-        is_draw INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL)""")
-    con.execute("""CREATE TABLE IF NOT EXISTS mg_game_player_stats(
-        user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL,
-        rating INTEGER NOT NULL DEFAULT 1000, played INTEGER NOT NULL DEFAULT 0,
-        wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0,
-        losses INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0,
-        updated_at REAL NOT NULL)""")
-    con.execute("CREATE INDEX IF NOT EXISTS idx_mg_game_stats_rating ON mg_game_player_stats(rating DESC, wins DESC)")
-    con.execute("CREATE INDEX IF NOT EXISTS idx_mg_game_matches_game ON mg_game_matches(game,created_at DESC)")
-    return con
+    try:
+        con.execute("PRAGMA journal_mode=WAL")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_game_matches(
+            match_id TEXT PRIMARY KEY, game TEXT NOT NULL, chat_id TEXT NOT NULL,
+            players_json TEXT NOT NULL, winners_json TEXT NOT NULL,
+            is_draw INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_game_player_stats(
+            user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL,
+            rating INTEGER NOT NULL DEFAULT 1000, played INTEGER NOT NULL DEFAULT 0,
+            wins INTEGER NOT NULL DEFAULT 0, draws INTEGER NOT NULL DEFAULT 0,
+            losses INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL)""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_mg_game_stats_rating ON mg_game_player_stats(rating DESC, wins DESC)")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_mg_game_matches_game ON mg_game_matches(game,created_at DESC)")
+        yield con
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+    finally:
+        con.close()
 
 def init_game_hub():
     with _db():
