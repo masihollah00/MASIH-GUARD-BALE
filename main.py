@@ -322,6 +322,7 @@ PANEL_INLINE_KEYBOARD = {
          {"text": "👑 فهرست امکانات ویژه", "callback_data": "mg:vip_catalog"}],
         [{"text": "📋 فهرست فرمان‌های فارسی", "callback_data": "mg:commands"}],
         *([[{"text": "📱 مینی‌اپ MASIH GUARD", "web_app": {"url": MINI_APP_URL}}]] if MINI_APP_URL else []),
+        [{"text": "✦ ورود به MASIH AI", "url": MINI_APP_BASE_URL + "/ai"}],
         [{"text": "🌐 وب‌سایت رسمی سازنده", "url": CREATOR_WEBSITE}],
         [{"text": "✉️ گفت‌وگوی خصوصی سازنده و برنامه‌نویس", "url": CREATOR_PROFILE}],
         [{"text": "🛍️ گفت‌وگوی خصوصی پشتیبانی و درخواست اشتراک ویژه", "url": SELLER_PROFILE}],
