@@ -123,14 +123,17 @@ def _audit(chat_id, actor, action, detail=""):
         )
 
 
-def _need_admin(bot, message):
+def _need_admin(bot, message, allowed_roles=()):
     chat = _group(message)
     sender = message.get("from") or message.get("from_user") or {}
     if not chat:
         _send(bot, (message.get("chat") or {}).get("id"), "این فرمان باید داخل گروه اجرا شود.")
         return None
-    if not (_owner(sender) or _admin(bot, chat.get("id"), sender.get("id"))):
-        _send(bot, chat["id"], "⛔ فقط مدیر تأییدشده همین گروه می‌تواند این عملیات را انجام دهد.")
+    verified = _owner(sender) or _admin(bot, chat.get("id"), sender.get("id"))
+    delegated = bool(allowed_roles and _role_allowed(chat.get("id"), sender.get("id"), "") in allowed_roles)
+    # Delegated roles only unlock read-only commands selected by the caller.
+    if not (verified or delegated):
+        _send(bot, chat["id"], "⛔ دسترسی این فرمان برای حساب شما ثبت نشده است.")
         return None
     return chat
 
@@ -167,7 +170,7 @@ def _activity(chat_id, days=7):
                 (start, str(chat_id)),
             ).fetchone()
             hours = db.execute(
-                "SELECT substr(created_at,12,2) AS hour,COUNT(*) AS n "
+                "SELECT substr(event_at,12,2) AS hour,COUNT(*) AS n "
                 "FROM mg_group_message_events WHERE chat_id=? AND created_at>=? "
                 "GROUP BY hour ORDER BY hour",
                 (str(chat_id), start),
@@ -207,13 +210,26 @@ def _dispatch_ticket(bot, chat_id, uid, text):
 
 
 def _group_command(bot, message, text):
-    chat = _need_admin(bot, message)
+    read_roles = {
+        "نقشه فعالیت": ("observer", "senior"),
+        "فعالیت ساعتی": ("observer", "senior"),
+        "دستاوردها": ("observer", "senior"),
+        "صف بررسی": ("security", "senior"),
+        "اعتراض‌ها": ("security", "senior"),
+        "بحران وضعیت": ("security", "senior"),
+        "اتوماسیون‌ها": ("content", "senior"),
+    }
+    chat = _need_admin(bot, message, read_roles.get(text, ()))
     if not chat:
         return True
     chat_id = str(chat["id"])
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
     title = str(chat.get("title") or "گروه")
+
+    if (text == "تیکت‌ها" or text.startswith("تیکت پاسخ ")) and not _owner(sender):
+        _send(bot, chat_id, "⛔ مشاهده و پاسخ به تیکت‌های خصوصی فقط برای مالک اصلی ربات مجاز است.")
+        return True
 
     if text in ("بحران", "بحران روشن"):
         settings = _settings(chat_id)
@@ -514,6 +530,31 @@ def _private_command(bot, message, text):
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
     if _dispatch_ticket(bot, chat_id, uid, text):
+        return True
+    if text == "داشبورد چندگروهی":
+        if not _owner(sender):
+            _send(bot, chat_id, "⛔ این گزارش فقط برای مالک اصلی ربات است.")
+            return True
+        with connect() as db:
+            rows = db.execute("SELECT chat_id,title,access_until,trial_ends_at FROM groups ORDER BY title LIMIT 40").fetchall()
+        lines = ["<b>🏢 داشبورد چندگروهی مالک</b>"]
+        lines.extend("%s | %s | اعتبار: %s" % (_esc(r["title"] or "بدون نام", 60), _esc(r["chat_id"], 30), _esc((r["access_until"] or r["trial_ends_at"] or "ثبت‌نشده")[:10], 20)) for r in rows)
+        _send(bot, chat_id, "\\n".join(lines) if len(lines) > 1 else "هنوز گروهی ثبت نشده است.")
+        return True
+    if text == "تیکت‌ها":
+        if not _owner(sender):
+            _send(bot, chat_id, "⛔ فهرست تیکت‌ها فقط برای مالک اصلی ربات مجاز است.")
+            return True
+        _ensure()
+        with connect() as db:
+            rows = db.execute("SELECT id,user_id,subject,created_at FROM mgx_tickets WHERE status='open' ORDER BY id DESC LIMIT 20").fetchall()
+        _send(bot, chat_id, "<b>🎧 تیکت‌های باز</b>\\n" + ("\\n".join("#%s | %s | %s" % (r["id"], _esc(r["user_id"], 30), _esc(r["subject"], 100)) for r in rows) if rows else "تیکت بازی وجود ندارد."))
+        return True
+    if text.startswith("تیکت پاسخ "):
+        if not _owner(sender):
+            _send(bot, chat_id, "⛔ پاسخ به تیکت فقط برای مالک اصلی ربات مجاز است.")
+            return True
+        _send(bot, chat_id, "برای پاسخ به تیکت از گفت‌وگوی خصوصی مالک استفاده کنید: تیکت پاسخ شماره | متن")
         return True
     if text == "تیکت من":
         _ensure()
