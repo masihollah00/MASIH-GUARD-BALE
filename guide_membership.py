@@ -9,12 +9,18 @@ CALLBACK_PREFIX = "mgjoin:"
 
 
 def _member_status(member):
+    """Normalize Bale getChatMember response variants without guessing membership."""
     if not isinstance(member, dict):
         return False
-    status = str(member.get("status") or "").casefold()
-    if status in {"member", "administrator", "creator", "owner"}:
+    for key in ("result", "data", "member", "chat_member"):
+        nested = member.get(key)
+        if isinstance(nested, dict) and _member_status(nested):
+            return True
+    raw_status = member.get("status") or member.get("role") or member.get("member_status") or member.get("chat_member_status") or ""
+    status = str(raw_status).strip().casefold().replace("-", "_").replace(" ", "_")
+    if status in {"member", "administrator", "admin", "creator", "owner", "chat_owner", "chat_admin", "active", "is_member"}:
         return True
-    if status == "restricted":
+    if status in {"restricted", "restricted_member"}:
         return member.get("is_member") is True
     return False
 
@@ -32,6 +38,8 @@ def check_guide_membership(bot, user_id):
         log.exception("Guide channel membership lookup failed")
         return False, "unavailable"
     joined = _member_status(member)
+    if not joined and isinstance(member, dict):
+        log.warning("Guide membership not confirmed; response keys=%s status=%r role=%r", sorted(member.keys()), member.get("status"), member.get("role"))
     return (joined, "joined" if joined else "not_joined")
 
 
