@@ -133,7 +133,7 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
 
 
 def deliver_backup_to_owner(bot):
-    """Send each new verified daily database backup to the configured owner privately."""
+    """Send each new verified daily database backup; retry temporary delivery failures safely."""
     global LAST_BACKUP_DELIVERY_DAY
     enabled = os.getenv("DATABASE_BACKUP_DELIVERY", "1").strip().casefold()
     if enabled in {"0", "false", "no", "off"} or not OWNER_ID:
@@ -144,24 +144,37 @@ def deliver_backup_to_owner(bot):
     day = path.name.removeprefix("masih_guard_").removesuffix(".sqlite3")
     if not day or day == LAST_BACKUP_DELIVERY_DAY:
         return False
-    # Persist the attempt day so host restarts cannot resend the same backup repeatedly.
+
+    # A successful delivery is permanent for this backup day. Failed attempts
+    # are throttled for 15 minutes but remain retryable after a restart.
+    now = time.time()
     try:
         with connect() as db:
-            row = db.execute(
-                "SELECT value FROM settings WHERE key='database_backup_delivery_attempted_day'"
+            success = db.execute(
+                "SELECT value FROM settings WHERE key='database_backup_delivery_success_day'"
             ).fetchone()
-            if row and str(row["value"]) == day:
+            if success and str(success["value"]) == day:
                 LAST_BACKUP_DELIVERY_DAY = day
                 return False
+            attempt = db.execute(
+                "SELECT value FROM settings WHERE key='database_backup_delivery_attempt'"
+            ).fetchone()
+            if attempt:
+                try:
+                    attempted_day, attempted_at = str(attempt["value"]).split(":", 1)
+                    if attempted_day == day and now - float(attempted_at) < 900:
+                        return False
+                except (ValueError, TypeError):
+                    pass
             db.execute(
-                "INSERT INTO settings(key,value) VALUES('database_backup_delivery_attempted_day',?) "
+                "INSERT INTO settings(key,value) VALUES('database_backup_delivery_attempt',?) "
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                (day,),
+                (f"{day}:{now}",),
             )
     except Exception as exc:
         record_incident("backup_delivery_state", exc)
         return False
-    LAST_BACKUP_DELIVERY_DAY = day
+
     try:
         bot.send_document(
             str(OWNER_ID),
@@ -175,6 +188,7 @@ def deliver_backup_to_owner(bot):
                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
                 (day,),
             )
+        LAST_BACKUP_DELIVERY_DAY = day
         log.info("Daily database backup delivered privately to owner (day=%s)", day)
         return True
     except Exception as exc:
@@ -1727,7 +1741,7 @@ def ask_ai(question):
         answer = data["choices"][0]["message"]["content"].strip()
         if not answer:
             raise ValueError("Empty AI response")
-        return "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + answer[:3800]
+        return "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n" + html.escape(answer[:3800])
     except Exception:
         log.exception("AI assistant request failed")
         return "⚠️ دستیار در حال حاضر نتوانست پاسخ بگیرد. کمی بعد دوباره امتحان کنید."
