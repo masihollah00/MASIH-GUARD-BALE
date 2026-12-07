@@ -55,6 +55,14 @@ class GameHubTests(unittest.TestCase):
             [{"id": "1", "name": "A"}, {"id": "1", "name": "A2"}, {"id": "2", "name": "B"}], ["1"]))
         self.assertIn("مسابقه: 1", hub.profile_text("1"))
 
+    def test_minesweeper_records_appear_in_profile_and_leaderboard(self):
+        with hub._db() as con:
+            con.execute("INSERT INTO mg_mines_records(user_id,wins,best_seconds) VALUES(?,?,?)",
+                        ("miner", 4, 18.5))
+        self.assertIn("۴", hub.profile_text("miner").translate(str.maketrans("0123456789","۰۱۲۳۴۵۶۷۸۹")))
+        self.assertIn("رتبه‌بندی میدان مین", hub.leaderboard_text(game="mines"))
+        self.assertIn("18 ثانیه", hub.leaderboard_text(game="mines"))
+
     def test_message_commands_are_routed(self):
         class Bot:
             def __init__(self): self.sent=[]
