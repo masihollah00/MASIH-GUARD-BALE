@@ -308,6 +308,8 @@ def handle_callback(bot, callback):
             d["rolled"] = None
             if landing == 100:
                 _save(gid, chat, game["kind"], "finished", d)
+                from game_hub_service import record_match
+                record_match(gid, "snakes", chat, d["players"], [current["id"]])
                 _send(bot, chat, f"🏆 <b>{html.escape(str(current['name']))}</b> برنده مار و پله شد!\n" + _render_snakes(game))
                 return True
             d["turn"] = (d["turn"] + 1) % len(d["players"])
@@ -367,6 +369,8 @@ def handle_callback(bot, callback):
         d["rolled"] = None
         if won:
             _save(gid, chat, game["kind"], "finished", d)
+            from game_hub_service import record_match
+            record_match(gid, "ludo", chat, d["players"], [current["id"]])
             _send(bot, chat, f"🏆 <b>{html.escape(str(current['name']))}</b> برنده لودو شد!\n" + _render_ludo(game))
             return True
         if not extra_turn:
