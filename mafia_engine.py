@@ -106,6 +106,10 @@ def _get(room_id):
 
 
 def _active_for_chat(chat_id):
+    # This lookup is also used by other game engines before the main startup
+    # initializer runs (for example in isolated tests and recovery paths).
+    # Ensure the schema exists so a fresh database never breaks game routing.
+    init_mafia_db()
     with _db() as con:
         row = con.execute(
             "SELECT * FROM mafia_rooms WHERE chat_id=? AND state IN ('choosing','lobby','waiting_private','playing') ORDER BY created_at DESC LIMIT 1",
