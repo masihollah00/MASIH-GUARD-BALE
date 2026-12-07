@@ -169,6 +169,12 @@ def deliver_backup_to_owner(bot):
             caption="🛡️ <b>پشتیبان روزانه MASIH GUARD</b>\nاین فایل شامل اطلاعات پایگاه داده است؛ آن را محرمانه نگهداری کنید.",
             parse_mode="HTML",
         )
+        with connect() as db:
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES('database_backup_delivery_success_day',?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (day,),
+            )
         log.info("Daily database backup delivered privately to owner (day=%s)", day)
         return True
     except Exception as exc:
