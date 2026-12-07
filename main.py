@@ -61,6 +61,7 @@ from command_aliases import persian_help_text as _persian_help_text
 from origin_registry import init_origin_registry, handle_origin_message
 from guide_membership import require_guide_membership, handle_join_callback
 from maintenance_service import run_database_maintenance
+from instance_lock import acquire_instance_lock, release_instance_lock
 
 logging.basicConfig(
     level=logging.INFO,
@@ -2578,6 +2579,10 @@ def main():
             "خطا: متغیر محیطی BALE_BOT_TOKEN تنظیم نشده است؛ "
             "توکن را در کد یا GitHub قرار ندهید."
         )
+    try:
+        acquire_instance_lock()
+    except RuntimeError as exc:
+        raise SystemExit("خطا: یک نمونه دیگر از ربات با همین مسیر داده در حال اجراست؛ اجرای تکراری متوقف شد.") from exc
     init_db()
     try:
         backup_status = run_database_maintenance()
@@ -2745,6 +2750,7 @@ def main():
         health_server.server_close()
     except Exception:
         pass
+    release_instance_lock()
     log.info("MASIH GUARD BALE stopped cleanly")
 
 
