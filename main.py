@@ -1488,8 +1488,8 @@ def handle_panel_callback(bot, callback):
                 body.append(f"• {name}{username} | <code>{html.escape(str(row['user_id']))}</code> | {state}")
             if not rows:
                 body.append("هنوز کاربری ثبت نشده است.")
-            body.append("\\nبرای جست‌وجوی دقیق یا تغییر وضعیت، از فرمان‌های مدیریتی موجود استفاده کن؛ این صفحه فقط فهرست واقعی دیتابیس را نشان می‌دهد.")
-            show("\\n".join(body), {"inline_keyboard": [
+            body.append("\nبرای جست‌وجوی دقیق یا تغییر وضعیت، از فرمان‌های مدیریتی موجود استفاده کن؛ این صفحه فقط فهرست واقعی دیتابیس را نشان می‌دهد.")
+            show("\n".join(body), {"inline_keyboard": [
                 [{"text": "🔄 تازه‌سازی", "callback_data": "mg:owner_users"}],
                 [{"text": "🏠 صفحه اصلی", "callback_data": "mg:home"}],
             ]}, "HTML")
@@ -1506,12 +1506,12 @@ def handle_panel_callback(bot, callback):
                 detail = html.escape(str(row["detail"] or "")[:140])
                 body.append(
                     f"• <b>{html.escape(str(row['action']))}</b> | "
-                    f"مدیر: <code>{html.escape(str(row['actor_id']))}</code>\\n"
-                    f"<i>{html.escape(str(row['created_at']))}</i>\\n{detail}"
+                    f"مدیر: <code>{html.escape(str(row['actor_id']))}</code>\n"
+                    f"<i>{html.escape(str(row['created_at']))}</i>\n{detail}"
                 )
             if not rows:
                 body.append("هنوز رویدادی در گزارش عملیات ثبت نشده است.")
-            show("\\n\\n".join(body), {"inline_keyboard": [
+            show("\n\n".join(body), {"inline_keyboard": [
                 [{"text": "🔄 تازه‌سازی گزارش", "callback_data": "mg:owner_logs"}],
                 [{"text": "🏠 صفحه اصلی", "callback_data": "mg:home"}],
             ]}, "HTML")
@@ -1532,8 +1532,8 @@ def handle_panel_callback(bot, callback):
                 body.append(f"• <code>{html.escape(key)}</code>: {value}")
             if not rows:
                 body.append("تنظیم ذخیره‌شده‌ای در جدول تنظیمات وجود ندارد.")
-            body.append("\\nاین صفحه فقط وضعیت ذخیره‌سازی را نمایش می‌دهد؛ تغییرات حساس از اینجا بدون فرم تأیید اجرا نمی‌شوند.")
-            show("\\n".join(body), {"inline_keyboard": [
+            body.append("\nاین صفحه فقط وضعیت ذخیره‌سازی را نمایش می‌دهد؛ تغییرات حساس از اینجا بدون فرم تأیید اجرا نمی‌شوند.")
+            show("\n".join(body), {"inline_keyboard": [
                 [{"text": "🔄 تازه‌سازی", "callback_data": "mg:owner_settings"}],
                 [{"text": "🏠 صفحه اصلی", "callback_data": "mg:home"}],
             ]}, "HTML")
@@ -1544,11 +1544,11 @@ def handle_panel_callback(bot, callback):
             age = max(0, int(time.monotonic() - HEALTH_STATE["last_poll"]))
             error = html.escape(str(HEALTH_STATE.get("last_error") or "ثبت نشده")[:300])
             body = (
-                "<b>🩺 سلامت سرویس MASIH GUARD</b>\\n━━━━━━━━━━━━━━━━━━\\n"
-                f"وضعیت پردازش: <b>{'فعال' if age < 180 else 'بدون دریافت به‌روزرسانی اخیر'}</b>\\n"
-                f"آخرین Poll: <b>{age} ثانیه قبل</b>\\n"
-                f"تعداد به‌روزرسانی‌ها: <b>{HEALTH_STATE['updates']}</b>\\n"
-                f"آخرین خطای ثبت‌شده: <code>{error}</code>\\n\\n"
+                "<b>🩺 سلامت سرویس MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
+                f"وضعیت پردازش: <b>{'فعال' if age < 180 else 'بدون دریافت به‌روزرسانی اخیر'}</b>\n"
+                f"آخرین Poll: <b>{age} ثانیه قبل</b>\n"
+                f"تعداد به‌روزرسانی‌ها: <b>{HEALTH_STATE['updates']}</b>\n"
+                f"آخرین خطای ثبت‌شده: <code>{error}</code>\n\n"
                 "وضعیت زنده فقط مربوط به همین نمونه اجرایی است؛ خطاهای کامل اجرا در گزارش لاگ میزبان دیده می‌شوند."
             )
             show(body, {"inline_keyboard": [
