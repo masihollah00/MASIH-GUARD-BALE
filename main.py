@@ -1845,11 +1845,6 @@ def handle_message(bot, message):
         # Invite tracking must never prevent welcome/leave messages or other group handlers.
         log.exception("Group invite tracking failed")
     try:
-        record_group_activity(bot, message)
-    except Exception:
-        log.exception("Group activity/welcome handler failed")
-
-    try:
         if handle_member_rewards_message(bot, message):
             return
     except Exception:
@@ -2056,6 +2051,13 @@ def handle_message(bot, message):
     if moderate_group_content(bot, message):
         log_action(uid, "content_moderation", f"chat_id={chat_id}; deleted inappropriate, advertising or duplicate message")
         return
+
+    # Only accepted messages reach activity/XP accounting. Moderated spam and
+    # commands already consumed by their handlers cannot farm member levels.
+    try:
+        record_group_activity(bot, message)
+    except Exception:
+        log.exception("Group activity/welcome handler failed")
 
     if text.startswith("/start"):
         if is_owner:
