@@ -232,6 +232,8 @@ def handle_callback(bot, callback):
     won = len(d["hits"][uid]) == sum(FLEETS)
     if won:
         _save(gid, chat, "finished", d)
+        from game_hub_service import record_match
+        record_match(gid, "battleship", chat, d["players"], [current["id"]])
         _send(bot, chat, f"🏆 <b>{html.escape(str(current['name']))}</b> ناوگان حریف را پیدا کرد و برنده نبرد دریایی شد!\n"
               + _status({"data": d}))
         return True
