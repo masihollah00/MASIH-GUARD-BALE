@@ -170,8 +170,8 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
             if length <= 0 or length > 14000:
                 raise ValueError("اندازه درخواست معتبر نیست.")
             body = json.loads(self.rfile.read(length).decode("utf-8"))
-            answer = answer_web_question(body.get("question", ""))
             bucket.append(now)
+            answer = answer_web_question(body.get("question", ""))
             payload = json.dumps({"answer": answer}, ensure_ascii=False).encode("utf-8")
             status = 200
         except ValueError as exc:
