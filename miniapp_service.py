@@ -7,17 +7,9 @@ import json
 
 MINES_GAME_COMMANDS = {"mines": "میدان مین"}
 
-BASIC_GAME_COMMANDS = {
-    "tic": "دوز",
-    "number": "حدس عدد",
-    "word": "حدس کلمه",
-    "quiz": "مسابقه",
-    "chain": "زنجیره کلمات",
-    "dice": "تاس",
-}
-ARCADE_GAME_IDS = {
-    "arc_blackjack", "arc_poker", "arc_roulette", "arc_baccarat", "arc_dice",
-    "arc_craps", "arc_slots", "arc_wheel", "arc_mines", "arc_sports",
+BOARD_GAME_COMMANDS = {
+    "ludo": "لودو",
+    "snakes": "مار و پله",
 }
 
 MAFIA_GAME_COMMANDS = {
@@ -47,12 +39,10 @@ def parse_game_launch(raw):
         raise ValueError("missing game identifier")
     if game_id in MINES_GAME_COMMANDS:
         return "mines", MINES_GAME_COMMANDS[game_id], game_id
-    if game_id in BASIC_GAME_COMMANDS:
-        return "basic", BASIC_GAME_COMMANDS[game_id], game_id
     if game_id in MAFIA_GAME_COMMANDS:
         return "mafia", MAFIA_GAME_COMMANDS[game_id], game_id
-    if game_id in ARCADE_GAME_IDS:
-        return "arcade", game_id, game_id
+    if game_id in BOARD_GAME_COMMANDS:
+        return "board", BOARD_GAME_COMMANDS[game_id], game_id
     if game_id in ADVANCED_GAME_COMMANDS:
         return "advanced", ADVANCED_GAME_COMMANDS[game_id], game_id
     raise ValueError("game is not available")
