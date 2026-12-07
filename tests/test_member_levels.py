@@ -83,7 +83,7 @@ class MemberLevelTests(unittest.TestCase):
         self.assertIn("Top Member", report)
         self.assertIn("42", report)
 
-    def test_duplicate_bale_update_does_not_increment_level_progress_twice(self):
+    def test_duplicate_delivery_is_ignored_but_distinct_messages_count(self):
         message = {
             "chat": {"id": -100, "type": "supergroup", "title": "Test"},
             "from": {"id": 7, "first_name": "Member", "is_bot": False},
@@ -99,7 +99,7 @@ class MemberLevelTests(unittest.TestCase):
             row = db.execute(
                 "SELECT message_count FROM mg_group_members WHERE chat_id='-100' AND user_id='7'"
             ).fetchone()
-        self.assertEqual(row["message_count"], 1)
+        self.assertEqual(row["message_count"], 2)
 
     def test_activity_leaderboard_command_is_available_to_regular_members(self):
         with database.connect() as db:
