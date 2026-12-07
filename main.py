@@ -1200,7 +1200,7 @@ def handle_panel_callback(bot, callback):
         rows = board_games_keyboard() + extended_games_keyboard()[:-1]
         rows.append([{"text": "💣 میدان مین | بازی فکری", "callback_data": "ms:new"}])
         rows += PANEL_BACK_KEYBOARD["inline_keyboard"]
-        show("🎮 <b>مرکز بازی‌های MASIH GUARD</b>\\n\\n" + board_games_menu() + "\\n\\n" + extended_games_menu() + "\\n\\n💣 میدان مین: چالش مهارتی بدون شرط و امتیاز منفی.", {"inline_keyboard": rows}, "HTML")
+        show("🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n\n" + board_games_menu() + "\n\n" + extended_games_menu() + "\\n\\n💣 میدان مین: چالش مهارتی بدون شرط و امتیاز منفی.", {"inline_keyboard": rows}, "HTML")
     elif section == "advanced_games":
         show(board_games_menu() + "\n\n" + extended_games_menu(), {"inline_keyboard": board_games_keyboard() + extended_games_keyboard()}, "HTML")
     elif section == "fonts":
