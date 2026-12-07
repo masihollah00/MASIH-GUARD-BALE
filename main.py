@@ -60,7 +60,7 @@ from chess_game import handle_callback as handle_chess_callback, handle_message 
 from command_aliases import persian_help_text as _persian_help_text
 from origin_registry import init_origin_registry, handle_origin_message
 from guide_membership import require_guide_membership, handle_join_callback
-from maintenance_service import run_database_maintenance
+from maintenance_service import run_database_maintenance, get_latest_backup_path
 from instance_lock import acquire_instance_lock, release_instance_lock
 from incident_service import record_incident
 
@@ -77,6 +77,7 @@ HEALTH_STATE = {
     "last_update_kind": "",
 }
 SHUTDOWN_REQUESTED = False
+LAST_BACKUP_DELIVERY_DAY = ""
 
 
 def request_shutdown(signum, _frame):
@@ -129,6 +130,34 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
 
     def log_message(self, fmt, *args):
         return
+
+
+def deliver_backup_to_owner(bot):
+    """Send each new verified daily database backup to the configured owner privately."""
+    global LAST_BACKUP_DELIVERY_DAY
+    enabled = os.getenv("DATABASE_BACKUP_DELIVERY", "1").strip().casefold()
+    if enabled in {"0", "false", "no", "off"} or not OWNER_ID:
+        return False
+    path = get_latest_backup_path()
+    if path is None:
+        return False
+    day = path.name.removeprefix("masih_guard_").removesuffix(".sqlite3")
+    if not day or day == LAST_BACKUP_DELIVERY_DAY:
+        return False
+    # Avoid repeated private-message attempts on every polling cycle if delivery fails.
+    LAST_BACKUP_DELIVERY_DAY = day
+    try:
+        bot.send_document(
+            str(OWNER_ID),
+            path,
+            caption="🛡️ <b>پشتیبان روزانه MASIH GUARD</b>\\nاین فایل شامل اطلاعات پایگاه داده است؛ آن را محرمانه نگهداری کنید.",
+            parse_mode="HTML",
+        )
+        log.info("Daily database backup delivered privately to owner (day=%s)", day)
+        return True
+    except Exception as exc:
+        record_incident("backup_delivery", exc)
+        return False
 
 
 def start_health_server():
@@ -2598,6 +2627,7 @@ def main():
     init_game_hub()
     health_server = start_health_server()
     bot = BaleClient()
+    deliver_backup_to_owner(bot)
     offset = get_poll_offset()
     HEALTH_STATE["last_poll"] = time.monotonic()
     signal.signal(signal.SIGTERM, request_shutdown)
@@ -2613,8 +2643,9 @@ def main():
                 log.exception("Scheduled message dispatcher failed during poll")
             try:
                 run_database_maintenance()
-            except Exception:
-                log.exception("Daily database backup maintenance failed")
+                deliver_backup_to_owner(bot)
+            except Exception as exc:
+                record_incident("daily_backup_maintenance", exc)
             HEALTH_STATE["last_poll"] = time.monotonic()
             HEALTH_STATE["last_error"] = ""
             retry_delay = 2
