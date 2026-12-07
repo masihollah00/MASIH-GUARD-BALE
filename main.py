@@ -39,6 +39,7 @@ from vip_security_service import handle_vip_filter_command, handle_vip_emergency
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from admin_center_service import handle_admin_center_message
 from member_rewards_service import handle_member_rewards_message
+from advanced_admin_service import handle_advanced_group_message
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
 from support_service import init_support, handle_support_message, handle_support_callback, support_panel
@@ -1990,6 +1991,19 @@ def handle_message(bot, message):
             return
 
     # Group utility commands require a verified admin/owner of this exact group.
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_advanced_group_message(bot, message):
+                log_action(uid, "advanced_group_admin", f"chat_id={chat_id}; {text[:150]}")
+                return
+        except Exception:
+            log.exception("Advanced group admin workflow failed")
+            try:
+                bot.send_message(chat_id, "⚠️ بخش مدیریت پیشرفته موقتاً با خطا روبه‌رو شد؛ عملیات ثبت نشد.")
+            except Exception:
+                pass
+            return
+
     if chat.get("type") in ("group", "supergroup"):
         try:
             if handle_group_tools_message(bot, message):
