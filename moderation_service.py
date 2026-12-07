@@ -317,10 +317,13 @@ def moderate_group_content(bot, message):
         # use safe defaults until the database recovers.
         settings = {}
     flags = enabled_flags(settings)
-    extra_filters = settings.get("moderation_extra_filters", {}) if isinstance(settings, dict) else {}
+    extra_filters = settings.get("moderation_extra_filters") if isinstance(settings, dict) else None
     if isinstance(extra_filters, dict):
         flags["flood"] = bool(extra_filters.get("flood", False))
-        flags["commands"] = bool(extra_filters.get("commands", False))
+        flags["commands"] = bool(extra_filters.get("commands", True))
+    else:
+        # Preserve the established command-burst protection for groups without a preset.
+        flags["commands"] = True
     strict_mode = bool(settings.get("strict_moderation_mode")) if isinstance(settings, dict) else False
     emergency_active = False
     try:
