@@ -45,6 +45,31 @@ class MediaQueueTests(unittest.TestCase):
             self.assertTrue(media_service.handle_callback(self.bot,callback))
         self.assertEqual(self.bot.audio[0][1],"audio-file")
 
+    def test_html_in_title_is_escaped_in_queue_notice(self):
+        message={"chat":{"id":-3003,"type":"supergroup"},"audio":{"file_id":"unsafe-title","title":"<b>fake</b> & track"}}
+        self.assertTrue(media_service.handle_message(self.bot,message))
+        self.assertIn("&lt;b&gt;fake&lt;/b&gt; &amp; track",self.bot.sent[-1][1])
+        self.assertNotIn("<b>fake</b>",self.bot.sent[-1][1])
+
+    def test_duplicate_audio_is_not_added_twice(self):
+        message={"chat":{"id":-3003,"type":"supergroup"},"audio":{"file_id":"same-file","title":"Track"}}
+        media_service.handle_message(self.bot,message)
+        media_service.handle_message(self.bot,message)
+        with media_service._db() as db:
+            count=db.execute("SELECT COUNT(*) FROM mg_media_queue WHERE chat_id=? AND status='queued'",("-3003",)).fetchone()[0]
+        self.assertEqual(count,1)
+        self.assertIn("از قبل",self.bot.sent[-1][1])
+
+    def test_queue_is_capped_at_100_pending_items(self):
+        with media_service._db() as db:
+            db.executemany("INSERT INTO mg_media_queue(chat_id,file_id,media_type,title,status,created) VALUES(?,?,?,?,?,?)",[("-3003",f"file-{i}","audio",f"Track {i}","queued",float(i)) for i in range(100)])
+        message={"chat":{"id":-3003,"type":"supergroup"},"audio":{"file_id":"overflow","title":"Overflow"}}
+        media_service.handle_message(self.bot,message)
+        with media_service._db() as db:
+            count=db.execute("SELECT COUNT(*) FROM mg_media_queue WHERE chat_id=? AND status='queued'",("-3003",)).fetchone()[0]
+        self.assertEqual(count,100)
+        self.assertIn("ظرفیت صف",self.bot.sent[-1][1])
+
     def test_video_is_ignored_without_group_message(self):
         message={"chat":{"id":-3003,"type":"supergroup"},
                  "video":{"file_id":"video-file","file_name":"clip.mp4"}}
