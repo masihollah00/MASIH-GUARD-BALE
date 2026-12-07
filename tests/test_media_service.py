@@ -10,6 +10,7 @@ class FakeBot:
         self.sent=[]
         self.audio=[]
         self.video=[]
+        self.answers=[]
     def send_message(self,chat_id,text,**kwargs):
         self.sent.append((chat_id,text,kwargs))
         return {"message_id":len(self.sent)}
@@ -17,7 +18,8 @@ class FakeBot:
         self.audio.append((chat_id,audio,caption))
     def send_video(self,chat_id,video,caption="",**kwargs):
         self.video.append((chat_id,video,caption))
-    def answer_callback(self,callback_id,text=""):
+    def answer_callback(self,callback_id,text="",**kwargs):
+        self.answers.append((callback_id,text,kwargs))
         return True
 
 
@@ -38,8 +40,9 @@ class MediaQueueTests(unittest.TestCase):
         message={"chat":{"id":-3003,"type":"supergroup"},
                  "audio":{"file_id":"audio-file","title":"Test track"}}
         self.assertTrue(media_service.handle_message(self.bot,message))
-        callback={"data":"md:play","id":"cb","message":{"chat":{"id":-3003,"type":"supergroup"}}}
-        self.assertTrue(media_service.handle_callback(self.bot,callback))
+        callback={"data":"md:play","id":"cb","from":{"id":8},"message":{"chat":{"id":-3003,"type":"supergroup"}}}
+        with patch("moderation_service.is_group_admin",return_value=True):
+            self.assertTrue(media_service.handle_callback(self.bot,callback))
         self.assertEqual(self.bot.audio[0][1],"audio-file")
 
     def test_video_is_ignored_without_group_message(self):
@@ -54,6 +57,22 @@ class MediaQueueTests(unittest.TestCase):
                  "animation":{"file_id":"gif-file","mime_type":"video/mp4"}}
         self.assertFalse(media_service.handle_message(self.bot,message))
         self.assertEqual(self.bot.sent,[])
+
+    def test_non_admin_cannot_control_media_queue(self):
+        callback={"data":"md:play","id":"cb-denied","from":{"id":9},
+                  "message":{"chat":{"id":-3003,"type":"supergroup"}}}
+        with patch("moderation_service.is_group_admin",return_value=False):
+            self.assertTrue(media_service.handle_callback(self.bot,callback))
+        self.assertEqual(self.bot.audio,[])
+        self.assertTrue(self.bot.answers[-1][2].get("show_alert"))
+
+    def test_callback_with_unknown_actor_is_denied(self):
+        callback={"data":"md:stop","id":"cb-unknown",
+                  "message":{"chat":{"id":-3003,"type":"supergroup"}}}
+        with patch("moderation_service.is_group_admin") as check:
+            self.assertTrue(media_service.handle_callback(self.bot,callback))
+        check.assert_not_called()
+        self.assertEqual(self.bot.audio,[])
 
 
 if __name__=="__main__":
