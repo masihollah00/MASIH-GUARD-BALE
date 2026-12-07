@@ -1,0 +1,144 @@
+"""Premium operations: monthly group league, safe moderation presets and owner health checks."""
+import html
+import sqlite3
+from datetime import datetime, timedelta, timezone
+
+from config import OWNER_ID, OWNER_USERNAME
+from database import connect, get_group_settings, set_group_settings, log_action
+from moderation_service import is_group_admin
+from moderation_rules import DEFAULTS, RULES, normalize
+
+GROUP_TYPES = {"group", "supergroup"}
+PRESETS = {
+    "دوستانه": {
+        "adult", "link", "invite", "shortlink", "scam", "phishing",
+        "fake_support", "fake_identity", "files", "gambling", "crypto",
+        "giveaway",
+    },
+    "استاندارد": set(DEFAULTS),
+    "سختگیرانه": set(DEFAULTS),
+}
+BASE_TABLES = {"users", "groups", "audit_logs", "settings", "bot_admins"}
+
+
+def _is_owner(actor):
+    username = str(actor.get("username") or actor.get("user_name") or "").lstrip("@").casefold()
+    return bool((OWNER_ID and str(actor.get("id")) == str(OWNER_ID)) or
+                (OWNER_USERNAME and username == str(OWNER_USERNAME).lstrip("@").casefold()))
+
+
+def _send(bot, chat_id, body):
+    bot.send_message(chat_id, body, parse_mode="HTML")
+
+
+def _monthly_league(chat_id):
+    start = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+    with connect() as db:
+        rows = db.execute(
+            """SELECT e.user_id, COUNT(*) AS messages,
+                      COALESCE(NULLIF(m.first_name,''),NULLIF(m.username,''),'عضو') AS display_name
+               FROM mg_group_message_events e
+               LEFT JOIN mg_group_members m
+                 ON m.chat_id=e.chat_id AND m.user_id=e.user_id
+               WHERE e.chat_id=? AND e.event_at>=? AND e.user_id<>''
+               GROUP BY e.user_id
+               ORDER BY messages DESC,e.user_id ASC LIMIT 10""",
+            (str(chat_id), start),
+        ).fetchall()
+        total = db.execute(
+            "SELECT COUNT(*) AS n FROM mg_group_message_events WHERE chat_id=? AND event_at>=?",
+            (str(chat_id), start),
+        ).fetchone()["n"]
+    medals = ("🥇", "🥈", "🥉")
+    lines = [
+        "🏆 <b>لیگ ماهانه MASIH GUARD</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"💬 پیام‌های ثبت‌شده در ۳۰ روز اخیر: <b>{int(total or 0)}</b>",
+        "رتبه‌بندی فقط بر پایه پیام‌های یکتای دریافت‌شده توسط ربات است.",
+        "",
+    ]
+    for index, row in enumerate(rows):
+        name = html.escape(str(row["display_name"] or "عضو")[:40])
+        prefix = medals[index] if index < len(medals) else f"{index + 1}."
+        lines.append(f"{prefix} {name} — <b>{int(row['messages'])}</b> پیام")
+    if not rows:
+        lines.append("هنوز داده کافی برای لیگ ماهانه ثبت نشده است.")
+    lines.append("\nاین لیگ امتیاز نقدی یا شرط‌بندی ندارد.")
+    return "\n".join(lines)
+
+
+def _health_report():
+    checks = []
+    with connect() as db:
+        integrity = db.execute("PRAGMA integrity_check").fetchone()[0]
+        tables = {r[0] for r in db.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'"
+        ).fetchall()}
+        missing = sorted(BASE_TABLES - tables)
+        checks.append(("سلامت ساختار دیتابیس", integrity == "ok", str(integrity)))
+        checks.append(("جدول‌های اصلی", not missing, "کامل" if not missing else "کمبود: " + ", ".join(missing)))
+        if "mg_group_message_events" in tables:
+            db.execute("SELECT COUNT(*) FROM mg_group_message_events").fetchone()
+            checks.append(("ثبت فعالیت گروه", True, "جدول در دسترس است"))
+        else:
+            checks.append(("ثبت فعالیت گروه", False, "جدول هنوز ایجاد نشده است"))
+    lines = ["🩺 <b>گزارش سلامت MASIH GUARD</b>", "━━━━━━━━━━━━━━━━━━"]
+    for title, ok, detail in checks:
+        lines.append(f"{'✅' if ok else '⚠️'} {title}: {html.escape(detail)}")
+    lines.append("\nاین بررسی اطلاعات محرمانه یا توکن ربات را نمایش نمی‌دهد.")
+    return "\n".join(lines), all(item[1] for item in checks)
+
+
+def handle_premium_operations_message(bot, message):
+    chat = message.get("chat") or {}
+    actor = message.get("from") or message.get("from_user") or {}
+    chat_id = chat.get("id")
+    if chat_id is None:
+        return False
+    text = normalize(message.get("text") or "")
+
+    if chat.get("type") == "private" and text in {"سلامت ربات", "وضعیت سلامت ربات"}:
+        if not _is_owner(actor):
+            _send(bot, chat_id, "⛔ گزارش سلامت سامانه فقط برای مالک اصلی ربات در دسترس است.")
+            return True
+        try:
+            report, healthy = _health_report()
+            _send(bot, chat_id, report)
+            log_action(actor.get("id"), "system_health_check", "healthy" if healthy else "warning")
+        except (sqlite3.Error, OSError):
+            _send(bot, chat_id, "⚠️ بررسی دیتابیس کامل نشد. جزئیات فنی فقط در گزارش سرور ثبت می‌شود.")
+        return True
+
+    if chat.get("type") not in GROUP_TYPES:
+        return False
+
+    if text == "لیگ ماهانه":
+        try:
+            _send(bot, chat_id, _monthly_league(chat_id))
+        except sqlite3.Error:
+            _send(bot, chat_id, "⚠️ داده‌های لیگ ماهانه فعلاً در دسترس نیست؛ بعداً دوباره تلاش کن.")
+        return True
+
+    preset = None
+    for name in PRESETS:
+        if text == f"قالب امنیتی {name}":
+            preset = name
+            break
+    if preset is None:
+        return False
+
+    if actor.get("id") is None or is_group_admin(bot, chat_id, actor.get("id")) is not True:
+        _send(bot, chat_id, "⛔ تغییر قالب امنیتی فقط برای مدیر تأییدشده همین گروه مجاز است.")
+        return True
+
+    settings = get_group_settings(chat_id)
+    filters = dict(settings.get("moderation_filters") or {})
+    allowed = PRESETS[preset]
+    for key in RULES:
+        filters[key] = key in allowed
+    settings["moderation_filters"] = filters
+    set_group_settings(chat_id, settings)
+    log_action(actor.get("id"), "group_security_preset", f"chat_id={chat_id}; preset={preset}")
+    _send(bot, chat_id, f"🛡️ قالب امنیتی <b>{preset}</b> برای این گروه ذخیره شد.\n"
+          "تنظیمات دیگر گروه دست‌نخورده باقی ماندند.")
+    return True
