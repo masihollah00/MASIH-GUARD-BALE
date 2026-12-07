@@ -4,6 +4,7 @@ Bale delivers media as messages; the Bot API cannot pause/seek or retract media
 already delivered. Controls therefore manage a queue and send the selected item.
 """
 import sqlite3
+import html
 import time
 from config import DB_PATH
 
@@ -47,11 +48,20 @@ def handle_message(bot,message):
     if not media:return False
     file_id=media.get("file_id")
     if not file_id:return False
+    safe_title = str(title or kind or "فایل صوتی").strip()[:180]
     with _db() as db:
-        db.execute("INSERT INTO mg_media_queue(chat_id,file_id,media_type,title,status,created) VALUES(?,?,?,?,?,?)",
-                   (str(chat_id),str(file_id),kind,str(title or kind),"queued",time.time()))
         count=db.execute("SELECT COUNT(*) FROM mg_media_queue WHERE chat_id=? AND status='queued'",(str(chat_id),)).fetchone()[0]
-    _say(bot,chat_id,f"🎵 <b>فایل صوتی به صف افزوده شد</b>\n{title}\nموارد در انتظار پخش: {count}\nبرای مدیریت فهرست، از دکمه‌های زیر استفاده کنید.")
+        if count >= 100:
+            _say(bot,chat_id,"⚠️ ظرفیت صف صوتی این گروه تکمیل شده است؛ ابتدا چند مورد را پخش یا متوقف کنید.")
+            return True
+        duplicate=db.execute("SELECT 1 FROM mg_media_queue WHERE chat_id=? AND file_id=? AND status='queued' LIMIT 1",(str(chat_id),str(file_id))).fetchone()
+        if duplicate:
+            _say(bot,chat_id,"ℹ️ این فایل از قبل در صف انتظار همین گروه قرار دارد.")
+            return True
+        db.execute("INSERT INTO mg_media_queue(chat_id,file_id,media_type,title,status,created) VALUES(?,?,?,?,?,?)",
+                   (str(chat_id),str(file_id),kind,safe_title,"queued",time.time()))
+        count += 1
+    _say(bot,chat_id,f"🎵 <b>فایل صوتی به صف افزوده شد</b>\n{html.escape(safe_title)}\nموارد در انتظار پخش: {count}\nبرای مدیریت فهرست، از دکمه‌های زیر استفاده کنید.")
     return True
 
 def _next(bot,chat_id):
@@ -66,7 +76,7 @@ def _next(bot,chat_id):
             bot.send_audio(chat_id,row["file_id"],caption=f"🎵 {row['title']}")
         else:
             bot.send_video(chat_id,row["file_id"],caption=f"🎬 {row['title']}")
-        _say(bot,chat_id,f"▶️ ارسال شد: <b>{row['title']}</b>\nبرای پخش مورد بعدی، دکمه «بعدی» را انتخاب کنید.")
+        _say(bot,chat_id,f"▶️ ارسال شد: <b>{html.escape(str(row['title'] or 'فایل صوتی'))}</b>\nبرای پخش مورد بعدی، دکمه «بعدی» را انتخاب کنید.")
     except Exception:
         with _db() as db:db.execute("UPDATE mg_media_queue SET status='failed' WHERE id=?",(row["id"],))
         _say(bot,chat_id,"⚠️ بله نتوانست این فایل را ارسال کند؛ ممکن است شناسه فایل نامعتبر باشد یا ربات مجوز لازم را نداشته باشد.")
@@ -103,7 +113,7 @@ def handle_callback(bot,callback):
         else:
             lines=["📃 <b>آخرین موارد فهرست انتظار</b>"]
             for row in reversed(rows):
-                lines.append(f"• {'🎵' if row['media_type']=='audio' else '🎬'} {row['title']} — {row['status']}")
+                lines.append(f"• {'🎵' if row['media_type']=='audio' else '🎬'} {html.escape(str(row['title'] or 'فایل صوتی'))} — {html.escape(str(row['status'] or 'نامشخص'))}")
             _say(bot,chat_id,"\n".join(lines))
         return True
     return True
