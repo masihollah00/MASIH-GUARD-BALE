@@ -71,9 +71,11 @@ def _btn(label, data):
 
 
 def menu():
-    return ("♟️ <b>شطرنج استاندارد دونفره</b>\n"
-            "قوانین کامل FIDE، حرکت قانونی مهره‌ها، کیش، مات، پات، قلعه‌رفتن، "
-            "آن‌پاسان، ارتقای سرباز و تساوی؛ بدون شرط‌بندی.")
+    return ("♟️ <b>شطرنج استاندارد | رقابت دونفره</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "یک رقابت کامل بر پایه قوانین استاندارد شطرنج؛ شامل حرکت قانونی مهره‌ها، کیش و مات، "
+            "پات، قلعه‌رفتن، آن‌پاسان، ارتقای سرباز و امکان پیشنهاد تساوی.\n"
+            "<i>این بازی صرفاً برای سرگرمی و رقابت دوستانه است و هیچ شرط‌بندی یا جایزه مالی ندارد.</i>")
 
 
 def keyboard():
@@ -124,13 +126,13 @@ def start_game(bot, message):
     actor = message.get("from") or message.get("from_user") or {}
     chat_id, uid = chat.get("id"), str(actor.get("id", ""))
     if chat.get("type") not in ("group", "supergroup") or not uid:
-        _send(bot, chat_id, "این بازی را از داخل گروه اجرا کنید.")
+        _send(bot, chat_id, "♟️ شطرنج فقط در گروه قابل اجراست. لطفاً از داخل گروه موردنظر اتاق بازی را ایجاد کنید.")
         return True
     from moderation_service import ensure_group_trial
     if not ensure_group_trial(bot, message):
         return True
     if _active(chat_id):
-        _send(bot, chat_id, "⚠️ یک بازی شطرنج در این گروه فعال است؛ ابتدا همان را تمام کنید.")
+        _send(bot, chat_id, "⚠️ یک رقابت شطرنج در این گروه فعال است. ابتدا بازی جاری را به پایان برسانید یا لغو کنید.")
         return True
     from games import _active as base_active
     from extended_games import _active as extended_active
@@ -173,7 +175,7 @@ def handle_callback(bot, callback):
     gid, action = parts[2], parts[1]
     game = _get(gid)
     if not game or str(game["chat_id"]) != str(chat):
-        _send(bot, chat, "این اتاق شطرنج پیدا نشد یا منقضی شده است.")
+        _send(bot, chat, "اتاق شطرنج پیدا نشد یا مهلت اعتبار آن پایان یافته است. لطفاً اتاق تازه‌ای ایجاد کنید.")
         return True
     if time.time() - float(game["updated"]) > 6 * 60 * 60:
         _save(gid, chat, "expired", game["data"])
@@ -187,7 +189,7 @@ def handle_callback(bot, callback):
         if any(str(p["id"]) == uid for p in data["players"]):
             return True
         if len(data["players"]) >= 2:
-            _send(bot, chat, "ظرفیت اتاق تکمیل شده است.")
+            _send(bot, chat, "ظرفیت اتاق تکمیل است؛ امکان پیوستن بازیکن دیگری وجود ندارد.")
             return True
         data["players"].append({"id": uid, "name": str(actor.get("first_name") or "بازیکن")[:32]})
         _save(gid, chat, "lobby", data)
@@ -195,10 +197,10 @@ def handle_callback(bot, callback):
         return True
     if action == "begin" and game["state"] == "lobby":
         if uid != str(data["creator"]):
-            _send(bot, chat, "فقط سازنده اتاق می‌تواند بازی را آغاز کند.")
+            _send(bot, chat, "⛔ آغاز رقابت فقط در اختیار سازنده اتاق است.")
             return True
         if len(data["players"]) != 2:
-            _send(bot, chat, "برای آغاز شطرنج دقیقاً دو بازیکن لازم است.")
+            _send(bot, chat, "برای آغاز مسابقه، حضور دقیقاً دو بازیکن در اتاق ضروری است.")
             return True
         data["fen"] = chess.Board().fen()
         _save(gid, chat, "active", data)
@@ -282,7 +284,7 @@ def handle_message(bot, message):
     uci = _parse_move(text)
     if not uci:
         if lowered.startswith("حرکت "):
-            _send(bot, chat.get("id"), "فرمت حرکت درست نیست. نمونه: <code>حرکت e2 e4</code>؛ برای ارتقای سرباز: <code>حرکت e7 e8 q</code>")
+            _send(bot, chat.get("id"), "ساختار فرمان حرکت معتبر نیست.\nنمونه حرکت: <code>حرکت e2 e4</code>\nارتقای سرباز: <code>حرکت e7 e8 q</code>")
             return True
         return False
     try:
@@ -291,7 +293,7 @@ def handle_message(bot, message):
         _send(bot, chat.get("id"), "مختصات حرکت معتبر نیست.")
         return True
     if move not in board.legal_moves:
-        _send(bot, chat.get("id"), "❌ این حرکت طبق قوانین شطرنج مجاز نیست.")
+        _send(bot, chat.get("id"), "❌ حرکت انتخاب‌شده با قوانین شطرنج سازگار نیست. لطفاً حرکت قانونی دیگری انتخاب کنید.")
         return True
     san = board.san(move)
     board.push(move)
