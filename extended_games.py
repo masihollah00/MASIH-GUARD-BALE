@@ -69,7 +69,9 @@ def start_game(bot,message):
     if not ensure_group_trial(bot,message):return True
     from games import _active as _base_active
     from advanced_board_games import _active as _board_active
-    if _active(chat_id) or _base_active(chat_id) or _board_active(chat_id):
+    from battleship_game import _active as _battleship_active
+    from chess_game import _active as _chess_active
+    if _active(chat_id) or _base_active(chat_id) or _board_active(chat_id) or _battleship_active(chat_id) or _chess_active(chat_id):
         _send(bot,chat_id,"⚠️ یک بازی دیگر در این گروه فعال است؛ ابتدا آن را تمام کنید.");return True
     gid=uuid.uuid4().hex[:8]
     name=sender.get("first_name") or sender.get("username") or "بازیکن"
