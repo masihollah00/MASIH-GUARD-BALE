@@ -50,7 +50,7 @@ from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
 from advanced_group_features import handle_alias_admin_command, handle_vip_analytics_command, run_daily_reports
 from miniapp_service import parse_game_launch
 from minesweeper_game import handle_callback as handle_minesweeper_callback
-from free_arcade import handle_callback as handle_free_arcade_callback, launch_game as launch_free_arcade_game, menu_text as free_arcade_menu_text, keyboard as free_arcade_keyboard
+from advanced_board_games import handle_callback as handle_board_games_callback, handle_message as handle_board_games_message, keyboard as board_games_keyboard, menu as board_games_menu
 from command_aliases import persian_help_text as _persian_help_text
 from origin_registry import init_origin_registry, handle_origin_message
 from guide_membership import require_guide_membership, handle_join_callback
@@ -1747,8 +1747,8 @@ def handle_message(bot, message):
                 elif engine == "mines":
                     from minesweeper_game import start_game as start_minesweeper_game
                     start_minesweeper_game(bot, synthetic)
-                elif engine == "arcade":
-                    launch_free_arcade_game(bot, synthetic, game)
+                elif engine == "board":
+                    handle_board_games_message(bot, synthetic)
                 elif engine == "mafia":
                     # The Mafia engine enforces group-admin permissions, private
                     # role delivery, room capacity and phase transitions itself.
@@ -2354,13 +2354,16 @@ def handle_message(bot, message):
             if not ensure_group_trial(bot, message):
                 return
             from games import games_menu, games_keyboard
-            rows = games_keyboard()[:-1] + extended_games_keyboard()[:-1] + free_arcade_keyboard()[:-2] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
-            bot.send_message(chat_id, games_menu() + "\n\n" + extended_games_menu() + "\n\n" + free_arcade_menu_text(),
+            rows = board_games_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "💣 میدان مین", "callback_data": "ms:new"}]] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+            bot.send_message(chat_id, games_menu() + "\n\n" + board_games_menu() + "\n\n" + extended_games_menu(),
                              parse_mode="HTML", reply_markup={"inline_keyboard": rows})
-            log_action(uid, "open_games_menu", "combined interactive games panel")
+            log_action(uid, "open_games_menu", "advanced board games, Hokm and group games panel")
             return
         if handle_media_message(bot, message):
             log_action(uid, "media_queue", "audio/video added to group queue")
+            return
+        if handle_board_games_message(bot, message):
+            log_action(uid, "advanced_board_game", text[:100])
             return
         if handle_extended_games_message(bot, message):
             log_action(uid, "extended_chat_game", text[:100])
@@ -2580,7 +2583,7 @@ def main():
                             continue
                         if handle_minesweeper_callback(bot, callback):
                             continue
-                        if handle_free_arcade_callback(bot, callback):
+                        if handle_board_games_callback(bot, callback):
                             continue
                         if handle_extended_games_callback(bot, callback):
                             continue
