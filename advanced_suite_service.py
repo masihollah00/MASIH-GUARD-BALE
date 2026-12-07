@@ -590,7 +590,7 @@ def _private_command(bot, message, text):
     chat_id = (message.get("chat") or {}).get("id")
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
-    close_match = re.fullmatch(r"بستن تیکت\\s+(\\d+)", text)
+    close_match = re.fullmatch(r"بستن تیکت\s+(\d+)", text)
     if close_match:
         if not _owner(sender):
             _send(bot, chat_id, "⛔ بستن تیکت فقط برای مالک اصلی ربات مجاز است.")
