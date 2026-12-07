@@ -173,7 +173,7 @@ def _photo(bot, chat_id, stage, caption, rows=None):
 def create_lobby(bot, chat_id, creator, name=""):
     existing = _active_for_chat(chat_id)
     if existing:
-        _send(bot, chat_id, "⚠️ در این گروه یک اتاق مافیا در حال ثبت‌نام یا اجراست.")
+        _send(bot, chat_id, "⚠️ در این گروه یک اتاق مافیا در مرحله ثبت‌نام یا اجرا قرار دارد. ابتدا همان بازی را به پایان برسانید.")
         return
     from games import _active as base_active
     from extended_games import _active as extended_active
@@ -186,7 +186,7 @@ def create_lobby(bot, chat_id, creator, name=""):
     try:
         _send(bot, creator, "🕵️ برای دریافت نقش محرمانه و مدیریت بازی، پیوی ربات فعال شد. حالا به گروه برگرد.")
     except Exception:
-        _send(bot, chat_id, "برای ساخت اتاق، ابتدا در پیوی ربات دستور /start را بزن و دوباره /mafia را اجرا کن.")
+        _send(bot, chat_id, "برای ساخت اتاق مافیا، ابتدا گفت‌وگوی خصوصی ربات را با فرمان «شروع» فعال کنید؛ سپس از داخل گروه دوباره فرمان «مافیا» را اجرا کنید.")
         return
     room_id = uuid.uuid4().hex[:8].upper()
     now = datetime.now(timezone.utc).isoformat()
@@ -209,15 +209,15 @@ def create_lobby(bot, chat_id, creator, name=""):
 def _lobby_text(room):
     names = "\n".join(
         f"{i}. {_mention(p)}" for i, p in enumerate(room["players"], 1)
-    ) or "هنوز کسی ثبت‌نام نکرده است."
+    ) or "هنوز بازیکنی به این اتاق نپیوسته است."
     return (
-        "🕵️ <b>ثبت‌نام مافیای آنلاین</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
+        "🕵️ <b>اتاق مافیای آنلاین | مرحله ثبت‌نام</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
         f"🆔 اتاق: <code>{room['room_id']}</code>\n"
         f"👥 ظرفیت: <b>{len(room['players'])}/{room['capacity']}</b>\n"
         f"🟢 وضعیت: {'تکمیل شد' if len(room['players']) == room['capacity'] else 'در انتظار بازیکن'}\n\n"
         f"{names}\n\n"
-        "برای ورود، دکمهٔ «شرکت در بازی» را بزن. برای دریافت نقش محرمانه باید قبلاً در پیوی ربات /start را زده باشی."
+        "برای پیوستن، دکمه «شرکت در بازی» را انتخاب کنید. برای دریافت نقش و پیام‌های محرمانه، لازم است پیش‌تر گفت‌وگوی خصوصی ربات را با فرمان «شروع» فعال کرده باشید."
     )
 
 
@@ -562,7 +562,7 @@ def handle_callback(bot, callback):
         msg = callback.get("message") or {}
         chat = msg.get("chat") or {}
         if chat.get("type") not in ("group", "supergroup") or not _can_manage_mafia(bot, chat.get("id"), actor):
-            _send(bot, chat.get("id") or uid, "⛔ ساخت اتاق مافیا فقط برای مالک ربات، مدیر ربات یا مدیر همین گروه مجاز است.")
+            _send(bot, chat.get("id") or uid, "⛔ ایجاد اتاق مافیا فقط برای مالک اصلی، مدیر سامانه یا مدیر تأییدشده همین گروه مجاز است.")
             return True
         create_lobby(bot, chat.get("id"), uid, actor.get("first_name", ""))
         return True
@@ -669,7 +669,7 @@ def handle_message(bot, message):
     room = _active_for_chat(chat_id)
     if room and room["state"] == "playing" and room["phase"] in ("night", "vote"):
         if uid in set(map(str, room["alive"])) and room["phase"] == "night":
-            _send(bot, chat_id, "🌑 اکنون شب است؛ انتخاب‌های نقش‌دار فقط در پیوی ربات انجام می‌شود.")
+            _send(bot, chat_id, "🌑 مرحله شب آغاز شد. نقش‌هایی که امکان اقدام ویژه دارند، باید انتخاب محرمانه خود را در گفت‌وگوی خصوصی ربات ثبت کنند.")
             return True
     return False
 
