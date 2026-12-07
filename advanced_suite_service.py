@@ -556,6 +556,26 @@ def _private_command(bot, message, text):
             return True
         _send(bot, chat_id, "برای پاسخ به تیکت از گفت‌وگوی خصوصی مالک استفاده کنید: تیکت پاسخ شماره | متن")
         return True
+    response_match = re.fullmatch(r"تیکت پاسخ\\s+(\\d+)\\s*\\|\\s*(.+)", text, re.S)
+    if response_match:
+        if not _owner(sender):
+            _send(bot, chat_id, "⛔ پاسخ به تیکت فقط برای مالک اصلی ربات مجاز است.")
+            return True
+        _ensure()
+        ticket_id = int(response_match.group(1))
+        with connect() as db:
+            row = db.execute("SELECT user_id,status FROM mgx_tickets WHERE id=?", (ticket_id,)).fetchone()
+        if not row or row["status"] != "open":
+            _send(bot, chat_id, "تیکت باز معتبری پیدا نشد.")
+        else:
+            try:
+                _send(bot, int(row["user_id"]), "🎧 <b>پاسخ پشتیبانی تیکت #%s</b>\\n%s" % (ticket_id, _esc(response_match.group(2), 1200)))
+                with connect() as db:
+                    db.execute("UPDATE mgx_tickets SET updated_at=? WHERE id=?", (_iso(), ticket_id))
+                _send(bot, chat_id, "پاسخ برای صاحب تیکت ارسال شد.")
+            except Exception:
+                _send(bot, chat_id, "ارسال پاسخ انجام نشد؛ کاربر باید ابتدا گفت‌وگوی خصوصی با ربات را شروع کرده باشد.")
+        return True
     if text == "تیکت من":
         _ensure()
         with connect() as db:
@@ -589,12 +609,8 @@ def handle_advanced_suite_message(bot, message):
 
     # Member-facing ticket/appeal/report entry points.
     if text.startswith("تیکت "):
-        try:
-            return _dispatch_ticket(bot, chat.get("id"), sender.get("id"), text)
-        except Exception:
-            log.exception("Ticket creation failed")
-            _send(bot, chat.get("id"), "ثبت تیکت انجام نشد؛ دوباره تلاش کنید.")
-            return True
+        _send(bot, chat.get("id"), "برای حفظ حریم خصوصی، تیکت را در گفت‌وگوی خصوصی ربات با فرمان «تیکت موضوع» ثبت کنید.")
+        return True
     if text.startswith("اعتراض "):
         _ensure()
         with connect() as db:
