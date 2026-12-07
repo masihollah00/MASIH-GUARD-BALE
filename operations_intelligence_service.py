@@ -16,10 +16,24 @@ def _ensure():
     if _READY:
         return
     with connect() as db:
-        db.execute("""CREATE INDEX IF NOT EXISTS idx_mg_ops_events_chat_time
-                      ON mg_group_message_events(chat_id,event_at)""")
-        db.execute("""CREATE INDEX IF NOT EXISTS idx_mg_ops_members_chat_join
-                      ON mg_group_members(chat_id,joined_at)""")
+        db.executescript("""
+        CREATE TABLE IF NOT EXISTS mg_group_message_events(
+            chat_id TEXT NOT NULL, message_id TEXT NOT NULL,
+            user_id TEXT NOT NULL DEFAULT '', event_at TEXT NOT NULL,
+            PRIMARY KEY(chat_id,message_id)
+        );
+        CREATE TABLE IF NOT EXISTS mg_group_members(
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            first_name TEXT NOT NULL DEFAULT '', username TEXT NOT NULL DEFAULT '',
+            joined_at TEXT, last_seen TEXT NOT NULL,
+            message_count INTEGER NOT NULL DEFAULT 0, last_xp_at TEXT,
+            PRIMARY KEY(chat_id,user_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_mg_ops_events_chat_time
+            ON mg_group_message_events(chat_id,event_at);
+        CREATE INDEX IF NOT EXISTS idx_mg_ops_members_chat_join
+            ON mg_group_members(chat_id,joined_at);
+        """)
     _READY = True
 
 
@@ -346,6 +360,28 @@ def _stale_cases(chat_id):
     return "\n".join(lines)
 
 
+def _appeal_sla(chat_id):
+    rows = _table_counts("mg_group_appeals", chat_id, "status<>'open' AND reviewed_at IS NOT NULL")
+    durations = []
+    for row in rows:
+        try:
+            created = datetime.fromisoformat(str(row["created_at"]).replace("Z", "+00:00"))
+            reviewed = datetime.fromisoformat(str(row["reviewed_at"]).replace("Z", "+00:00"))
+            durations.append(max(0.0, (reviewed-created).total_seconds()/3600.0))
+        except (TypeError, ValueError):
+            continue
+    if not durations:
+        return "برای محاسبه زمان رسیدگی، اعتراض بررسی‌شده با زمان ثبت معتبر وجود ندارد."
+    average = sum(durations)/len(durations)
+    return (
+        "⏱ <b>میانگین زمان رسیدگی به اعتراض‌ها</b>\\n"
+        f"اعتراض‌های قابل محاسبه: <b>{len(durations)}</b>\\n"
+        f"میانگین زمان رسیدگی: <b>{average:.1f} ساعت</b>\\n"
+        f"سریع‌ترین رسیدگی: <b>{min(durations):.1f} ساعت</b>\\n"
+        f"طولانی‌ترین رسیدگی: <b>{max(durations):.1f} ساعت</b>"
+    )
+
+
 def _case_stats(chat_id):
     rows = _table_counts("mg_group_cases", chat_id)
     opened = sum(1 for r in rows if str(r["status"]) == "open")
@@ -429,6 +465,7 @@ _COMMANDS = {
     "ساعات کم‌ترافیک": _quiet_hours,
     "آمار اخطارهای گروه": _warning_stats,
     "آمار اعتراض‌ها": _appeal_stats,
+    "میانگین رسیدگی اعتراض": _appeal_sla,
     "اعتراض‌های معطل": _stale_appeals,
     "پرونده‌های قدیمی": _stale_cases,
     "آمار پرونده‌ها": _case_stats,
