@@ -123,6 +123,35 @@ class BaleClient:
             chunks.append(chunk)
         return b"".join(chunks), info
 
+    def send_document(self, chat_id, document, caption="", **kwargs):
+        """Upload a local document through Bale multipart transport."""
+        if isinstance(document, (str, Path)) and Path(str(document)).is_file():
+            path = Path(document)
+            url = API_BASE.format(token=self.token, method="sendDocument")
+            with open(path, "rb") as source:
+                data = {"chat_id": str(chat_id), "caption": caption}
+                data.update({key: str(value) for key, value in kwargs.items() if value is not None})
+                response = self.session.post(
+                    url,
+                    data=data,
+                    files={"document": (path.name, source, mimetypes.guess_type(str(path))[0] or "application/octet-stream")},
+                    timeout=90,
+                )
+            try:
+                response.raise_for_status()
+                result = response.json()
+            except requests.RequestException as exc:
+                raise BaleAPIError(f"sendDocument network/HTTP request failed ({type(exc).__name__})") from None
+            except ValueError:
+                raise BaleAPIError("sendDocument returned invalid JSON") from None
+            if not isinstance(result, dict) or not result.get("ok", result.get("success", False)):
+                raise BaleAPIError(str((result or {}).get("description") or "sendDocument failed"))
+            return result.get("result", result.get("data"))
+        return self.call("sendDocument", chat_id=chat_id, document=document, caption=caption, **kwargs)
+
+    def get_me(self):
+        return self.call("getMe")
+
     def send_audio(self, chat_id, audio, caption="", **kwargs):
         return self.call("sendAudio", chat_id=chat_id, audio=audio, caption=caption, **kwargs)
 
