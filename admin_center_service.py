@@ -175,7 +175,7 @@ def handle_admin_center_message(bot, message, ai_callback=None):
     chat_id = chat.get("id")
     if chat.get("type") == "private" and normalized in {"مرکز گروه‌ها", "گروه‌های من"}:
         if not _is_owner(actor):
-            _send(bot, chat_id, "⛔ این بخش فقط برای مالک اصلی ربات در دسترس است.")
+            _send(bot, chat_id, "⛔ دسترسی به این بخش به مالک اصلی سامانه محدود شده است.")
             return True
         _send(bot, chat_id, _groups_text())
         log_action(uid, "multi_group_center", "owner opened registered group list")
@@ -186,7 +186,7 @@ def handle_admin_center_message(bot, message, ai_callback=None):
     if normalized not in commands:
         return False
     if uid is None or is_group_admin(bot, chat_id, uid) is not True:
-        _send(bot, chat_id, "⛔ فقط مدیر تأییدشده همین گروه می‌تواند از این ابزار استفاده کند.")
+        _send(bot, chat_id, "⛔ استفاده از این ابزار فقط برای مالک یا مدیر تأییدشده همین گروه مجاز است.")
         return True
     detail = f"chat_id={chat_id}; command={normalized}"
     if normalized == "پشتیبان گروه":
@@ -199,9 +199,9 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         try:
             restored = _restore(chat_id, raw)
         except (ValueError, TypeError, json.JSONDecodeError):
-            _send(bot, chat_id, "⚠️ نسخه پشتیبان معتبر نیست. به پیام کامل «پشتیبان گروه» همین گروه پاسخ بده.")
+            _send(bot, chat_id, "⚠️ نسخه پشتیبان قابل تأیید نیست. لطفاً به پیام کامل «پشتیبان گروه» که در همین گروه ایجاد شده است پاسخ دهید.")
             return True
-        _send(bot, chat_id, f"✅ تنظیمات گروه از نسخه پشتیبان بازیابی شد. تعداد بخش‌ها: {restored}")
+        _send(bot, chat_id, f"✅ <b>بازیابی تنظیمات با موفقیت انجام شد.</b>\nتعداد بخش‌های بازگردانی‌شده: <b>{restored}</b>")
         log_action(uid, "group_backup_restored", detail)
     elif normalized == "گزارش رویدادهای گروه":
         _send(bot, chat_id, _audit_text(chat_id))
