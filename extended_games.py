@@ -117,6 +117,12 @@ def _family_finish(bot,game):
     for uid,score in sorted(scores.items(),key=lambda x:x[1],reverse=True):
         lines.append(f"• <code>{html.escape(uid)}</code> — <b>{score}</b> امتیاز")
     _save(game["game_id"],game["chat_id"],"family","finished",d)
+    if scores:
+        top = max(scores.values())
+        winners = [uid for uid, score in scores.items() if score == top]
+        players = [{"id": uid, "name": uid} for uid in scores]
+        from game_hub_service import record_match
+        record_match(game["game_id"], "family", game["chat_id"], players, winners)
     _send(bot,game["chat_id"],"\n".join(lines) if answers else "این دور پاسخی ثبت نکرده بود.")
 
 def handle_message(bot,message):
@@ -128,6 +134,9 @@ def handle_message(bot,message):
     d=game["data"]
     if game["kind"]=="panto" and not d.get("guessed") and text.casefold()==d["word"].casefold():
         d["guessed"]=True;_save(game["game_id"],chat_id,"panto","finished",d)
+        from game_hub_service import record_match
+        players = [{"id": str(d["host"]), "name": "برگزارکننده"}, {"id": uid, "name": str(sender.get("first_name") or "برنده")}]
+        record_match(game["game_id"], "panto", chat_id, players, [uid])
         _send(bot,chat_id,f"🏆 درست حدس زدی! کلمه «{html.escape(d['word'])}» بود.")
         return True
     if game["kind"]=="family":
@@ -268,6 +277,9 @@ def handle_callback(bot,callback):
         if d["trick_no"]>=13:
             winner_team=0 if d["tricks"][0]>d["tricks"][1] else 1
             _save(gid,chat,"hokm","finished",d)
+            from game_hub_service import record_match
+            winners = [p["id"] for i, p in enumerate(d["players"]) if i % 2 == winner_team]
+            record_match(gid, "hokm", chat, d["players"], winners)
             _send(bot,chat,f"🏁 <b>پایان دست حکم</b>\nتیم زوج: {d['tricks'][0]} دست\nتیم فرد: {d['tricks'][1]} دست\nبرنده: تیم {'زوج' if winner_team==0 else 'فرد'}")
         else:
             _save(gid,chat,"hokm","active",d);_hokm_turn(bot,game)
