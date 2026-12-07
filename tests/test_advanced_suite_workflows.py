@@ -44,6 +44,50 @@ class AdvancedSuiteWorkflowTests(unittest.TestCase):
             self.assertTrue(settings["strict_moderation_mode"])
             self.assertFalse(settings["mgx_incident_mode"])
 
+    def test_each_unique_moderated_message_counts_once_for_levels(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db_path = os.path.join(folder, "members.sqlite3")
+
+            @contextmanager
+            def connect():
+                db = sqlite3.connect(db_path)
+                db.row_factory = sqlite3.Row
+                try:
+                    yield db
+                    db.commit()
+                except Exception:
+                    db.rollback()
+                    raise
+                finally:
+                    db.close()
+
+            with connect() as db:
+                db.execute("""CREATE TABLE mg_group_members(
+                    chat_id TEXT NOT NULL,user_id TEXT NOT NULL,first_name TEXT NOT NULL DEFAULT '',
+                    username TEXT NOT NULL DEFAULT '',joined_at TEXT,last_seen TEXT NOT NULL,
+                    message_count INTEGER NOT NULL DEFAULT 0,last_xp_at TEXT,
+                    PRIMARY KEY(chat_id,user_id))""")
+            message = {
+                "chat": {"id": -100123, "type": "supergroup"},
+                "from": {"id": 55, "first_name": "Member"},
+                "message_id": 1,
+            }
+            previous_ensure = suite._ensure
+            try:
+                with patch.object(suite, "_ensure"), \
+                     patch.object(suite, "connect", side_effect=connect), \
+                     patch.object(suite, "get_group_settings", return_value={}), \
+                     patch.object(suite, "record_message_event", side_effect=[True, False, True]):
+                    suite.record_group_activity(FakeBot(), message)
+                    suite.record_group_activity(FakeBot(), message)
+                    message["message_id"] = 2
+                    suite.record_group_activity(FakeBot(), message)
+                with connect() as db:
+                    count = db.execute("SELECT message_count FROM mg_group_members WHERE chat_id='-100123' AND user_id='55'").fetchone()[0]
+                self.assertEqual(count, 2)
+            finally:
+                suite._ensure = previous_ensure
+
     def test_ticket_body_is_saved_and_open_ticket_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as folder:
             db_path = os.path.join(folder, "test.sqlite3")
