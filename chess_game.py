@@ -237,6 +237,9 @@ def handle_message(bot, message):
     if game["state"] != "active":
         return False
     data = game["data"]
+    if uid not in {str(player["id"]) for player in data["players"]}:
+        _send(bot, chat.get("id"), "این بازی فقط برای دو بازیکن ثبت‌شده است.")
+        return True
     board = chess.Board(data["fen"])
     if lowered == "قبول تساوی شطرنج":
         if data.get("draw_offer") and uid != str(data["draw_offer"]):
