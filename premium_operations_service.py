@@ -10,13 +10,9 @@ from moderation_rules import DEFAULTS, RULES, normalize
 
 GROUP_TYPES = {"group", "supergroup"}
 PRESETS = {
-    "دوستانه": {
-        "adult", "link", "invite", "shortlink", "scam", "phishing",
-        "fake_support", "fake_identity", "files", "gambling", "crypto",
-        "giveaway",
-    },
-    "استاندارد": set(DEFAULTS),
-    "سختگیرانه": set(DEFAULTS),
+    "دوستانه": {"filters": {"adult", "link", "invite", "shortlink", "scam", "phishing", "fake_support", "fake_identity", "files", "gambling", "crypto", "giveaway"}, "flood": False, "commands": False, "strict": False},
+    "استاندارد": {"filters": set(DEFAULTS), "flood": True, "commands": False, "strict": False},
+    "سختگیرانه": {"filters": set(DEFAULTS), "flood": True, "commands": True, "strict": True},
 }
 BASE_TABLES = {"users", "groups", "audit_logs", "settings", "bot_admins"}
 
@@ -133,10 +129,12 @@ def handle_premium_operations_message(bot, message):
 
     settings = get_group_settings(chat_id)
     filters = dict(settings.get("moderation_filters") or {})
-    allowed = PRESETS[preset]
+    profile = PRESETS[preset]
     for key in RULES:
-        filters[key] = key in allowed
+        filters[key] = key in profile["filters"]
     settings["moderation_filters"] = filters
+    settings["moderation_extra_filters"] = {"flood": profile["flood"], "commands": profile["commands"]}
+    settings["strict_moderation_mode"] = profile["strict"]
     set_group_settings(chat_id, settings)
     log_action(actor.get("id"), "group_security_preset", f"chat_id={chat_id}; preset={preset}")
     _send(bot, chat_id, f"🛡️ قالب امنیتی <b>{preset}</b> برای این گروه ذخیره شد.\n"
