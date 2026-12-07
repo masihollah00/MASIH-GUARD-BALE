@@ -2550,6 +2550,26 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
 
+    # Replies to the bot receive a clear status while the AI assistant is being completed.
+    replied_message = message.get("reply_to_message") or message.get("reply_to") or {}
+    replied_sender = replied_message.get("from") or replied_message.get("from_user") or replied_message.get("sender") or {}
+    bot_id = str(TOKEN).split(":", 1)[0].strip()
+    if (not text.startswith("/") and replied_message and bot_id.isdigit()
+            and str(replied_sender.get("id") or "") == bot_id):
+        bot.send_message(
+            chat_id,
+            "🧠 <b>دستیار هوشمند MASIH GUARD</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "درخواست شما دریافت شد. قابلیت پاسخ‌گویی هوشمند و تعامل پیشرفته با دستیار در حال پیاده‌سازی و تکمیل اتصال فنی است.\n\n"
+            "🔧 تیم توسعه در حال آماده‌سازی این بخش برای ارائه پاسخ‌های دقیق‌تر، پایدارتر و هماهنگ با امکانات ربات است.\n"
+            "⏳ لطفاً تا انتشار نسخه نهایی شکیبا باشید. پس از فعال‌سازی، امکان گفت‌وگوی هوشمند از طریق پاسخ به پیام‌های ربات در دسترس قرار خواهد گرفت.\n\n"
+            "📚 تا آن زمان، برای استفاده از قابلیت‌های فعال، عبارت «راهنما» یا «پنل» را ارسال کنید.\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "『 Masih Hackring 』",
+            parse_mode="HTML",
+        )
+        log_action(uid, "assistant_reply_rollout_notice", str(replied_message.get("message_id") or "")[:40])
+        return
     # Reply to any private text, or to group messages explicitly addressed to the bot.
     # This prevents ordinary questions from being silently dropped.
     if not text.startswith("/"):
