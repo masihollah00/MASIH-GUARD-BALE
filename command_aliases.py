@@ -11,6 +11,28 @@ def _norm(value):
 # Each entry maps a natural Persian phrase to the existing internal handler command.
 # The internal command remains unchanged, so old features and stored data are preserved.
 ALIASES = [
+    ("مرکز سازمانی", "/enterprise"),
+    ("گزارش مشتریان", "/customers"),
+    ("پنل نمایندگان", "/resellers"),
+    ("افزودن نماینده ", "/reseller_add "),
+    ("حذف نماینده ", "/reseller_remove "),
+    ("داشبورد سازمانی گروه", "/enterprise_dashboard"),
+    ("گزارش رشد گروه", "/enterprise_growth"),
+    ("آمار قابلیت‌ها", "/feature_usage"),
+    ("ثبت پرسش ", "/faq_add "),
+    ("پرسش ", "/faq "),
+    ("ثبت قانون ", "/rule_add "),
+    ("حذف قوانین خودکار", "/rules_clear"),
+    ("زمان‌بندی پیام ", "/schedule "),
+    ("فهرست پیام‌های زمان‌بندی‌شده", "/schedules"),
+    ("ثبت پرونده ", "/case_add "),
+    ("پرونده‌های گروه", "/cases"),
+    ("تنظیم برند گروه ", "/group_brand "),
+    ("فعال‌سازی قابلیت ", "/feature_on "),
+    ("غیرفعال‌سازی قابلیت ", "/feature_off "),
+    ("تاریخچه تنظیمات", "/settings_history"),
+    ("بازگشت تنظیمات نسخه ", "/settings_restore "),
+    ("مرکز اعلان‌های گروه", "/group_notifications"),
     ("راهنما", "/help"),
     ("آیدی من", "/myid"),
     ("وضعیت حساب", "/status"),
@@ -191,6 +213,17 @@ def persian_help_text():
         "• <code>فونت مسیح</code> — نمایش سبک‌های نوشتاری\n"
         "• <code>فونت متن دلخواه</code> — تبدیل متن دلخواه\n"
         "• <code>بیو</code>، <code>بیو متوسط</code>، <code>بیو بلند</code> — ساخت متن معرفی\n\n"
+        "🏢 <b>ابزارهای سازمانی گروه | مدیر گروه</b>\n"
+        "• <code>داشبورد سازمانی گروه</code>، <code>گزارش رشد گروه</code> و <code>آمار قابلیت‌ها</code>\n"
+        "• <code>ثبت پرسش سؤال | پاسخ</code> و <code>پرسش سؤال</code> — پایگاه پرسش‌های متداول\n"
+        "• <code>ثبت قانون عبارت | پاسخ</code> و <code>حذف قوانین خودکار</code> — پاسخ خودکار محدود\n"
+        "• <code>زمان‌بندی پیام YYYY-MM-DD HH:MM | متن</code> و <code>فهرست پیام‌های زمان‌بندی‌شده</code> — ساعت UTC\n"
+        "• <code>ثبت پرونده توضیحات</code>، <code>پرونده‌های گروه</code> و <code>مرکز اعلان‌های گروه</code>\n"
+        "• <code>تنظیم برند گروه نام</code>، <code>فعال‌سازی قابلیت نام</code> و <code>غیرفعال‌سازی قابلیت نام</code>\n"
+        "• <code>تاریخچه تنظیمات</code> و <code>بازگشت تنظیمات نسخه شماره</code>\n"
+        "🏛 <b>ابزارهای مالک ربات | گفت‌وگوی خصوصی</b>\n"
+        "• <code>مرکز سازمانی</code>، <code>گزارش مشتریان</code> و <code>پنل نمایندگان</code>\n"
+        "• <code>افزودن نماینده شناسه</code>، <code>حذف نماینده شناسه</code> و <code>لایسنس گروه شناسه روز</code>\n\n"
         "🛡 <b>مدیریت گروه | فقط مدیر یا مالک همان گروه</b>\n"
         "• <code>آمار گروه</code> — آمار فعالیت ثبت‌شده\n"
         "• روی پیام عضو ریپلای کن: <code>سکوت ۱۰</code>، <code>رفع سکوت</code>، <code>بن</code>، <code>آنبن</code> یا <code>اخراج</code>\n"
