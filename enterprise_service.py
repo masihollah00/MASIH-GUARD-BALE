@@ -2,7 +2,7 @@
 
 All records are scoped to a Bale group. Owner-only reseller and license operations
 are separated from per-group administrator controls. Scheduled posts are dispatched
-when the bot receives an update; the polling loop also calls run_due_scheduled_messages.
+when the bot receives an update after the scheduled time.
 """
 import html
 import json
@@ -72,6 +72,7 @@ def _ensure():
             body TEXT NOT NULL, created_at TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0
         );
         """)
+    _READY = True
 
 
 def _owner(actor):
