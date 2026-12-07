@@ -257,9 +257,24 @@ def handle_enterprise_message(bot, message):
     if not any(text == p or text.startswith(p) for p in command_prefixes) and not is_auto_faq:
         # Count only actual, recognized feature activity, never raw message contents.
         return _run_auto_rule(bot, chat_id, text)
-    if not _admin(bot, chat_id, uid):
+    if not _admin(bot, chat_id, uid) and not is_auto_faq:
         _send(bot, chat_id, "⛔ این ابزار فقط برای مدیر تأییدشده همین گروه فعال است.")
         return True
+
+    if is_auto_faq and not _admin(bot, chat_id, uid):
+        query = text[len("پرسش "):].strip().casefold()
+        with connect() as db:
+            rows = db.execute("SELECT question,answer FROM mg_group_faq WHERE chat_id=? ORDER BY id DESC LIMIT 100", (str(chat_id),)).fetchall()
+        match = next((r for r in rows if query and (query in r["question"].casefold() or r["question"].casefold() in query)), None)
+        _send(bot, chat_id, html.escape(match["answer"]) if match else "پاسخی در پایگاه پرسش‌های این گروه پیدا نشد.")
+        return True
+
+    with connect() as db:
+        db.execute(
+            "INSERT INTO mg_group_feature_usage(chat_id,feature,usage_count,updated_at) VALUES(?,?,1,?) "
+            "ON CONFLICT(chat_id,feature) DO UPDATE SET usage_count=usage_count+1,updated_at=excluded.updated_at",
+            (str(chat_id), text.split(" ", 1)[0], _now()),
+        )
 
     if text in ("داشبورد سازمانی گروه", "گزارش رشد گروه", "آمار قابلیت‌ها"):
         _send(bot, chat_id, _group_dashboard(chat_id, chat.get("title")))
