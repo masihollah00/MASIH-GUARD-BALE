@@ -1851,11 +1851,6 @@ def handle_message(bot, message):
         return
 
     try:
-        run_due_scheduled_messages(bot)
-    except Exception:
-        log.exception("Scheduled message dispatcher failed")
-
-    try:
         if handle_premium_operations_message(bot, message):
             return
     except Exception:
@@ -2480,6 +2475,10 @@ def main():
     while not SHUTDOWN_REQUESTED:
         try:
             updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
+            try:
+                run_due_scheduled_messages(bot)
+            except Exception:
+                log.exception("Scheduled message dispatcher failed during poll")
             HEALTH_STATE["last_poll"] = time.monotonic()
             HEALTH_STATE["last_error"] = ""
             retry_delay = 2
