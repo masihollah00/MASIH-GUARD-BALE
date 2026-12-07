@@ -112,7 +112,7 @@ def handle_member_rewards_message(bot, message):
         title = normalized[len("خرید عنوان "):].strip()
         cost = TITLES.get(title)
         if cost is None:
-            bot.send_message(chat_id, "عنوان در فروشگاه موجود نیست. «فروشگاه افتخارات» را ببین.")
+            bot.send_message(chat_id, "عنوان انتخاب‌شده در فروشگاه ثبت نشده است. برای مشاهده عنوان‌های قابل دریافت، بخش «فروشگاه افتخارات» را باز کنید.")
             return True
         _ensure()
         # Serialize balance check + purchase so concurrent commands cannot overspend.
@@ -147,15 +147,15 @@ def handle_member_rewards_message(bot, message):
                 )
         # Never hold a SQLite write lock while making a network request.
         if result == "already_equipped":
-            bot.send_message(chat_id, f"🏷️ عنوان «{html.escape(title)}» هم‌اکنون روی پروفایل تو فعال است؛ امتیازی کم نشد.", parse_mode="HTML")
+            bot.send_message(chat_id, f"🏷️ عنوان «{html.escape(title)}» از قبل روی پروفایل شما فعال است؛ بنابراین امتیازی از موجودی کسر نشد.", parse_mode="HTML")
         elif result == "insufficient":
-            bot.send_message(chat_id, f"نشان‌یار کافی نیست؛ برای این عنوان {cost} نشان‌یار لازم داری و موجودی تو {available} است.")
+            bot.send_message(chat_id, f"امتیاز نشان‌یار کافی نیست. برای دریافت این عنوان به {cost} نشان‌یار نیاز دارید؛ موجودی فعلی شما {available} است.")
         else:
-            bot.send_message(chat_id, f"🎉 عنوان «{html.escape(title)}» برای پروفایل فعالیتت فعال شد.", parse_mode="HTML")
+            bot.send_message(chat_id, f"🎉 عنوان «{html.escape(title)}» با موفقیت به پروفایل فعالیت شما افزوده شد.", parse_mode="HTML")
         return True
     if normalized.startswith("اهدای نشان‌یار ") or normalized.startswith("اهدای نشان یار "):
         if is_group_admin(bot, chat_id, user_id) is not True:
-            bot.send_message(chat_id, "⛔ فقط مدیر تأییدشده گروه می‌تواند نشان‌یار هدیه بدهد.")
+            bot.send_message(chat_id, "⛔ اهدای نشان‌یار فقط در اختیار مالک یا مدیر تأییدشده همین گروه است.")
             return True
         reply = message.get("reply_to_message") or message.get("reply_to") or {}
         target = reply.get("from") or reply.get("from_user") or {}
@@ -165,7 +165,7 @@ def handle_member_rewards_message(bot, message):
         except (ValueError, IndexError):
             amount = 0
         if not target.get("id") or target.get("is_bot") or amount < 1 or amount > 100:
-            bot.send_message(chat_id, "برای هدیه، به پیام عضو پاسخ بده و بنویس: «اهدای نشان‌یار ۳» (۱ تا ۱۰۰).")
+            bot.send_message(chat_id, "برای اهدای نشان‌یار، به پیام عضو موردنظر پاسخ دهید و فرمانی مانند «اهدای نشان‌یار ۳» ارسال کنید. مقدار مجاز: ۱ تا ۱۰۰.")
             return True
         _ensure()
         with connect() as db:
@@ -175,6 +175,6 @@ def handle_member_rewards_message(bot, message):
                    bonus_points=mg_member_rewards.bonus_points+excluded.bonus_points,updated_at=CURRENT_TIMESTAMP""",
                 (str(chat_id), str(target["id"]), amount),
             )
-        bot.send_message(chat_id, f"🎁 {amount} نشان‌یار به عضو هدیه شد.")
+        bot.send_message(chat_id, f"🎁 تعداد {amount} نشان‌یار با موفقیت به عضو موردنظر اهدا شد.")
         return True
     return False
