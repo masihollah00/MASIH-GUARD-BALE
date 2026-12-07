@@ -5,6 +5,8 @@ Use advanced_board_games.py for Ludo and Snakes & Ladders instead.
 This compatibility module intentionally refuses old arcade launch requests.
 """
 
+GAMES = []
+
 
 def menu_text():
     return (
