@@ -120,16 +120,16 @@ def start_game(bot, message):
     return True
 
 
-def _board(data, target_id):
-    shots = set(data["shots"].get(target_id, []))
-    hits = set(data["hits"].get(target_id, []))
+def _board(data, shooter_id, gid):
+    shots = set(data["shots"].get(shooter_id, []))
+    hits = set(data["hits"].get(shooter_id, []))
     rows = []
     for r in range(SIZE):
         row = []
         for c in range(SIZE):
             cell = r * SIZE + c
             label = "💥" if cell in hits else ("·" if cell in shots else "🌊")
-            row.append(_btn(label, f"bsh:fire:{cell}"))
+            row.append(_btn(label, f"bsh:fire:{gid}:{cell}"))
         rows.append(row)
     return rows
 
@@ -202,7 +202,7 @@ def handle_callback(bot, callback):
             d["hits"][pid] = []
         _save(gid, chat, "active", d)
         target = str(d["players"][1]["id"])
-        _send(bot, chat, _status({"data": d}) + "\n\nمختصات ناوگان حریف را انتخاب کن.", _board(d, target))
+        _send(bot, chat, _status({"data": d}) + "\n\nمختصات ناوگان حریف را انتخاب کن.", _board(d, str(d["players"][0]["id"]), gid))
         return True
     if game["state"] != "active":
         return True
@@ -210,10 +210,10 @@ def handle_callback(bot, callback):
     if uid != str(current["id"]):
         _send(bot, chat, "⏳ هنوز نوبت شما نیست.")
         return True
-    if action != "fire" or len(parts) != 3:
+    if action != "fire" or len(parts) != 4:
         return True
     try:
-        cell = int(parts[2])
+        cell = int(parts[3])
     except ValueError:
         return True
     if not 0 <= cell < SIZE * SIZE:
