@@ -61,7 +61,8 @@ def send_join_prompt(bot, chat_id, user_id=None):
         "• مدیر گرامی، برای استفاده از دستورات مدیریتی مسیح گارد، "
         "عضویت شما در کانال راهنمای ربات الزامی است.\n\n"
         "›› ابتدا عضو کانال شوید و سپس «عضو شدم؛ بررسی کن» را بزنید. "
-        "پس از تأیید عضویت، دسترسی شما فعال می‌شود. ✨"
+        "فعال‌سازی برای مدیر تأییدشده همین گروه ثبت می‌شود. ✨\\n"
+        "نکته: به‌دلیل محدودیت بررسی عضویت بله، این مرحله بر پایه اعلام شماست و عضویت کانال را مستقلاً تأیید نمی‌کند."
     )
     return bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=_keyboard())
 
@@ -143,7 +144,7 @@ def handle_join_callback(bot, callback, is_group_admin, open_panel=None):
         answer("درخواست معتبر نیست.")
         return True
     # Explicit self-attestation after the user has joined the guide channel.
-    # Persist the approval for this confirmed group admin; do not rely on flaky channel lookup.
+    # Persist the approval for this confirmed group admin; this is self-attestation, not API verification.
     try:
         _approve(user_id)
     except Exception:
