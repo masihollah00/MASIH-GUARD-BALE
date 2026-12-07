@@ -245,6 +245,8 @@ def handle_message(bot, message):
     if lowered == "قبول تساوی شطرنج":
         if data.get("draw_offer") and uid != str(data["draw_offer"]):
             _save(game["game_id"], chat.get("id"), "finished", data)
+            from game_hub_service import record_match
+            record_match(game["game_id"], "chess", chat.get("id"), data["players"], draw=True)
             _send(bot, chat.get("id"), "🤝 پیشنهاد تساوی پذیرفته شد؛ بازی مساوی پایان یافت.")
         else:
             _send(bot, chat.get("id"), "پیشنهاد تساوی فعالی از حریف وجود ندارد.")
@@ -271,6 +273,8 @@ def handle_message(bot, message):
     if lowered == "ادعای تساوی شطرنج":
         if board.can_claim_draw():
             _save(game["game_id"], chat.get("id"), "finished", data)
+            from game_hub_service import record_match
+            record_match(game["game_id"], "chess", chat.get("id"), data["players"], draw=True)
             _send(bot, chat.get("id"), "🤝 ادعای تساوی طبق قوانین پذیرفته شد.")
         else:
             _send(bot, chat.get("id"), "شرایط قانونی ادعای تساوی هنوز فراهم نیست.")
@@ -296,11 +300,15 @@ def handle_message(bot, message):
     outcome = _result(board)
     if board.is_checkmate():
         _save(game["game_id"], chat.get("id"), "finished", data)
+        from game_hub_service import record_match
+        record_match(game["game_id"], "chess", chat.get("id"), data["players"], [data["players"][current_index]["id"]])
         winner = data["players"][current_index]["name"]
         _send(bot, chat.get("id"), f"🏆 <b>{html.escape(str(winner))}</b> با حرکت <b>{san}</b> برنده شد؛ مات!\n" + _board_text(board))
         return True
     if outcome and not outcome.startswith("شرایط ادعای تساوی"):
         _save(game["game_id"], chat.get("id"), "finished", data)
+        from game_hub_service import record_match
+        record_match(game["game_id"], "chess", chat.get("id"), data["players"], draw=True)
         _send(bot, chat.get("id"), "🤝 " + outcome + "\n" + _board_text(board))
         return True
     _save(game["game_id"], chat.get("id"), "active", data)
