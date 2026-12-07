@@ -9,7 +9,7 @@ from config import OWNER_ID, OWNER_USERNAME
 from database import connect, get_group_settings, set_group_settings, log_action
 from moderation_service import is_group_admin
 from database_transfer_service import create_database_snapshot, restore_database_snapshot_bytes
-from incident_service import recent_incidents
+from incident_service import recent_incidents, record_incident
 
 log = logging.getLogger("masih-guard-admin-center")
 GROUP_TYPES = ("group", "supergroup")
@@ -234,11 +234,11 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         snapshot = None
         try:
             snapshot = create_database_snapshot()
-            bot.send_document(chat_id, snapshot, caption="🛡️ <b>نسخه پشتیبان کامل MASIH GUARD</b>\\nاین فایل شامل پایگاه داده سامانه است؛ آن را محرمانه نگهداری کنید.")
+            bot.send_document(chat_id, snapshot, caption="🛡️ <b>نسخه پشتیبان کامل MASIH GUARD</b>\nاین فایل شامل پایگاه داده سامانه است؛ آن را محرمانه نگهداری کنید.")
             log_action(uid, "full_database_backup_exported", "owner private export")
         except Exception as exc:
-            log.exception("Full database export failed (%s)", type(exc).__name__)
-            _send(bot, chat_id, "⚠️ تهیه نسخه پشتیبان کامل انجام نشد. جزئیات فنی در گزارش سرور ثبت شده است.")
+            reference = record_incident("database_export", exc, chat_id=chat_id, actor_id=uid)
+            _send(bot, chat_id, f"⚠️ تهیه نسخه پشتیبان کامل انجام نشد. شناسه پیگیری: <code>{reference}</code>", parse_mode="HTML")
         finally:
             if snapshot is not None:
                 try:
@@ -274,10 +274,10 @@ def handle_admin_center_message(bot, message, ai_callback=None):
             data, _info = bot.download_file(file_id, max_bytes=25 * 1024 * 1024)
             restored_tables = restore_database_snapshot_bytes(data)
             log_action(uid, "full_database_backup_restored", f"tables={restored_tables}")
-            _send(bot, chat_id, f"✅ بازیابی پایگاه داده با موفقیت انجام شد.\\nتعداد جدول‌های تأییدشده: <b>{restored_tables}</b>\\nبرای اطمینان از بارگذاری کامل داده‌ها، ربات را یک‌بار به‌صورت کنترل‌شده راه‌اندازی مجدد کنید.", parse_mode="HTML")
+            _send(bot, chat_id, f"✅ بازیابی پایگاه داده با موفقیت انجام شد.\nتعداد جدول‌های تأییدشده: <b>{restored_tables}</b>\nبرای اطمینان از بارگذاری کامل داده‌ها، ربات را یک‌بار به‌صورت کنترل‌شده راه‌اندازی مجدد کنید.", parse_mode="HTML")
         except Exception as exc:
-            log.exception("Full database restore failed (%s)", type(exc).__name__)
-            _send(bot, chat_id, "⚠️ فایل بازیابی معتبر نبود یا عملیات انجام نشد؛ پایگاه داده بدون تأیید سلامت جایگزین نمی‌شود.")
+            reference = record_incident("database_restore", exc, chat_id=chat_id, actor_id=uid)
+            _send(bot, chat_id, f"⚠️ فایل بازیابی معتبر نبود یا عملیات انجام نشد؛ پایگاه داده بدون تأیید سلامت جایگزین نمی‌شود. شناسه پیگیری: <code>{reference}</code>", parse_mode="HTML")
         return True
     if chat.get("type") not in GROUP_TYPES:
         return False
