@@ -60,6 +60,7 @@ from chess_game import handle_callback as handle_chess_callback, handle_message 
 from command_aliases import persian_help_text as _persian_help_text
 from origin_registry import init_origin_registry, handle_origin_message
 from guide_membership import require_guide_membership, handle_join_callback
+from maintenance_service import run_database_maintenance
 
 logging.basicConfig(
     level=logging.INFO,
@@ -2578,6 +2579,12 @@ def main():
             "توکن را در کد یا GitHub قرار ندهید."
         )
     init_db()
+    try:
+        backup_status = run_database_maintenance()
+        log.info("Database backup maintenance ready (count=%s, latest=%s)",
+                 backup_status.get("count"), backup_status.get("latest"))
+    except Exception:
+        log.exception("Database backup maintenance failed; bot startup will continue")
     init_economy_market()
     init_support()
     init_origin_registry()
