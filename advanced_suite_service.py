@@ -276,6 +276,9 @@ def _group_command(bot, message, text):
 
     if text == "بحران خاموش":
         settings = _settings(chat_id)
+        if not settings.get("mgx_incident_mode"):
+            _send(bot, chat_id, "حالت اضطراری از قبل خاموش است؛ تنظیمات امنیتی قبلی تغییری نکرد.")
+            return True
         settings["mgx_incident_mode"] = False
         settings["strict_moderation_mode"] = bool(settings.pop("mgx_previous_strict_mode", False))
         if "mgx_previous_extra_filters" in settings:
