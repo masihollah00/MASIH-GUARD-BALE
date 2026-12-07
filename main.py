@@ -42,6 +42,7 @@ from member_rewards_service import handle_member_rewards_message
 from advanced_admin_service import handle_advanced_group_message
 from premium_operations_service import handle_premium_operations_message
 from enterprise_service import handle_enterprise_message, run_due_scheduled_messages
+from advanced_suite_service import handle_advanced_suite_message
 from group_access import handle_admin_command as handle_group_access_admin_command, check_member_access, record_new_members, register_group
 from economy_market_service import init_economy_market, handle_economy_market_message, panel_content
 from support_service import init_support, handle_support_message, handle_support_callback, support_panel
@@ -1688,6 +1689,10 @@ def _guide_gated_command(text):
         "حذف پست کانال", "سنجاق پست کانال", "برداشتن سنجاق کانال",
         "سکوت ", "ساکت ", "mute ", "بن ", "اخراج ", "مسدود ",
         "آنبن ", "رفع بن ", "پین ", "سنجاق ", "برداشتن پین ",
+        "گزارش مشکوک ", "بررسی مشکوک ", "نقش ", "حذف نقش ",
+        "تأیید بررسی ", "تایید بررسی ", "رد بررسی ", "مأموریت ",
+        "اتوماسیون ثبت ", "تیکت پاسخ ", "تأیید اعتراض ", "تایید اعتراض ",
+        "رد اعتراض ", "برند گروه ", "بازیابی نسخه ",
     )
     if value.startswith(prefixes):
         return True
@@ -1866,6 +1871,17 @@ def handle_message(bot, message):
             return
     except Exception:
         log.exception("Enterprise service handler failed")
+
+    try:
+        if handle_advanced_suite_message(bot, message):
+            log_action(uid, "advanced_suite", text[:160])
+            return
+    except Exception:
+        log.exception("Advanced 15-feature suite handler failed")
+        try:
+            bot.send_message(chat_id, "⚠️ بخش پیشرفته موقتاً در دسترس نیست؛ خطا در گزارش فنی ثبت شد.")
+        except Exception:
+            pass
 
     try:
         if handle_admin_center_message(bot, message, ask_ai if AI_API_KEY else None):
