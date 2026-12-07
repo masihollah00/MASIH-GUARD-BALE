@@ -78,20 +78,20 @@ def handle_group_control_message(bot, message):
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
-        _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مدیر تأییدشده همین گروه مجاز است.")
+        _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
         return True
     if title is not None:
         if not title:
-            _send(bot,chat_id,"✏️ نمونه فرمان: <code>اسم گروه رو عوض کن به گروه دوستان</code>")
+            _send(bot,chat_id,"✏️ <b>ساختار فرمان صحیح</b>\nنمونه: <code>اسم گروه رو عوض کن به گروه دوستان</code>")
             return True
         if len(title)>128:
-            _send(bot,chat_id,"⚠️ نام گروه نباید بیشتر از ۱۲۸ نویسه باشد.")
+            _send(bot,chat_id,"⚠️ نام انتخاب‌شده بیش از حد مجاز است. عنوان گروه باید حداکثر ۱۲۸ نویسه داشته باشد.")
             return True
         try:
             bot.set_chat_title(chat_id,title)
-            _send(bot,chat_id,f"✅ نام گروه به <b>{html.escape(title)}</b> تغییر کرد.")
+            _send(bot,chat_id,f"✅ <b>نام گروه با موفقیت به‌روزرسانی شد.</b>\nعنوان جدید: <b>{html.escape(title)}</b>")
         except Exception:
-            _send(bot,chat_id,"⚠️ تغییر نام انجام نشد؛ لطفاً مجوز «تغییر اطلاعات گروه» را برای ربات بررسی کنید.")
+            _send(bot,chat_id,"⚠️ تغییر نام گروه انجام نشد. بررسی کنید ربات در این گروه مجوز «تغییر اطلاعات گروه» را داشته باشد.")
         return True
     action,key=command
     flags=_read_flags(chat_id)
@@ -101,7 +101,7 @@ def handle_group_control_message(bot, message):
     if action in ("all_on","all_off"):
         flags={name:(action=="all_on") for name in RULES}
         _save_flags(chat_id,flags)
-        _send(bot,chat_id,f"✅ همه {len(RULES)} فیلتر حفاظتی "+("فعال شدند." if action=="all_on" else "غیرفعال شدند."))
+        _send(bot,chat_id,f"✅ وضعیت تمام {len(RULES)} فیلتر حفاظتی با موفقیت به‌روزرسانی شد. "+("همه فیلترها اکنون فعال‌اند." if action=="all_on" else "همه فیلترها اکنون غیرفعال‌اند."))
         return True
     flags[key]=(action=="on")
     _save_flags(chat_id,flags)
