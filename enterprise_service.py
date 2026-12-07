@@ -15,6 +15,7 @@ from database import connect, get_group_settings, set_group_settings, log_action
 from moderation_service import is_group_admin
 
 log = logging.getLogger("masih-guard-enterprise")
+_READY = False
 GROUP_TYPES = ("group", "supergroup")
 MAX_TEXT = 2500
 
@@ -24,6 +25,9 @@ def _now():
 
 
 def _ensure():
+    global _READY
+    if _READY:
+        return
     with connect() as db:
         db.executescript("""
         CREATE TABLE IF NOT EXISTS mg_enterprise_resellers(
@@ -211,6 +215,25 @@ def handle_enterprise_message(bot, message):
     text = str(message.get("text") or "").strip()
     if not text or actor.get("id") is None or chat.get("id") is None:
         return False
+    # Persian aliases are normalized by the main dispatcher before this handler.
+    aliases = (
+        ("/enterprise", "مرکز سازمانی"), ("/customers", "گزارش مشتریان"),
+        ("/resellers", "پنل نمایندگان"), ("/reseller_add ", "افزودن نماینده "),
+        ("/reseller_remove ", "حذف نماینده "), ("/enterprise_dashboard", "داشبورد سازمانی گروه"),
+        ("/enterprise_growth", "گزارش رشد گروه"), ("/feature_usage", "آمار قابلیت‌ها"),
+        ("/faq_add ", "ثبت پرسش "), ("/faq ", "پرسش "), ("/rule_add ", "ثبت قانون "),
+        ("/rules_clear", "حذف قوانین خودکار"), ("/schedule ", "زمان‌بندی پیام "),
+        ("/schedules", "فهرست پیام‌های زمان‌بندی‌شده"), ("/case_add ", "ثبت پرونده "),
+        ("/cases", "پرونده‌های گروه"), ("/group_brand ", "تنظیم برند گروه "),
+        ("/feature_on ", "فعال‌سازی قابلیت "), ("/feature_off ", "غیرفعال‌سازی قابلیت "),
+        ("/settings_history", "تاریخچه تنظیمات"), ("/settings_restore ", "بازگشت تنظیمات نسخه "),
+        ("/group_notifications", "مرکز اعلان‌های گروه"),
+        ("/license_group ", "لایسنس گروه "),
+    )
+    for source, target in aliases:
+        if text == source.strip() or (source.endswith(" ") and text.startswith(source)):
+            text = target + (text[len(source):] if source.endswith(" ") else "")
+            break
     _ensure()
     if chat.get("type") == "private":
         if not _owner(actor):
