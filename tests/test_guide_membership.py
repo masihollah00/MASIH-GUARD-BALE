@@ -94,15 +94,31 @@ class GuideMembershipTests(unittest.TestCase):
         self.assertTrue(handle_join_callback(bot, callback, lambda *_: True, open_panel=open_panel))
         self.assertEqual(len(opened), 1)
 
-    def test_panel_action_does_not_open_when_not_joined(self):
+    def test_panel_action_self_attestation_opens_panel_for_group_admin(self):
         bot = FakeBot({"status": "left"})
         opened = []
         callback = {
             "id": "cb-4", "data": "mgjoin:panel", "from": {"id": 123},
             "message": {"message_id": 50, "chat": {"id": -100, "type": "supergroup"}},
         }
-        self.assertTrue(handle_join_callback(bot, callback, lambda *_: True, open_panel=lambda *a, **k: opened.append(True)))
-        self.assertEqual(opened, [])
+        from unittest.mock import patch
+        with patch("guide_membership._approve") as approve:
+            self.assertTrue(handle_join_callback(bot, callback, lambda *_: True, open_panel=lambda *a, **k: opened.append(True)))
+        approve.assert_called_once_with(123)
+        self.assertEqual(opened, [True])
+
+    def test_join_confirmation_does_not_call_channel_membership_api(self):
+        bot = FakeBot(error=RuntimeError("channel API unavailable"))
+        callback = {
+            "id": "cb-5", "data": "mgjoin:check", "from": {"id": 456},
+            "message": {"message_id": 51, "chat": {"id": -100, "type": "supergroup"}},
+        }
+        from unittest.mock import patch
+        with patch("guide_membership._approve") as approve:
+            self.assertTrue(handle_join_callback(bot, callback, lambda *_: True))
+        approve.assert_called_once_with(456)
+        self.assertIn("فعال شد", bot.edits[-1][2])
+
 
 
 if __name__ == "__main__":
