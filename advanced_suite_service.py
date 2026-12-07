@@ -192,6 +192,8 @@ def _role_allowed(chat_id, uid, role):
 
 
 def _dispatch_ticket(bot, chat_id, uid, text):
+    if text == "تیکت من" or text.startswith("تیکت پاسخ "):
+        return False
     match = re.fullmatch(r"تیکت\s+(.+)", text, re.S)
     if not match:
         return False
