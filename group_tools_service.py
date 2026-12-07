@@ -373,7 +373,7 @@ def handle_group_tools_message(bot, message):
         sample = {"id": uid, "first_name": str(sender.get("first_name") or "مدیر")}
         _send(bot,chat_id,_welcome_html(chat,sample,settings,message))
     elif text in ("پنل","پنل گروه","پنل مدیریت گروه","/gpanel"):
-        _send(bot,chat_id,"🛡️ <b>میزکار مدیریت گروه | MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\nاین بخش برای مالک و مدیران تأییدشده همین گروه در دسترس است.",_keyboard())
+        _send(bot,chat_id,"🛡️ <b>میزکار مدیریت گروه | پنل مدیریت گروه MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\nاین بخش برای مالک و مدیران تأییدشده همین گروه در دسترس است.",_keyboard())
     elif text in ("آمار گروه","آمار گپ","/gstats"):
         _send(bot,chat_id,_stats(chat_id))
     elif text in ("پین","سنجاق","/pin"):
