@@ -1205,7 +1205,7 @@ def handle_panel_callback(bot, callback):
         rows += PANEL_BACK_KEYBOARD["inline_keyboard"]
         show("🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n\n" + board_games_menu() + "\n\n" + battleship_menu() + "\n\n" + chess_menu() + "\n\n" + extended_games_menu() + "\n\n💣 میدان مین: چالش مهارتی بدون شرط و امتیاز منفی.", {"inline_keyboard": rows}, "HTML")
     elif section == "advanced_games":
-        show(board_games_menu() + "\n\n" + battleship_menu() + "\n\n" + extended_games_menu(), {"inline_keyboard": board_games_keyboard() + battleship_keyboard() + extended_games_keyboard()}, "HTML")
+        show(board_games_menu() + "\n\n" + battleship_menu() + "\n\n" + chess_menu() + "\n\n" + extended_games_menu(), {"inline_keyboard": board_games_keyboard() + battleship_keyboard() + extended_games_keyboard()}, "HTML")
     elif section == "fonts":
         show(
             "مرکز ۲۰۰ سبک نوشتاری\n━━━━━━━━━━━━━━━━━━\n"
@@ -1748,6 +1748,8 @@ def handle_message(bot, message):
                     start_minesweeper_game(bot, synthetic)
                 elif engine == "board":
                     handle_board_games_message(bot, synthetic)
+                elif engine == "chess":
+                    handle_chess_message(bot, synthetic)
                 elif engine == "battleship":
                     handle_battleship_message(bot, synthetic)
                 elif engine == "mafia":
