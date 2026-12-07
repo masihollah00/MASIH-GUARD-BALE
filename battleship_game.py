@@ -237,8 +237,8 @@ def handle_callback(bot, callback):
         d["turn"] = 1 - d["turn"]
     _save(gid, chat, "active", d)
     note = "💥 اصابت موفق! یک نوبت دیگر داری." if hit else "🌊 شلیک به آب خورد؛ نوبت به فرمانده بعدی رسید."
-    next_target = str(d["players"][1 - d["turn"]]["id"])
-    _send(bot, chat, note + "\n" + _status({"data": d}) + "\n\nمختصات را انتخاب کن.", _board(d, next_target))
+    next_shooter = str(d["players"][d["turn"]]["id"])
+    _send(bot, chat, note + "\n" + _status({"data": d}) + "\n\nمختصات را انتخاب کن.", _board(d, next_shooter, gid))
     return True
 
 
