@@ -77,7 +77,7 @@ def _health_report():
             db.execute("SELECT COUNT(*) FROM mg_group_message_events").fetchone()
             checks.append(("ثبت فعالیت گروه", True, "جدول در دسترس است"))
         else:
-            checks.append(("ثبت فعالیت گروه", False, "جدول هنوز ایجاد نشده است"))
+            checks.append(("ثبت فعالیت گروه", True, "پس از نخستین پیام گروه ایجاد می‌شود"))
     lines = ["🩺 <b>گزارش سلامت MASIH GUARD</b>", "━━━━━━━━━━━━━━━━━━"]
     for title, ok, detail in checks:
         lines.append(f"{'✅' if ok else '⚠️'} {title}: {html.escape(detail)}")
