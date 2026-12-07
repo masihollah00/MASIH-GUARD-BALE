@@ -136,7 +136,8 @@ def start_game(bot, message):
     from extended_games import _active as extended_active
     from advanced_board_games import _active as board_active
     from battleship_game import _active as battleship_active
-    if base_active(chat_id) or extended_active(chat_id) or board_active(chat_id) or battleship_active(chat_id):
+    from mafia_engine import _active_for_chat as mafia_active
+    if base_active(chat_id) or extended_active(chat_id) or board_active(chat_id) or battleship_active(chat_id) or mafia_active(chat_id):
         _send(bot, chat_id, "⚠️ ابتدا بازی فعال گروه را تمام کنید.")
         return True
     gid = uuid.uuid4().hex[:10]
