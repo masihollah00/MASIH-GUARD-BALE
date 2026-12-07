@@ -62,6 +62,7 @@ from origin_registry import init_origin_registry, handle_origin_message
 from guide_membership import require_guide_membership, handle_join_callback
 from maintenance_service import run_database_maintenance
 from instance_lock import acquire_instance_lock, release_instance_lock
+from incident_service import record_incident
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1970,10 +1971,10 @@ def handle_message(bot, message):
     try:
         if handle_admin_center_message(bot, message, ask_ai if AI_API_KEY else None):
             return
-    except Exception:
-        log.exception("Admin center command failed")
+    except Exception as exc:
+        incident_id = record_incident("admin_center", exc, chat_id=chat_id, actor_id=uid)
         try:
-            bot.send_message(chat_id, "⚠️ عملیات مرکز مدیریتی انجام نشد؛ جزئیات خطا در گزارش سرور ثبت شد.")
+            bot.send_message(chat_id, f"⚠️ عملیات مرکز مدیریتی انجام نشد. شناسه پیگیری: <code>{incident_id}</code>", parse_mode="HTML")
         except Exception:
             pass
         return
@@ -2716,8 +2717,8 @@ def main():
                 if message:
                     try:
                         handle_message(bot, message)
-                    except Exception:
-                        log.exception("Message handler failed")
+                    except Exception as exc:
+                        record_incident("message_dispatch", exc, chat_id=(message.get("chat") or {}).get("id"), actor_id=(message.get("from") or {}).get("id"))
                 # The update cursor was advanced before dispatch so callback
                 # "continue" branches cannot cause the same update to replay.
             try:
@@ -2731,12 +2732,13 @@ def main():
         except KeyboardInterrupt:
             SHUTDOWN_REQUESTED = True
         except Exception as exc:
+            incident_id = record_incident("polling_loop", exc)
             safe_error = str(exc).replace(TOKEN, "[REDACTED]") if TOKEN else str(exc)
-            HEALTH_STATE["last_error"] = safe_error[:300]
+            HEALTH_STATE["last_error"] = f"{incident_id}: {safe_error[:250]}"
             if "terminated by other getupdates request" in safe_error.casefold():
-                log.error("Polling conflict: another process is using this Bale token. Stop the duplicate deployment.")
+                log.error("Polling conflict (incident %s): another process is using this Bale token. Stop the duplicate deployment.", incident_id)
             else:
-                log.error("Polling error: %s; retrying in %s seconds", safe_error[:300], retry_delay)
+                log.error("Polling error (incident %s): %s; retrying in %s seconds", incident_id, safe_error[:250], retry_delay)
             if not SHUTDOWN_REQUESTED:
                 time.sleep(retry_delay)
             retry_delay = min(60, retry_delay * 2)
