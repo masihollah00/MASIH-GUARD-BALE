@@ -436,6 +436,12 @@ def _render_start_message(sender, until=None, template_override=None):
     last = str(sender.get("last_name") or "")
     full_name = " ".join(x for x in (first, last) if x).strip()
     username = str(sender.get("username") or "").strip()
+    is_creator = bool(
+        (OWNER_ID and str(sender.get("id") or "") == str(OWNER_ID))
+        or (OWNER_USERNAME and username.lstrip("@").casefold() == str(OWNER_USERNAME).lstrip("@").casefold())
+    )
+    if is_creator:
+        full_name = "سازنده جون"
     access = (f"فعال تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}" if until else "دسترسی مالک اصلی: فعال")
     values = {
         "name": html.escape(full_name),
