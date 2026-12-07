@@ -71,14 +71,8 @@ def games_menu():
 
 
 def games_keyboard():
-    return [
-        [_btn("⭕ دوز دونفره", "gm:start:tic"), _btn("🟡 چهار در یک ردیف", "gm:start:four")],
-        [_btn("🔢 حدس عدد", "gm:start:number")],
-        [_btn("🔤 حدس واژه", "gm:start:word"), _btn("🧠 مسابقه", "gm:start:quiz")],
-        [_btn("🔗 زنجیره کلمات", "gm:start:chain"), _btn("🎲 تاس", "gm:start:dice")],
-        [_btn("🛑 لغو بازی فعال", "gm:cancel")],
-        [_btn("🔙 بازگشت به پنل", "mg:home")],
-    ]
+    # Basic tic-tac-toe, dice and guessing games are retired from the public menu.
+    return []
 
 
 def _four_keyboard(gid, board):
@@ -106,6 +100,12 @@ def start_game(bot, message):
         return True
     triggers=("دوز","/دوز","/tic","چهار در یک ردیف","چهاردر یک ردیف","/four","حدس عدد","/حدس","/guess","حدس کلمه","/حدسکلمه","/word",
               "مسابقه","اطلاعات عمومی","/quiz","تاس","/تاس","/dice","زنجیره کلمات","/wordchain","لغو بازی")
+    retired = {"دوز", "/دوز", "/tic", "چهار در یک ردیف", "چهاردر یک ردیف", "/four",
+               "حدس عدد", "/حدس", "/guess", "حدس کلمه", "/حدسکلمه", "/word",
+               "تاس", "/تاس", "/dice"}
+    if text in retired:
+        _send(bot, chat_id, "این بازی ساده از فهرست خارج شده است؛ از بخش بازی‌ها، لودو یا مار و پله را انتخاب کن.")
+        return True
     if text in triggers or _active(chat_id):
         from moderation_service import ensure_group_trial
         if not ensure_group_trial(bot, message):
