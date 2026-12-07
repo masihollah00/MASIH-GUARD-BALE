@@ -53,6 +53,18 @@ def _ensure():
         return
     with connect() as db:
         db.executescript("""
+        CREATE TABLE IF NOT EXISTS mg_group_members(
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL, first_name TEXT NOT NULL DEFAULT '',
+            username TEXT NOT NULL DEFAULT '', joined_at TEXT, last_seen TEXT NOT NULL,
+            message_count INTEGER NOT NULL DEFAULT 0, last_xp_at TEXT,
+            PRIMARY KEY(chat_id,user_id)
+        );
+        CREATE TABLE IF NOT EXISTS mgx_review_queue(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
+            reporter_id TEXT NOT NULL, body TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL,
+            reviewed_by TEXT, reviewed_at TEXT
+        );
         CREATE TABLE IF NOT EXISTS mgp_approvals(
             id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
             requested_by TEXT NOT NULL, description TEXT NOT NULL,
