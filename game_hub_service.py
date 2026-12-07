@@ -88,7 +88,37 @@ def record_match(match_id, game, chat_id, players, winner_ids=None, draw=False):
                  int(field == "draws"), int(field == "losses"), points, time.time(), rating_delta))
     return True
 
-def leaderboard_text(limit=10):
+def leaderboard_text(limit=10, game=None):
+    if game:
+        if game not in GAME_LABELS:
+            return "🎮 نام بازی شناخته نشد."
+        with _db() as con:
+            matches = con.execute(
+                "SELECT players_json,winners_json,is_draw FROM mg_game_matches WHERE game=? ORDER BY created_at DESC",
+                (game,)).fetchall()
+        scores = {}
+        for match in matches:
+            players = json.loads(match["players_json"])
+            winners = set(json.loads(match["winners_json"]))
+            for player in players:
+                uid = str(player["id"])
+                item = scores.setdefault(uid, {"name": player["name"], "played": 0, "wins": 0, "draws": 0, "losses": 0, "points": 0})
+                item["played"] += 1
+                if match["is_draw"]:
+                    item["draws"] += 1
+                    item["points"] += 1
+                elif uid in winners:
+                    item["wins"] += 1
+                    item["points"] += 3
+                else:
+                    item["losses"] += 1
+        ordered = sorted(scores.values(), key=lambda x: (x["points"], x["wins"], -x["losses"]), reverse=True)[:max(1, min(int(limit), 20))]
+        if not ordered:
+            return f"🏆 هنوز نتیجه‌ای برای {GAME_LABELS[game]} ثبت نشده است."
+        lines = [f"🏆 <b>رتبه‌بندی {GAME_LABELS[game]}</b>", "━━━━━━━━━━━━━━━━━━"]
+        for i, row in enumerate(ordered, 1):
+            lines.append(f"{i}. <b>{_esc(row['name'])}</b> — {row['points']} امتیاز | برد {row['wins']} | بازی {row['played']}")
+        return "\n".join(lines)
     with _db() as con:
         rows = con.execute("""SELECT display_name,rating,played,wins,points
             FROM mg_game_player_stats ORDER BY rating DESC,wins DESC,points DESC,played ASC LIMIT ?""",
@@ -135,7 +165,16 @@ def handle_message(bot, message):
     if lowered in {"رتبه بازی", "رتبه‌بندی بازی", "لیدربورد بازی", "قهرمانان بازی"}:
         bot.send_message((message.get("chat") or {}).get("id"), leaderboard_text(), parse_mode="HTML")
         return True
-    if lowered in {"آمار بازی", "پروفایل بازی", "سابقه بازی"}:
+    if lowered.startswith("رتبه بازی "):
+        requested = lowered[len("رتبه بازی "):].strip()
+        aliases = {"شطرنج":"chess", "نبرد دریایی":"battleship", "لودو":"ludo", "مار و پله":"snakes", "حکم":"hokm", "مافیا":"mafia", "پانتومیم":"panto", "اسم و فامیل":"family", "اسم‌وفامیل":"family", "نقاشی":"draw"}
+        key = aliases.get(requested)
+        if not key:
+            bot.send_message((message.get("chat") or {}).get("id"), "نام بازی را از فهرست بازی‌های ربات انتخاب کن.")
+        else:
+            bot.send_message((message.get("chat") or {}).get("id"), leaderboard_text(game=key), parse_mode="HTML")
+        return True
+    if lowered in {"آمار بازی", "پروفایل بازی", "سابقه بازی", "تاریخچه بازی"}:
         bot.send_message((message.get("chat") or {}).get("id"), profile_text(uid), parse_mode="HTML")
         return True
     return False
