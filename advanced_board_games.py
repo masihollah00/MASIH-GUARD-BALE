@@ -208,7 +208,8 @@ def handle_callback(bot, callback):
     if not game or str(game["chat_id"]) != str(chat):
         _send(bot, chat, "این اتاق بازی پیدا نشد یا دیگر فعال نیست.")
         return True
-    if time.time() - float(game.get("updated") or 0) > 6 * 60 * 60:
+    updated_at = game.get("updated")
+    if updated_at is not None and time.time() - float(updated_at) > 6 * 60 * 60:
         _save(gid, chat, game["kind"], "expired", game["data"])
         _send(bot, chat, "⏳ زمان این اتاق به پایان رسیده است؛ یک بازی تازه بسازید.")
         return True
