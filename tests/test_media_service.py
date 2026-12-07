@@ -42,14 +42,18 @@ class MediaQueueTests(unittest.TestCase):
         self.assertTrue(media_service.handle_callback(self.bot,callback))
         self.assertEqual(self.bot.audio[0][1],"audio-file")
 
-    def test_video_is_queued_as_video(self):
+    def test_video_is_ignored_without_group_message(self):
         message={"chat":{"id":-3003,"type":"supergroup"},
                  "video":{"file_id":"video-file","file_name":"clip.mp4"}}
-        with patch("vision_moderation.inspect_message",return_value=False):
-            self.assertTrue(media_service.handle_message(self.bot,message))
-        callback={"data":"md:play","id":"cb","message":{"chat":{"id":-3003,"type":"supergroup"}}}
-        media_service.handle_callback(self.bot,callback)
-        self.assertEqual(self.bot.video[0][1],"video-file")
+        self.assertFalse(media_service.handle_message(self.bot,message))
+        self.assertEqual(self.bot.sent,[])
+        self.assertEqual(self.bot.video,[])
+
+    def test_animation_gif_is_ignored_silently(self):
+        message={"chat":{"id":-3003,"type":"supergroup"},
+                 "animation":{"file_id":"gif-file","mime_type":"video/mp4"}}
+        self.assertFalse(media_service.handle_message(self.bot,message))
+        self.assertEqual(self.bot.sent,[])
 
 
 if __name__=="__main__":
