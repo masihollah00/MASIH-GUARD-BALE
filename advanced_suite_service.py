@@ -129,7 +129,7 @@ def _need_admin(bot, message):
     if not chat:
         _send(bot, (message.get("chat") or {}).get("id"), "این فرمان باید داخل گروه اجرا شود.")
         return None
-    if not _admin(bot, chat.get("id"), sender.get("id")):
+    if not (_owner(sender) or _admin(bot, chat.get("id"), sender.get("id"))):
         _send(bot, chat["id"], "⛔ فقط مدیر تأییدشده همین گروه می‌تواند این عملیات را انجام دهد.")
         return None
     return chat
@@ -574,12 +574,6 @@ def handle_advanced_suite_message(bot, message):
         _audit(chat["id"], sender.get("id"), "review_reported", "case=%s" % cur.lastrowid)
         _send(bot, chat["id"], "📝 گزارش شما برای بررسی مدیران ثبت شد. شماره پرونده: <code>#%s</code>" % cur.lastrowid)
         return True
-        try:
-            return _group_command(bot, message, text)
-        except Exception:
-            log.exception("Review report creation failed")
-            _send(bot, chat["id"], "ثبت گزارش انجام نشد.")
-            return True
 
     # Trigger exact configured keyword replies without interpreting arbitrary text as commands.
     rules = _settings(chat["id"]).get("mgx_automations", [])
