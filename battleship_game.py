@@ -78,9 +78,11 @@ def _fleet():
 
 
 def menu():
-    return ("🚢 <b>نبرد دریایی دونفره</b>\n"
-            "ناوگان پنهان، صفحه ۵×۵، شلیک مختصاتی، ثبت اصابت و خطا، "
-            "نوبت اضافه با اصابت و پایان با نابودی ناوگان حریف؛ بدون شرط‌بندی.")
+    return ("🚢 <b>نبرد دریایی | رقابت دونفره</b>\n"
+            "━━━━━━━━━━━━━━━━━━━━\n"
+            "ناوگان خود را پنهان کنید و با انتخاب مختصات، موقعیت ناوگان حریف را کشف کنید. "
+            "سامانه اصابت‌ها، خطاها و نوبت هر فرمانده را ثبت می‌کند.\n"
+            "<i>این بازی صرفاً رقابتی و سرگرمی است و هیچ شرط‌بندی یا جایزه مالی ندارد.</i>")
 
 
 def keyboard():
@@ -92,13 +94,13 @@ def start_game(bot, message):
     actor = message.get("from") or message.get("from_user") or {}
     chat_id, uid = chat.get("id"), str(actor.get("id", ""))
     if chat.get("type") not in ("group", "supergroup") or not uid:
-        _send(bot, chat_id, "این بازی را از داخل گروه اجرا کنید.")
+        _send(bot, chat_id, "🚢 نبرد دریایی فقط در گروه قابل اجراست. لطفاً از داخل گروه موردنظر اتاق بازی را ایجاد کنید.")
         return True
     from moderation_service import ensure_group_trial
     if not ensure_group_trial(bot, message):
         return True
     if _active(chat_id):
-        _send(bot, chat_id, "⚠️ یک بازی دریایی در این گروه فعال است؛ ابتدا همان را تمام کنید.")
+        _send(bot, chat_id, "⚠️ یک اتاق نبرد دریایی در این گروه فعال است. ابتدا همان رقابت را به پایان برسانید یا لغو کنید.")
         return True
     from games import _active as base_active
     from extended_games import _active as extended_active
@@ -170,7 +172,7 @@ def handle_callback(bot, callback):
     gid = parts[2]
     game = _get(gid)
     if not game or str(game["chat_id"]) != str(chat):
-        _send(bot, chat, "این اتاق پیدا نشد یا منقضی شده است.")
+        _send(bot, chat, "اتاق نبرد پیدا نشد یا مهلت اعتبار آن به پایان رسیده است. لطفاً اتاق تازه‌ای ایجاد کنید.")
         return True
     if time.time() - float(game["updated"]) > 6 * 60 * 60:
         _save(gid, chat, "expired", game["data"])
@@ -184,7 +186,7 @@ def handle_callback(bot, callback):
         if any(str(p["id"]) == uid for p in d["players"]):
             return True
         if len(d["players"]) >= 2:
-            _send(bot, chat, "ظرفیت این اتاق تکمیل شده است.")
+            _send(bot, chat, "ظرفیت این اتاق تکمیل شده است و امکان پذیرش بازیکن دیگری وجود ندارد.")
             return True
         d["players"].append({"id": uid, "name": str(actor.get("first_name") or "فرمانده")[:32]})
         _save(gid, chat, "lobby", d)
@@ -192,10 +194,10 @@ def handle_callback(bot, callback):
         return True
     if action == "begin" and game["state"] == "lobby":
         if uid != str(d["creator"]):
-            _send(bot, chat, "فقط سازنده اتاق می‌تواند نبرد را آغاز کند.")
+            _send(bot, chat, "⛔ آغاز نبرد فقط در اختیار سازنده اتاق است.")
             return True
         if len(d["players"]) != 2:
-            _send(bot, chat, "برای آغاز نبرد دقیقاً دو فرمانده لازم است.")
+            _send(bot, chat, "برای آغاز نبرد، حضور دقیقاً دو فرمانده در اتاق ضروری است.")
             return True
         for p in d["players"]:
             pid = str(p["id"])
