@@ -1,9 +1,11 @@
 """Premium operations: monthly group league, safe moderation presets and owner health checks."""
 import html
 import sqlite3
+import shutil
 from datetime import datetime, timedelta, timezone
 
-from config import OWNER_ID, OWNER_USERNAME
+from config import OWNER_ID, OWNER_USERNAME, DB_PATH
+from maintenance_service import get_backup_status
 from database import connect, get_group_settings, set_group_settings, log_action
 from moderation_service import is_group_admin
 from moderation_rules import DEFAULTS, RULES, normalize
@@ -78,6 +80,18 @@ def _health_report():
             checks.append(("ثبت فعالیت گروه", True, "جدول در دسترس است"))
         else:
             checks.append(("ثبت فعالیت گروه", True, "پس از نخستین پیام گروه ایجاد می‌شود"))
+    backup = get_backup_status()
+    backup_ok = bool(backup.get("count") and backup.get("latest"))
+    checks.append((
+        "پشتیبان روزانه پایگاه داده", backup_ok,
+        ("آخرین نسخه: " + str(backup.get("latest")) + " | تعداد نسخه‌ها: " + str(backup.get("count")))
+        if backup_ok else "هنوز نسخه پشتیبان معتبر ثبت نشده است",
+    ))
+    disk = shutil.disk_usage(DB_PATH.parent)
+    free_mb = disk.free // (1024 * 1024)
+    checks.append(("فضای آزاد دیسک", free_mb >= 150, f"{free_mb} مگابایت آزاد"))
+    db_size = DB_PATH.stat().st_size if DB_PATH.exists() else 0
+    checks.append(("حجم پایگاه داده", True, f"{db_size // 1024} کیلوبایت"))
     lines = ["🩺 <b>گزارش سلامت MASIH GUARD</b>", "━━━━━━━━━━━━━━━━━━"]
     for title, ok, detail in checks:
         lines.append(f"{'✅' if ok else '⚠️'} {title}: {html.escape(detail)}")
