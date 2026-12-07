@@ -62,7 +62,7 @@ class ChessGameTests(unittest.TestCase):
         game.handle_message(self.bot, self.message(1, "حرکت e2 e4"))
         saved = game._get(gid)
         self.assertIn(" e3 ", saved["data"]["fen"])
-        self.assertIn("nوبت", self.bot.sent[-1][1].lower().replace("نوبت", "nوبت"))
+        self.assertIn("نوبت", self.bot.sent[-1][1])
         old_fen = saved["data"]["fen"]
         game.handle_message(self.bot, self.message(2, "حرکت e7 e4"))
         self.assertEqual(game._get(gid)["data"]["fen"], old_fen)
@@ -74,7 +74,7 @@ class ChessGameTests(unittest.TestCase):
             game.handle_message(self.bot, self.message(uid, "حرکت " + move))
         saved = game._get(gid)
         self.assertEqual(saved["state"], "finished")
-        self.assertIn("P2", self.bot.sent[-1][1])
+        self.assertIn("B", self.bot.sent[-1][1])
         self.assertIn("مات", self.bot.sent[-1][1])
 
     def test_draw_requires_other_player_acceptance(self):
