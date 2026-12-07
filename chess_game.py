@@ -293,7 +293,7 @@ def handle_message(bot, message):
         _send(bot, chat.get("id"), "مختصات حرکت معتبر نیست.")
         return True
     if move not in board.legal_moves:
-        _send(bot, chat.get("id"), "❌ حرکت انتخاب‌شده با قوانین شطرنج سازگار نیست. لطفاً حرکت قانونی دیگری انتخاب کنید.")
+        _send(bot, chat.get("id"), "❌ این حرکت طبق قوانین شطرنج مجاز نیست. لطفاً حرکت قانونی دیگری انتخاب کنید.")
         return True
     san = board.san(move)
     board.push(move)
