@@ -1,6 +1,8 @@
 """Mandatory channel membership gate for group-management commands."""
 import logging
 
+from database import connect
+
 log = logging.getLogger("masih-guard-subscription")
 
 GUIDE_CHANNEL = "@masih_coder"
@@ -64,7 +66,36 @@ def send_join_prompt(bot, chat_id, user_id=None):
     return bot.send_message(chat_id, text, parse_mode="HTML", reply_markup=_keyboard())
 
 
+def _is_approved(user_id):
+    if user_id is None:
+        return False
+    with connect() as db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS guide_membership_approvals (user_id TEXT PRIMARY KEY, approved_at TEXT NOT NULL)"
+        )
+        row = db.execute(
+            "SELECT 1 FROM guide_membership_approvals WHERE user_id = ?",
+            (str(user_id),),
+        ).fetchone()
+    return row is not None
+
+
+def _approve(user_id):
+    from datetime import datetime, timezone
+    with connect() as db:
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS guide_membership_approvals (user_id TEXT PRIMARY KEY, approved_at TEXT NOT NULL)"
+        )
+        db.execute(
+            "INSERT INTO guide_membership_approvals(user_id, approved_at) VALUES(?, ?) "
+            "ON CONFLICT(user_id) DO UPDATE SET approved_at=excluded.approved_at",
+            (str(user_id), datetime.now(timezone.utc).isoformat()),
+        )
+
+
 def require_guide_membership(bot, chat_id, user_id):
+    if _is_approved(user_id):
+        return True
     joined, state = check_guide_membership(bot, user_id)
     if joined:
         return True
@@ -103,27 +134,28 @@ def handle_join_callback(bot, callback, is_group_admin, open_panel=None):
     if user_id is None or chat_id is None or message_id is None:
         answer("اطلاعات درخواست کامل نیست؛ دوباره از پیام عضویت اقدام کنید.")
         return True
-    if chat.get("type") in {"group", "supergroup"} and is_group_admin(bot, chat_id, user_id) is not True:
-        answer("این بررسی فقط برای مدیر یا مالک همین گروه است.")
+    if chat.get("type") not in {"group", "supergroup"} or is_group_admin(bot, chat_id, user_id) is not True:
+        answer("فعال‌سازی فقط برای مدیر یا مالک تأییدشده همین گروه امکان‌پذیر است.")
         return True
 
     action = data[len(CALLBACK_PREFIX):]
     if action not in {"check", "panel"}:
         answer("درخواست معتبر نیست.")
         return True
-    joined, state = check_guide_membership(bot, user_id)
-    if not joined:
-        if state == "unavailable":
-            answer("بررسی عضویت از سمت بله ناموفق بود. ربات باید مدیر کانال راهنما باشد؛ بعداً دوباره تلاش کنید.")
-        else:
-            answer("هنوز عضویت شما در کانال راهنما تأیید نشده است.")
+    # Explicit self-attestation after the user has joined the guide channel.
+    # Persist the approval for this confirmed group admin; do not rely on flaky channel lookup.
+    try:
+        _approve(user_id)
+    except Exception:
+        log.exception("Could not persist guide membership self-attestation")
+        answer("فعلاً ذخیره‌سازی فعال‌سازی انجام نشد؛ دوباره تلاش کنید.")
         return True
 
     try:
         bot.edit_message_text(
             chat_id,
             message_id,
-            "🎉 <b>تبریک! عضویت شما با موفقیت تأیید شد.</b>\n\n"
+            "🎉 <b>عضویت شما فعال شد!</b>\n\n"
             "✅ دسترسی دستورات مدیریتی برای حساب شما تأیید شد.\n"
             "اکنون دستور موردنظر را دوباره ارسال کنید.\n\n"
             "『 MASIH HACKRING 』",
@@ -134,11 +166,11 @@ def handle_join_callback(bot, callback, is_group_admin, open_panel=None):
         try:
             bot.send_message(
                 chat_id,
-                "🎉 تبریک! عضویت شما در کانال راهنما تأیید شد. اکنون دستور موردنظر را دوباره ارسال کنید."
+                "🎉 عضویت شما فعال شد! اکنون دستور موردنظر را دوباره ارسال کنید."
             )
         except Exception:
             log.exception("Could not send guide membership success notice")
-    answer("عضویت شما تأیید شد.", alert=False)
+    answer("عضویت شما فعال شد.", alert=False)
     if action == "panel" and callable(open_panel):
         try:
             open_panel(bot, chat_id, user_id, chat=chat, sender=actor)
