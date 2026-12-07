@@ -2605,6 +2605,10 @@ def main():
                 run_due_scheduled_messages(bot)
             except Exception:
                 log.exception("Scheduled message dispatcher failed during poll")
+            try:
+                run_database_maintenance()
+            except Exception:
+                log.exception("Daily database backup maintenance failed")
             HEALTH_STATE["last_poll"] = time.monotonic()
             HEALTH_STATE["last_error"] = ""
             retry_delay = 2
