@@ -116,7 +116,7 @@ def _ludo_controls(game):
     if not moves:
         return [[_btn("⏭️ رد نوبت", f"xbg:skip:{gid}")]]
     return [[_btn(f"مهره {i+1} ({'خانه' if positions[i] < 0 else positions[i]})",
-                  f"xbg:move:{gid}:{i}") for i in moves]
+                  f"xbg:move:{gid}:{i}") for i in moves]]
 
 
 def _render_snakes(game):
