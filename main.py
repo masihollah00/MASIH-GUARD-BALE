@@ -63,6 +63,7 @@ from guide_membership import require_guide_membership, handle_join_callback
 from maintenance_service import run_database_maintenance, get_latest_backup_path
 from instance_lock import acquire_instance_lock, release_instance_lock
 from incident_service import record_incident
+from ai_web_service import answer_question as answer_web_question, AIServiceError
 
 logging.basicConfig(
     level=logging.INFO,
@@ -78,6 +79,7 @@ HEALTH_STATE = {
 }
 SHUTDOWN_REQUESTED = False
 LAST_BACKUP_DELIVERY_DAY = ""
+AI_WEB_RATE_LIMIT = {}
 
 
 def request_shutdown(signum, _frame):
@@ -91,6 +93,23 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
 
     def do_GET(self):
         route = self.path.split("?", 1)[0]
+        if route in ("/ai", "/ai/"):
+            try:
+                app_path = os.path.join(os.path.dirname(__file__), "ai", "index.html")
+                with open(app_path, "rb") as app_file:
+                    body = app_file.read()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-cache")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                self.wfile.write(body)
+            except OSError:
+                self.send_response(503)
+                self.end_headers()
+                self.wfile.write(b"MASIH AI unavailable")
+            return
         if route in ("/miniapp", "/miniapp/"):
             try:
                 app_path = os.path.join(os.path.dirname(__file__), "miniapp", "index.html")
@@ -127,6 +146,51 @@ class HealthHandler(__import__("http.server", fromlist=["BaseHTTPRequestHandler"
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def do_POST(self):
+        route = self.path.split("?", 1)[0]
+        if route != "/api/ai/chat":
+            self.send_response(404)
+            self.end_headers()
+            return
+        client_ip = str(self.client_address[0])
+        now = time.time()
+        bucket = AI_WEB_RATE_LIMIT.setdefault(client_ip, [])
+        bucket[:] = [stamp for stamp in bucket if now - stamp < 60]
+        if len(bucket) >= 10:
+            payload = json.dumps({"error": "تعداد درخواست‌ها زیاد است؛ یک دقیقه دیگر تلاش کن."}, ensure_ascii=False).encode("utf-8")
+            self.send_response(429)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            self.wfile.write(payload)
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+            if length <= 0 or length > 14000:
+                raise ValueError("اندازه درخواست معتبر نیست.")
+            body = json.loads(self.rfile.read(length).decode("utf-8"))
+            answer = answer_web_question(body.get("question", ""))
+            bucket.append(now)
+            payload = json.dumps({"answer": answer}, ensure_ascii=False).encode("utf-8")
+            status = 200
+        except ValueError as exc:
+            payload = json.dumps({"error": str(exc)}, ensure_ascii=False).encode("utf-8")
+            status = 400
+        except AIServiceError as exc:
+            payload = json.dumps({"error": str(exc)}, ensure_ascii=False).encode("utf-8")
+            status = 503
+        except Exception:
+            log.exception("MASIH AI web endpoint failed")
+            payload = json.dumps({"error": "خطای داخلی رخ داد؛ بعداً دوباره تلاش کن."}, ensure_ascii=False).encode("utf-8")
+            status = 500
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(payload)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(payload)
 
     def log_message(self, fmt, *args):
         return
