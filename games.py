@@ -90,6 +90,25 @@ def _four_winner(board, mark):
                 if len(cells)==4 and all(v==mark for v in cells): return True
     return False
 
+def _can_cancel_game(bot, chat_id, sender, data):
+    uid = str((sender or {}).get("id", ""))
+    owners = set()
+    for key in ("creator", "host", "artist"):
+        if data.get(key) is not None:
+            owners.add(str(data[key]))
+    players = data.get("players")
+    if isinstance(players, list) and players:
+        first = players[0]
+        owners.add(str(first.get("id")) if isinstance(first, dict) else str(first))
+    if uid and uid in owners:
+        return True
+    try:
+        from moderation_service import is_group_admin
+        return is_group_admin(bot, chat_id, uid) is True
+    except Exception:
+        return False
+
+
 def start_game(bot, message):
     chat=(message.get("chat") or {})
     sender=(message.get("from") or message.get("from_user") or {})
@@ -178,18 +197,27 @@ def start_game(bot, message):
     if text=="لغو بازی":
         game=_active(chat_id)
         if game:
+            if not _can_cancel_game(bot, chat_id, sender, game["data"]):
+                _send(bot, chat_id, "⛔ فقط سازنده بازی یا مدیر گروه می‌تواند آن را لغو کند.")
+                return True
             _save(game["game_id"],chat_id,game["kind"],"finished",game["data"])
             _send(bot,chat_id,"🛑 بازی پایه لغو شد.")
             return True
         from extended_games import _active as _extended_active, _save as _extended_save
         extended=_extended_active(chat_id)
         if extended:
+            if not _can_cancel_game(bot, chat_id, sender, extended["data"]):
+                _send(bot, chat_id, "⛔ فقط برگزارکننده بازی یا مدیر گروه می‌تواند آن را لغو کند.")
+                return True
             _extended_save(extended["game_id"],chat_id,extended["kind"],"finished",extended["data"])
             _send(bot,chat_id,"🛑 بازی پیشرفته لغو شد.")
             return True
         from advanced_board_games import _active as _board_active, _save as _board_save
         board_game = _board_active(chat_id)
         if board_game:
+            if not _can_cancel_game(bot, chat_id, sender, board_game["data"]):
+                _send(bot, chat_id, "⛔ فقط سازنده بازی یا مدیر گروه می‌تواند آن را لغو کند.")
+                return True
             _board_save(board_game["game_id"], chat_id, board_game["kind"], "finished", board_game["data"])
             _send(bot, chat_id, "🛑 بازی رومیزی لغو شد.")
         else:
