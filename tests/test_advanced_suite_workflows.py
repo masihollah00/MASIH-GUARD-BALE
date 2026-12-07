@@ -39,6 +39,10 @@ class AdvancedSuiteWorkflowTests(unittest.TestCase):
             self.assertFalse(settings["mgx_incident_mode"])
             self.assertFalse(settings["strict_moderation_mode"])
             self.assertEqual(settings["moderation_extra_filters"], {"flood": False, "commands": False})
+            settings["strict_moderation_mode"] = True
+            suite._group_command(bot, message, "بحران خاموش")
+            self.assertTrue(settings["strict_moderation_mode"])
+            self.assertFalse(settings["mgx_incident_mode"])
 
     def test_ticket_body_is_saved_and_open_ticket_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as folder:
