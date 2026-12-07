@@ -49,6 +49,7 @@ from support_service import init_support, handle_support_message, handle_support
 from feature_catalog import free_panel_text, vip_page_text, vip_page_keyboard
 from advanced_group_features import handle_alias_admin_command, handle_vip_analytics_command, run_daily_reports
 from miniapp_service import parse_game_launch
+from game_hub_service import init_game_hub, handle_message as handle_game_hub_message
 from minesweeper_game import handle_callback as handle_minesweeper_callback
 from advanced_board_games import handle_callback as handle_board_games_callback, handle_message as handle_board_games_message, keyboard as board_games_keyboard, menu as board_games_menu
 from battleship_game import handle_callback as handle_battleship_callback, handle_message as handle_battleship_message, keyboard as battleship_keyboard, menu as battleship_menu
@@ -1776,6 +1777,9 @@ def handle_message(bot, message):
     message["text"] = text
     lowered = normalize(text)
     upsert_user(uid, sender.get("username", ""), sender.get("first_name", ""))
+    if handle_game_hub_message(bot, message):
+        log_action(uid, "game_hub_profile", text[:80])
+        return
 
     # Always route an explicit panel request before other group handlers.
     # This keeps the main panel reachable even when group tools also have shortcuts.
@@ -2499,6 +2503,7 @@ def main():
     init_support()
     init_origin_registry()
     init_mafia_db()
+    init_game_hub()
     health_server = start_health_server()
     bot = BaleClient()
     offset = get_poll_offset()
