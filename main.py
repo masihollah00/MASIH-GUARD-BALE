@@ -1198,6 +1198,7 @@ def handle_panel_callback(bot, callback):
         show(body, PANEL_BACK_KEYBOARD, "HTML")
     elif section == "games":
         rows = board_games_keyboard() + extended_games_keyboard()[:-1]
+        rows.append([{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}])
         rows.append([{"text": "💣 میدان مین | بازی فکری", "callback_data": "ms:new"}])
         rows += PANEL_BACK_KEYBOARD["inline_keyboard"]
         show("🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n\n" + board_games_menu() + "\n\n" + extended_games_menu() + "\\n\\n💣 میدان مین: چالش مهارتی بدون شرط و امتیاز منفی.", {"inline_keyboard": rows}, "HTML")
@@ -2350,7 +2351,7 @@ def handle_message(bot, message):
             if not ensure_group_trial(bot, message):
                 return
             from games import games_menu, games_keyboard
-            rows = board_games_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "💣 میدان مین", "callback_data": "ms:new"}]] + [PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+            rows = board_games_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}], [{"text": "💣 میدان مین", "callback_data": "ms:new"}], PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
             bot.send_message(chat_id, games_menu() + "\n\n" + board_games_menu() + "\n\n" + extended_games_menu(),
                              parse_mode="HTML", reply_markup={"inline_keyboard": rows})
             log_action(uid, "open_games_menu", "advanced board games, Hokm and group games panel")
@@ -2432,7 +2433,7 @@ def handle_message(bot, message):
 
     if text.startswith("/games") or text.startswith("/game") or lowered in {"بازی", "بازی ها", "بازی‌ها", "گیم"}:
         from games import games_menu, games_keyboard
-        rows = board_games_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "💣 میدان مین", "callback_data": "ms:new"}], PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+        rows = board_games_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}], [{"text": "💣 میدان مین", "callback_data": "ms:new"}], PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
         bot.send_message(chat_id, games_menu() + "\n\n" + board_games_menu() + "\n\n" + extended_games_menu(), parse_mode="HTML",
                          reply_markup={"inline_keyboard": rows})
         log_action(uid, "open_games_menu", "advanced board games, Hokm and Mafia-compatible game hub")
