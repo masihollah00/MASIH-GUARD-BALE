@@ -128,7 +128,10 @@ def handle_premium_operations_message(bot, message):
         return True
 
     settings = get_group_settings(chat_id)
-    filters = dict(settings.get("moderation_filters") or {})
+    if not isinstance(settings, dict):
+        settings = {}
+    saved_filters = settings.get("moderation_filters")
+    filters = dict(saved_filters) if isinstance(saved_filters, dict) else {}
     profile = PRESETS[preset]
     for key in RULES:
         filters[key] = key in profile["filters"]
