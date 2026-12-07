@@ -165,9 +165,11 @@ PUBLIC_PANEL_KEYBOARD = {
     "one_time_keyboard": False,
 }
 PUBLIC_PANEL_TEXT = (
-    "<b>مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈</b>\n"
+    "<b>🛡️ MASIH GUARD | مرکز خدمات هوشمند گروه</b>\n"
     "━━━━━━━━━━━━━━━━━━━━\n"
-    "به مرکز خدمات ربات خوش آمدید. برای ورود به هر بخش، گزینه موردنظر را انتخاب کنید.\n"
+    "به فضای مدیریت و ابزارهای مسیح گارد خوش آمدید. از گزینه‌های زیر برای مشاهده امکانات، "
+    "مدیریت حساب، راهنمای فرمان‌ها و دریافت پشتیبانی استفاده کنید.\n"
+    "<i>دسترسی هر بخش بر اساس نقش کاربری و مجوزهای معتبر تعیین می‌شود.</i>\n"
     "『 Masih Hackring 』"
 )
 PANEL_INLINE_KEYBOARD = {
@@ -214,16 +216,17 @@ def _panel_role(bot, chat, sender):
 def _panel_home_text(role):
     if role == "group_admin":
         return (
-            "<b>🛡️ MASIH GUARD | پنل اختصاصی مدیر گروه</b>\n"
+            "<b>🛡️ MASIH GUARD | میزکار مدیریت گروه</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
-            "مدیریت همین گروه؛ دسترسی مدیریتی شما تأیید شده است. اجرای هر عملیات به مجوز مربوط برای ربات وابسته است.\n"
+            "دسترسی مدیریتی شما برای این گروه تأیید شده است. از بخش‌های زیر برای پایش وضعیت، تنظیم محافظ‌ها، مدیریت اعضا و بررسی گزارش‌ها استفاده کنید.\n"
+            "<i>هر عملیات فقط در صورت برخورداری ربات از مجوز لازم اجرا خواهد شد.</i>\n"
             "『 Masih Hackring 』"
         )
     if role == "bot_admin":
         return (
-            "<b>🛡️ MASIH GUARD | پنل مدیر ربات</b>\n"
+            "<b>🛡️ MASIH GUARD | میزکار مدیر سامانه</b>\n"
             "━━━━━━━━━━━━━━━━━━━━\n"
-            "ابزارهای مجاز اپراتوری، پشتیبانی و آمار در دسترس است؛ تنظیمات ویژه مالک اصلی نمایش داده نمی‌شود.\n"
+            "ابزارهای مجاز نظارت، رسیدگی به درخواست‌ها و مشاهده آمار در اختیار شماست. بخش‌های محرمانه و تنظیمات مالک اصلی در این سطح دسترسی نمایش داده نمی‌شوند.\n"
             "『 Masih Hackring 』"
         )
     return PUBLIC_PANEL_TEXT
@@ -393,13 +396,15 @@ def _group_vip_text(chat_id):
 
 
 START_MESSAGE_DEFAULT = (
-    "سلام {name} گرامی! 👋\n"
-    "به <b>MASIH GUARD BALE</b> خوش آمدید.\n"
-    "📅 {weekday} | هفته {week} | {date}\n"
-    "⏰ ساعت ورود: {time}\n"
-    "🆔 شناسه: <code>{id}</code>\n"
-    "💎 وضعیت دسترسی: {access}\n\n"
-    "برای مشاهده امکانات، پنل را باز کنید.\n"
+    "درود {name} عزیز؛ به <b>MASIH GUARD</b> خوش آمدید. 👋\n"
+    "━━━━━━━━━━━━━━━━━━━━\n"
+    "🛡️ <b>سامانه هوشمند مدیریت و ایمن‌سازی گروه‌های بله</b>\n"
+    "امکانات مدیریتی، ابزارهای کاربردی و گزارش‌های گروه را از یک مرکز یکپارچه در اختیار دارید.\n\n"
+    "📅 {weekday}، {date}  |  ⏰ {time}\n"
+    "🆔 شناسه کاربری: <code>{id}</code>\n"
+    "💎 وضعیت دسترسی: <b>{access}</b>\n\n"
+    "برای مشاهده قابلیت‌های در دسترس، پنل اصلی را باز کنید. "
+    "اگر مدیر گروه هستید، پنل را از داخل همان گروه فراخوانی کنید.\n"
     "『 Masih Hackring 』"
 )
 
@@ -967,7 +972,7 @@ def handle_panel_callback(bot, callback):
     ):
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "این پنل دیگر معتبر نیست؛ لطفاً دوباره فرمان «پنل» را ارسال کنید.", show_alert=True)
+                bot.answer_callback(callback_id, "اعتبار این پنل پایان یافته است. لطفاً فرمان «پنل» را دوباره ارسال کنید تا نسخه تازه‌ای برای شما ایجاد شود.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -975,7 +980,7 @@ def handle_panel_callback(bot, callback):
     if controller_id is None or str(uid) != str(controller_id):
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "فقط کاربری که این پنل را باز کرده است، مجاز به کنترل آن است.", show_alert=True)
+                bot.answer_callback(callback_id, "این پنل به حساب کاربری دیگری تعلق دارد؛ برای حفظ امنیت، امکان کنترل آن برای شما فعال نیست.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -1037,7 +1042,7 @@ def handle_panel_callback(bot, callback):
     if group_access_denied or owner_access_denied:
         if callback_id:
             try:
-                bot.answer_callback(callback_id, "برای استفاده از این بخش، دسترسی مدیریتی معتبر لازم است.", show_alert=True)
+                bot.answer_callback(callback_id, "دسترسی به این بخش امکان‌پذیر نیست؛ سطح دسترسی مدیر یا مالک برای این عملیات تأیید نشد.", show_alert=True)
             except Exception:
                 pass
         return True
@@ -1856,7 +1861,7 @@ def handle_message(bot, message):
     except Exception:
         log.exception("Public bio/font utility failed")
         try:
-            bot.send_message(chat_id, "⚠️ این درخواست کامل نشد؛ کمی بعد دوباره تلاش کن.")
+            bot.send_message(chat_id, "⚠️ انجام این درخواست با مشکل موقت روبه‌رو شد. لطفاً کمی بعد دوباره تلاش کنید؛ اطلاعات قبلی بدون تغییر باقی مانده‌اند.")
         except Exception:
             pass
         return
@@ -1900,7 +1905,7 @@ def handle_message(bot, message):
         log.exception("Premium operations handler failed")
         try:
             if (message.get("chat") or {}).get("type") in ("group", "supergroup"):
-                bot.send_message(chat_id, "⚠️ این قابلیت موقتاً در دسترس نیست؛ عملیات ذخیره نشد.")
+                bot.send_message(chat_id, "⚠️ این قابلیت موقتاً در دسترس نیست و هیچ تغییری ذخیره نشد. لطفاً پس از چند لحظه دوباره اقدام کنید.")
         except Exception:
             pass
 
@@ -1939,7 +1944,7 @@ def handle_message(bot, message):
     except Exception:
         log.exception("Advanced analytics handler failed")
         try:
-            bot.send_message(chat_id, "⚠️ تحلیل در دسترس نیست؛ اطلاعات قبلی تغییر نکرد و خطا ثبت شد.")
+            bot.send_message(chat_id, "⚠️ گزارش تحلیلی در حال حاضر آماده نیست. داده‌های قبلی تغییری نکرده‌اند و خطای فنی ثبت شده است.")
         except Exception:
             pass
 
@@ -2044,7 +2049,7 @@ def handle_message(bot, message):
             inline_edit = text[len("تغییر متن "):]
         if inline_send is not None or inline_edit is not None or inline_delete or inline_pin or inline_unpin:
             if is_group_admin(bot, chat_id, uid) is not True:
-                bot.send_message(chat_id, "⛔ این عملیات فقط برای مدیر تأییدشده همین گروه است.")
+                bot.send_message(chat_id, "⛔ این عملیات فقط برای مالک یا مدیر تأییدشده همین گروه مجاز است.")
                 return
             if inline_send is not None:
                 if not inline_send.strip():
@@ -2326,7 +2331,7 @@ def handle_message(bot, message):
         return
 
     if text.startswith("/ping"):
-        bot.send_message(chat_id, "🟢 MASIH GUARD فعال است و پیام را دریافت می‌کند.")
+        bot.send_message(chat_id, "🟢 سامانه MASIH GUARD فعال است و ارتباط با ربات برقرار است.")
         return
 
     activation_match = re.fullmatch(r"فعال(?:‌| )سازی\s+(\d{1,5})", text)
@@ -2416,7 +2421,7 @@ def handle_message(bot, message):
             return
         if text.casefold() in {"مینی اپ", "مینی‌اپ", "بازکردن مینی اپ", "مرکز بازی"} or text.startswith("/miniapp"):
             if not MINI_APP_URL:
-                bot.send_message(chat_id, "⚠️ نشانی مینی‌اپ هنوز در تنظیمات هاست ثبت نشده است.")
+                bot.send_message(chat_id, "⚠️ نشانی برنامه همراه در تنظیمات میزبان تعریف نشده است؛ مدیر سامانه باید مقدار MINI_APP_URL را بررسی کند.")
             else:
                 bot.send_message(
                     chat_id,
@@ -2482,7 +2487,7 @@ def handle_message(bot, message):
             except Exception:
                 log.exception("Assistant response delivery failed")
                 try:
-                    bot.send_message(chat_id, "پیامت دریافت شد؛ پاسخ‌گو موقتاً با خطا روبه‌رو شده است. دوباره تلاش کن.")
+                    bot.send_message(chat_id, "پیام شما دریافت شد، اما تولید پاسخ در حال حاضر با اختلال موقت روبه‌روست. لطفاً کمی بعد دوباره تلاش کنید.")
                 except Exception:
                     log.exception("Fallback assistant reply delivery failed")
             return
@@ -2556,7 +2561,7 @@ def handle_message(bot, message):
     # Unknown ordinary chat messages are intentionally ignored. Only known commands respond.
 
     if text.startswith("/"):
-        bot.send_message(chat_id, "این فرمان در نسخه فعلی فعال نیست. برای مشاهده فرمان‌های موجود، «راهنما» را ارسال کنید.")
+        bot.send_message(chat_id, "این فرمان در نسخه فعلی تعریف نشده است. برای مشاهده فهرست فرمان‌های پشتیبانی‌شده، عبارت «راهنما» را ارسال کنید.")
 
 
 def main():
