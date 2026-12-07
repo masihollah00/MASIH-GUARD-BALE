@@ -98,6 +98,30 @@ def _admin(bot, chat_id, uid):
         return False
 
 
+def _notify(chat_id, body):
+    with connect() as db:
+        db.execute(
+            "INSERT INTO mg_group_notifications(chat_id,body,created_at) VALUES(?,?,?)",
+            (str(chat_id), str(body)[:500], _now()),
+        )
+
+
+def _feature_key(text):
+    if text.startswith(("داشبورد سازمانی گروه", "گزارش رشد گروه", "آمار قابلیت‌ها")):
+        return "analytics"
+    if text.startswith(("ثبت پرسش ", "پرسش ")):
+        return "faq"
+    if text.startswith(("ثبت قانون ", "حذف قوانین خودکار")):
+        return "rules"
+    if text.startswith(("زمان‌بندی پیام ", "فهرست پیام‌های زمان‌بندی‌شده")):
+        return "schedule"
+    if text.startswith(("ثبت پرونده ", "پرونده‌های گروه")):
+        return "cases"
+    if text.startswith("تنظیم برند گروه "):
+        return "branding"
+    return ""
+
+
 def _save_version(chat_id, actor_id):
     snapshot = get_group_settings(chat_id)
     if not isinstance(snapshot, dict):
@@ -110,6 +134,9 @@ def _save_version(chat_id, actor_id):
 
 
 def _group_dashboard(chat_id, title):
+    settings = get_group_settings(chat_id)
+    if isinstance(settings, dict):
+        title = settings.get("custom_group_brand") or title
     with connect() as db:
         members = db.execute(
             "SELECT COUNT(*) n,COALESCE(SUM(message_count),0) msgs FROM mg_group_members WHERE chat_id=?",
@@ -324,6 +351,14 @@ def handle_enterprise_message(bot, message):
         _send(bot, chat_id, "⛔ این ابزار فقط برای مدیر تأییدشده همین گروه فعال است.")
         return True
 
+    feature_key = _feature_key(text)
+    if feature_key:
+        cfg = get_group_settings(chat_id)
+        flags = cfg.get("enterprise_feature_flags", {}) if isinstance(cfg, dict) else {}
+        if isinstance(flags, dict) and flags.get(feature_key) is False:
+            _send(bot, chat_id, "⛔ قابلیت «{}» در تنظیمات این گروه غیرفعال است.".format(feature_key))
+            return True
+
     if is_auto_faq and not _admin(bot, chat_id, uid):
         query = text[len("پرسش "):].strip().casefold()
         with connect() as db:
@@ -401,6 +436,7 @@ def handle_enterprise_message(bot, message):
             return True
         with connect() as db:
             db.execute("INSERT INTO mg_group_schedules(chat_id,creator_id,body,due_at,created_at) VALUES(?,?,?,?,?)", (str(chat_id), str(uid), body, due.isoformat(), _now()))
+        _notify(chat_id, "پیام جدید برای زمان‌بندی ثبت شد.")
         _send(bot, chat_id, "✅ پیام زمان‌بندی شد. زمان بر اساس UTC است؛ ارسال در اولین نوبت اجرای زمان‌بند پس از موعد انجام می‌شود.")
         return True
     if text == "فهرست پیام‌های زمان‌بندی‌شده":
@@ -416,6 +452,7 @@ def handle_enterprise_message(bot, message):
         with connect() as db:
             cur = db.execute("INSERT INTO mg_group_cases(chat_id,actor_id,body,created_at) VALUES(?,?,?,?)", (str(chat_id), str(uid), body, _now()))
             case_id = cur.lastrowid
+        _notify(chat_id, "پرونده مدیریتی جدید ثبت شد.")
         _send(bot, chat_id, "📁 پرونده مدیریتی #{} ثبت شد.".format(case_id))
         return True
     if text == "پرونده‌های گروه":
