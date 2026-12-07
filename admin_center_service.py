@@ -9,6 +9,7 @@ from config import OWNER_ID, OWNER_USERNAME
 from database import connect, get_group_settings, set_group_settings, log_action
 from moderation_service import is_group_admin
 from database_transfer_service import create_database_snapshot, restore_database_snapshot_bytes
+from incident_service import recent_incidents
 
 log = logging.getLogger("masih-guard-admin-center")
 GROUP_TYPES = ("group", "supergroup")
@@ -244,6 +245,13 @@ def handle_admin_center_message(bot, message, ai_callback=None):
                     os.unlink(snapshot)
                 except OSError:
                     pass
+        return True
+    if chat.get("type") == "private" and normalized == "خطاهای اخیر سامانه":
+        if not _is_owner(actor):
+            _send(bot, chat_id, "⛔ مشاهده رخدادهای فنی فقط برای مالک اصلی سامانه مجاز است.")
+            return True
+        _send(bot, chat_id, recent_incidents(), parse_mode="HTML")
+        log_action(uid, "system_incidents_viewed", "owner opened incident report")
         return True
     if chat.get("type") == "private" and normalized in {"مرکز گروه‌ها", "گروه‌های من"}:
         if not _is_owner(actor):
