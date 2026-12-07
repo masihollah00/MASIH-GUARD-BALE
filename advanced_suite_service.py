@@ -206,6 +206,11 @@ def _dispatch_ticket(bot, chat_id, uid, text):
             (str(uid), subject, "", _iso(), _iso()),
         )
     _send(bot, chat_id, "✅ تیکت شما با شماره <code>#%s</code> ثبت شد. پاسخ از همین گفت‌وگو پیگیری می‌شود." % cur.lastrowid)
+    if OWNER_ID:
+        try:
+            _send(bot, OWNER_ID, "🎧 <b>تیکت تازه MASIH GUARD</b>\\nشماره: <code>#%s</code>\\nکاربر: <code>%s</code>\\nموضوع: %s" % (cur.lastrowid, _esc(uid, 40), _esc(subject, 100)))
+        except Exception:
+            log.info("Could not notify owner about new ticket")
     return True
 
 
@@ -227,8 +232,11 @@ def _group_command(bot, message, text):
     uid = sender.get("id")
     title = str(chat.get("title") or "گروه")
 
-    if (text == "تیکت‌ها" or text.startswith("تیکت پاسخ ")) and not _owner(sender):
-        _send(bot, chat_id, "⛔ مشاهده و پاسخ به تیکت‌های خصوصی فقط برای مالک اصلی ربات مجاز است.")
+    if text == "تیکت‌ها":
+        _send(bot, chat_id, "برای حفظ حریم خصوصی، فهرست تیکت‌ها فقط در گفت‌وگوی خصوصی مالک نمایش داده می‌شود.")
+        return True
+    if text.startswith("تیکت پاسخ ") and not _owner(sender):
+        _send(bot, chat_id, "⛔ پاسخ به تیکت فقط برای مالک اصلی ربات مجاز است.")
         return True
 
     if text in ("بحران", "بحران روشن"):
@@ -408,7 +416,8 @@ def _group_command(bot, message, text):
         with connect() as db:
             mission = db.execute("SELECT goal FROM mg_group_missions WHERE chat_id=?", (chat_id,)).fetchone()
         if mission:
-            current_total = sum(int(item["message_count"] or 0) for item in row)
+            with connect() as db:
+                current_total = int(db.execute("SELECT COALESCE(SUM(message_count),0) FROM mg_group_members WHERE chat_id=?", (chat_id,)).fetchone()[0] or 0)
             goal = int(mission["goal"])
             progress = min(100, int(current_total * 100 / max(1, goal)))
             lines.append("🎯 مأموریت جاری: %s پیام | پیشرفت ثبت‌شده: %s%%" % (goal, progress))
