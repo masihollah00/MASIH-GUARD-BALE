@@ -87,6 +87,10 @@ def keyboard():
     ]
 
 
+def _global_track(player_index, progress):
+    return (player_index * 13 + progress) % 52
+
+
 def _render_ludo(game):
     d = game["data"]
     lines = ["🎲 <b>وضعیت لودو</b>"]
@@ -255,6 +259,17 @@ def handle_callback(bot, callback):
         d["rolled"] = roll
         d["last_roll"] = roll
         if game["kind"] == "ludo":
+            if roll == 6:
+                d["six_streak"] = int(d.get("six_streak", 0)) + 1
+            else:
+                d["six_streak"] = 0
+            if d["six_streak"] >= 3:
+                d["six_streak"] = 0
+                d["rolled"] = None
+                d["turn"] = (d["turn"] + 1) % len(d["players"])
+                _save(gid, chat, game["kind"], "active", d)
+                _send(bot, chat, "⛔ سه بار پیاپی ۶ آمد؛ نوبت از دست رفت.\\n" + _render_ludo(game) + "\\n\\n" + _turn_text(game), _ludo_controls(game))
+                return True
             positions = d["positions"][uid]
             moves = [i for i, pos in enumerate(positions)
                      if (pos < 0 and roll == 6) or (0 <= pos < LUDO_FINISH and pos + roll <= LUDO_FINISH)]
@@ -324,14 +339,16 @@ def handle_callback(bot, callback):
                 return True
         positions[token] = new_pos
         captured = []
-        if 0 <= new_pos < 52 and new_pos not in LUDO_SAFE:
-            for other in d["players"]:
+        player_index = d["turn"]
+        global_square = _global_track(player_index, new_pos) if new_pos < 52 else None
+        if global_square is not None and global_square not in LUDO_SAFE:
+            for other_index, other in enumerate(d["players"]):
                 other_id = str(other["id"])
                 if other_id == uid:
                     continue
                 other_positions = d["positions"][other_id]
                 for index, other_pos in enumerate(other_positions):
-                    if other_pos == new_pos:
+                    if 0 <= other_pos < 52 and _global_track(other_index, other_pos) == global_square:
                         other_positions[index] = -1
                         captured.append(other["name"])
         won = all(p == LUDO_FINISH for p in positions)
