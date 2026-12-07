@@ -220,8 +220,26 @@ def start_game(bot, message):
                 return True
             _board_save(board_game["game_id"], chat_id, board_game["kind"], "finished", board_game["data"])
             _send(bot, chat_id, "🛑 بازی رومیزی لغو شد.")
-        else:
-            _send(bot,chat_id,"بازی فعالی برای لغو پیدا نشد.")
+            return True
+        from battleship_game import _active as _battleship_active, _save as _battleship_save
+        battle = _battleship_active(chat_id)
+        if battle:
+            if not _can_cancel_game(bot, chat_id, sender, battle["data"]):
+                _send(bot, chat_id, "⛔ فقط سازنده بازی یا مدیر گروه می‌تواند آن را لغو کند.")
+                return True
+            _battleship_save(battle["game_id"], chat_id, "cancelled", battle["data"])
+            _send(bot, chat_id, "🛑 نبرد دریایی لغو شد.")
+            return True
+        from chess_game import _active as _chess_active, _save as _chess_save
+        chess = _chess_active(chat_id)
+        if chess:
+            if not _can_cancel_game(bot, chat_id, sender, chess["data"]):
+                _send(bot, chat_id, "⛔ فقط سازنده بازی یا مدیر گروه می‌تواند آن را لغو کند.")
+                return True
+            _chess_save(chess["game_id"], chat_id, "cancelled", chess["data"])
+            _send(bot, chat_id, "🛑 بازی شطرنج لغو شد.")
+            return True
+        _send(bot,chat_id,"بازی فعالی برای لغو پیدا نشد.")
         return True
     if text.startswith("حدس "):
         game=_active(chat_id,"number")
