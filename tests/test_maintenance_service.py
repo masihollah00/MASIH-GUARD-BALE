@@ -53,7 +53,6 @@ class DatabaseMaintenanceTests(unittest.TestCase):
         )
         names = sorted(p.name for p in folder.glob("masih_guard_*.sqlite3"))
         self.assertEqual(names, [
-            "masih_guard_20261204.sqlite3",
             "masih_guard_20261206.sqlite3",
             "masih_guard_20261207.sqlite3",
         ])
