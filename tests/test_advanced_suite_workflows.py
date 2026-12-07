@@ -6,6 +6,7 @@ from contextlib import contextmanager
 from unittest.mock import patch
 
 import advanced_suite_service as suite
+import group_tools_service as group_tools
 
 
 class FakeBot:
@@ -72,13 +73,13 @@ class AdvancedSuiteWorkflowTests(unittest.TestCase):
                 "from": {"id": 55, "first_name": "Member"},
                 "message_id": 1,
             }
-            previous_ensure = suite._ensure
+            previous_ensure = group_tools._ensure
             try:
-                with patch.object(suite, "_ensure"), \
-                     patch.object(suite, "connect", side_effect=connect), \
-                     patch.object(suite, "get_group_settings", return_value={}), \
-                     patch.object(suite, "record_message_event", side_effect=[True, False, True]):
-                    suite.record_group_activity(FakeBot(), message)
+                with patch.object(group_tools, "_ensure"), \
+                     patch.object(group_tools, "connect", side_effect=connect), \
+                     patch.object(group_tools, "get_group_settings", return_value={}), \
+                     patch.object(group_tools, "record_message_event", side_effect=[True, False, True]):
+                    group_tools.record_group_activity(FakeBot(), message)
                     suite.record_group_activity(FakeBot(), message)
                     message["message_id"] = 2
                     suite.record_group_activity(FakeBot(), message)
@@ -86,7 +87,7 @@ class AdvancedSuiteWorkflowTests(unittest.TestCase):
                     count = db.execute("SELECT message_count FROM mg_group_members WHERE chat_id='-100123' AND user_id='55'").fetchone()[0]
                 self.assertEqual(count, 2)
             finally:
-                suite._ensure = previous_ensure
+                group_tools._ensure = previous_ensure
 
     def test_ticket_body_is_saved_and_open_ticket_limit_is_enforced(self):
         with tempfile.TemporaryDirectory() as folder:
