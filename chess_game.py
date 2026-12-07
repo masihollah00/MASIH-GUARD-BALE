@@ -110,8 +110,12 @@ def _result(board):
         return "پات؛ بازی مساوی شد"
     if board.is_insufficient_material():
         return "مهره کافی برای مات وجود ندارد؛ بازی مساوی شد"
+    if board.is_fivefold_repetition():
+        return "پنج‌بار تکرار وضعیت؛ بازی مساوی شد"
+    if board.is_seventyfive_moves():
+        return "قانون ۷۵ حرکت؛ بازی مساوی شد"
     if board.can_claim_draw():
-        return "شرایط درخواست تساوی فراهم است؛ بازیکنان می‌توانند با فرمان «تساوی شطرنج» بازی را مساوی کنند."
+        return "شرایط ادعای تساوی فراهم است؛ فرمان «ادعای تساوی شطرنج» را بفرست."
     return None
 
 
@@ -137,7 +141,7 @@ def start_game(bot, message):
         return True
     gid = uuid.uuid4().hex[:10]
     name = str(actor.get("first_name") or actor.get("username") or "بازیکن")[:32]
-    data = {"creator": uid, "players": [{"id": uid, "name": name}]}
+    data = {"creator": uid, "players": [{"id": uid, "name": name}], "draw_offer": None}
     _save(gid, chat_id, "lobby", data)
     _send(bot, chat_id,
           "♟️ <b>اتاق شطرنج ساخته شد</b>\n"
@@ -234,18 +238,38 @@ def handle_message(bot, message):
         return False
     data = game["data"]
     board = chess.Board(data["fen"])
+    if lowered == "قبول تساوی شطرنج":
+        if data.get("draw_offer") and uid != str(data["draw_offer"]):
+            _save(game["game_id"], chat.get("id"), "finished", data)
+            _send(bot, chat.get("id"), "🤝 پیشنهاد تساوی پذیرفته شد؛ بازی مساوی پایان یافت.")
+        else:
+            _send(bot, chat.get("id"), "پیشنهاد تساوی فعالی از حریف وجود ندارد.")
+        return True
+    if lowered == "رد تساوی شطرنج":
+        if data.get("draw_offer") and uid != str(data["draw_offer"]):
+            data["draw_offer"] = None
+            _save(game["game_id"], chat.get("id"), "active", data)
+            _send(bot, chat.get("id"), "پیشنهاد تساوی رد شد؛ بازی ادامه دارد.")
+        else:
+            _send(bot, chat.get("id"), "پیشنهاد قابل‌ردی وجود ندارد.")
+        return True
+    if lowered == "پیشنهاد تساوی شطرنج":
+        data["draw_offer"] = uid
+        _save(game["game_id"], chat.get("id"), "active", data)
+        _send(bot, chat.get("id"), "🤝 پیشنهاد تساوی ثبت شد؛ حریف می‌تواند «قبول تساوی شطرنج» یا «رد تساوی شطرنج» بفرستد.")
+        return True
     current_index = 0 if board.turn == chess.WHITE else 1
     if uid != str(data["players"][current_index]["id"]):
-        if lowered == "تساوی شطرنج":
-            _send(bot, chat.get("id"), "درخواست تساوی باید از بازیکنِ نوبت‌دار ثبت شود.")
-            return True
         if lowered.startswith("حرکت "):
             _send(bot, chat.get("id"), "⏳ هنوز نوبت شما نیست.")
             return True
         return False
-    if lowered == "تساوی شطرنج":
-        _save(game["game_id"], chat.get("id"), "finished", data)
-        _send(bot, chat.get("id"), "🤝 بازیکنان بازی را مساوی اعلام کردند.")
+    if lowered == "ادعای تساوی شطرنج":
+        if board.can_claim_draw():
+            _save(game["game_id"], chat.get("id"), "finished", data)
+            _send(bot, chat.get("id"), "🤝 ادعای تساوی طبق قوانین پذیرفته شد.")
+        else:
+            _send(bot, chat.get("id"), "شرایط قانونی ادعای تساوی هنوز فراهم نیست.")
         return True
     uci = _parse_move(text)
     if not uci:
@@ -264,13 +288,14 @@ def handle_message(bot, message):
     san = board.san(move)
     board.push(move)
     data["fen"] = board.fen()
+    data["draw_offer"] = None
     outcome = _result(board)
     if board.is_checkmate():
         _save(game["game_id"], chat.get("id"), "finished", data)
         winner = data["players"][1 - current_index]["name"]
         _send(bot, chat.get("id"), f"🏆 <b>{html.escape(str(winner))}</b> با حرکت <b>{san}</b> برنده شد؛ مات!\n" + _board_text(board))
         return True
-    if outcome and not outcome.startswith("شرایط درخواست"):
+    if outcome and not outcome.startswith("شرایط ادعای تساوی"):
         _save(game["game_id"], chat.get("id"), "finished", data)
         _send(bot, chat.get("id"), "🤝 " + outcome + "\n" + _board_text(board))
         return True
