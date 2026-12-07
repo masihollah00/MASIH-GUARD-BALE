@@ -61,7 +61,7 @@ class ChessGameTests(unittest.TestCase):
         gid = self.create_active_game()
         game.handle_message(self.bot, self.message(1, "حرکت e2 e4"))
         saved = game._get(gid)
-        self.assertIn(" e3 ", saved["data"]["fen"])
+        self.assertIn("4P3", saved["data"]["fen"])
         self.assertIn("نوبت", self.bot.sent[-1][1])
         old_fen = saved["data"]["fen"]
         game.handle_message(self.bot, self.message(2, "حرکت e7 e4"))
@@ -70,7 +70,7 @@ class ChessGameTests(unittest.TestCase):
 
     def test_fools_mate_finishes_and_attributes_black_as_winner(self):
         gid = self.create_active_game()
-        for uid, move in ((1, "e2 e4"), (2, "e7 e5"), (1, "f2 f3"), (2, "d8 h4")):
+        for uid, move in ((1, "e2 e4"), (2, "e7 e5"), (1, "g2 g4"), (2, "d8 h4")):
             game.handle_message(self.bot, self.message(uid, "حرکت " + move))
         saved = game._get(gid)
         self.assertEqual(saved["state"], "finished")
