@@ -183,6 +183,17 @@ class PanelAccessTests(unittest.TestCase):
         self.assertTrue(urls and urls[0].startswith('https://'))
         self.assertFalse(web_apps, "group keyboards must use a regular URL button, not a Web App button")
 
+    def test_mini_app_launcher_is_compatible_with_group_and_private_chats(self):
+        import main
+        group = main._mini_app_keyboard({"type": "supergroup"})
+        private = main._mini_app_keyboard({"type": "private"})
+        group_button = group["inline_keyboard"][0][0]
+        private_button = private["inline_keyboard"][0][0]
+        self.assertTrue(group_button.get("url", "").startswith("https://"))
+        self.assertNotIn("web_app", group_button)
+        self.assertEqual(private_button.get("web_app", {}).get("url"), main.MINI_APP_URL)
+        self.assertNotIn("url", private_button)
+
     def test_bot_admin_panel_does_not_expose_owner_controls(self):
         import main
         with patch.object(main, 'OWNER_ID', ''), patch.object(main, 'OWNER_USERNAME', ''), patch.object(main, 'is_bot_admin', return_value=True):
