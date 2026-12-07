@@ -111,30 +111,20 @@ def record_group_activity(bot, message):
     event_recorded = record_message_event(message)
     now = datetime.now(timezone.utc).isoformat()
     sender = message.get("from") or message.get("from_user") or {}
-    # Count only unique, human-authored chat messages; duplicated updates cannot farm XP.
+    # Count each unique, human-authored message once. The event table deduplicates
+    # repeated update delivery; moderation runs before this function in main.py.
     if event_recorded and sender.get("id") is not None and not sender.get("is_bot"):
         with connect() as db:
-            previous = db.execute(
-                "SELECT last_xp_at FROM mg_group_members WHERE chat_id=? AND user_id=?",
-                (str(chat_id), str(sender["id"])),
-            ).fetchone()
-            award_xp = True
-            if previous and previous["last_xp_at"]:
-                try:
-                    elapsed = (datetime.fromisoformat(now) - datetime.fromisoformat(previous["last_xp_at"])).total_seconds()
-                    award_xp = elapsed >= 2
-                except (TypeError, ValueError):
-                    award_xp = True
             db.execute("""INSERT INTO mg_group_members
                 (chat_id,user_id,first_name,username,last_seen,message_count,last_xp_at)
                 VALUES(?,?,?,?,?,?,?)
                 ON CONFLICT(chat_id,user_id) DO UPDATE SET
                 first_name=excluded.first_name,username=excluded.username,
                 last_seen=excluded.last_seen,
-                message_count=mg_group_members.message_count+excluded.message_count,
-                last_xp_at=CASE WHEN excluded.message_count>0 THEN excluded.last_xp_at ELSE mg_group_members.last_xp_at END""",
+                message_count=mg_group_members.message_count+1,
+                last_xp_at=excluded.last_xp_at""",
                 (str(chat_id),str(sender["id"]),str(sender.get("first_name") or "عضو"),
-                 str(sender.get("username") or ""),now,1 if award_xp else 0,now if award_xp else None))
+                 str(sender.get("username") or ""),now,1,now))
     settings = get_group_settings(chat_id)
     for member in message.get("new_chat_members") or []:
         if member.get("is_bot"):
