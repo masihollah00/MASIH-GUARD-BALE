@@ -146,6 +146,36 @@ class AdvancedBoardGamesTests(unittest.TestCase):
         save.assert_not_called()
         self.assertIn("نوبت شما نیست", self.bot.sent[-1][1])
 
+    def test_six_without_a_legal_move_resets_streak_for_next_player(self):
+        gid = "sixnomove"
+        game = {
+            "game_id": gid, "chat_id": str(self.chat["id"]), "kind": "ludo",
+            "state": "active", "updated": 1,
+            "data": {
+                "creator": "11", "players": [{"id": "11", "name": "A"}, {"id": "22", "name": "B"}],
+                "turn": 0, "rolled": None, "positions": {"11": [56, 57, 57, 57], "22": [57, 57, 57, 57]},
+                "six_streak": 1,
+            },
+        }
+        with patch.object(board, "_get", return_value=game), patch.object(board, "_save"), \
+             patch.object(board.random, "randint", return_value=6):
+            board.handle_callback(self.bot, self.callback(f"xbg:roll:{gid}"))
+        self.assertEqual(game["data"]["six_streak"], 0)
+        self.assertEqual(game["data"]["turn"], 1)
+
+    def test_stale_game_callbacks_expire_after_six_hours(self):
+        gid = "stale123"
+        game = {
+            "game_id": gid, "chat_id": str(self.chat["id"]), "kind": "snakes",
+            "state": "active", "updated": 1,
+            "data": {"creator": "11", "players": [{"id": "11", "name": "A"}],
+                     "turn": 0, "rolled": None, "positions": {"11": 0}},
+        }
+        with patch.object(board, "_get", return_value=game), patch.object(board, "_save") as save:
+            board.handle_callback(self.bot, self.callback(f"xbg:roll:{gid}"))
+        self.assertEqual(save.call_args.args[3], "expired")
+        self.assertIn("زمان این اتاق", self.bot.sent[-1][1])
+
     def test_game_catalog_contains_ludo_and_snakes(self):
         callbacks = [b["callback_data"] for row in board.keyboard() for b in row]
         self.assertIn("xbg:start:ludo", callbacks)
