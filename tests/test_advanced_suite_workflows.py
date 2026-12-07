@@ -80,9 +80,9 @@ class AdvancedSuiteWorkflowTests(unittest.TestCase):
                      patch.object(group_tools, "get_group_settings", return_value={}), \
                      patch.object(group_tools, "record_message_event", side_effect=[True, False, True]):
                     group_tools.record_group_activity(FakeBot(), message)
-                    suite.record_group_activity(FakeBot(), message)
+                    group_tools.record_group_activity(FakeBot(), message)
                     message["message_id"] = 2
-                    suite.record_group_activity(FakeBot(), message)
+                    group_tools.record_group_activity(FakeBot(), message)
                 with connect() as db:
                     count = db.execute("SELECT message_count FROM mg_group_members WHERE chat_id='-100123' AND user_id='55'").fetchone()[0]
                 self.assertEqual(count, 2)
