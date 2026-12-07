@@ -230,7 +230,7 @@ def _targets(bot, chat_id, mode):
         if mode=="active" and seen < now-timedelta(days=7): continue
         if mode=="new" and (joined is None or joined < now-timedelta(days=1)): continue
         try:
-            member=bot.get_chat_member(chat_id,row["user_id"]) or {}
+            member=bot.get_chat_member(chat_id,int(row["user_id"]) if str(row["user_id"]).isdigit() else row["user_id"]) or {}
             status=member.get("status") or member.get("role") or ""
             if isinstance(status,dict): status=status.get("status") or status.get("name") or ""
             status=str(status).casefold().split(".")[-1]
@@ -333,6 +333,17 @@ def handle_group_tools_message(bot, message):
     level_commands = {"لول من", "سطح من", "رتبه من", "جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی لول", "رتبه‌بندی لول"}
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
+    # Read-only group statistics are available to every member by the short command.
+    if text in {"آمار", "امار"}:
+        _send(bot, chat.get("id"), _stats(chat.get("id")))
+        return True
+    tag_commands = {"تگ فعال": "active", "تگ اعضای فعال": "active", "تگ همه": "all", "تگ همه اعضا": "all", "تگ مدیران": "admins"}
+    if text in tag_commands:
+        if uid is None or not _admin(bot, chat.get("id"), uid):
+            _send(bot, chat.get("id"), "⛔ اجرای تگ گروهی فقط برای مدیر تأییدشده همین گروه مجاز است.")
+        else:
+            _send(bot, chat.get("id"), _tag(bot, chat.get("id"), tag_commands[text]))
+        return True
     if text in level_commands:
         if text in {"جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی لول", "رتبه‌بندی لول"}:
             _send(bot, chat.get("id"), _level_leaderboard(chat.get("id")))
@@ -340,7 +351,7 @@ def handle_group_tools_message(bot, message):
             _send(bot, chat.get("id"), _level_text(chat.get("id"), uid))
         return True
     # Bare «پنل» belongs to the main bot panel; group tools open only via explicit group-panel commands.
-    actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin","خوشامد پیش‌فرض","خوشامد پیشفرض","پیش‌نمایش خوشامد"}
+    actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار","امار","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin","خوشامد پیش‌فرض","خوشامد پیشفرض","پیش‌نمایش خوشامد"}
     custom_welcome = text.startswith("تنظیم خوشامد ")
     custom_goodbye = text.startswith("تنظیم خداحافظی ")
     if text not in actions and not custom_welcome and not custom_goodbye and text not in ("خداحافظ پیش‌فرض","خداحافظ پیشفرض","پیش‌نمایش خداحافظی"): return False
