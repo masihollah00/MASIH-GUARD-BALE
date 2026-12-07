@@ -13,6 +13,22 @@ class StartupScriptTests(unittest.TestCase):
         result = subprocess.run([bash, "-n", str(script)], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_miniapp_inline_javascript_has_valid_syntax(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node is unavailable on this runner")
+        import re
+        page = Path(__file__).resolve().parents[1] / "miniapp" / "index.html"
+        source = page.read_text(encoding="utf-8")
+        scripts = re.findall(r"<script>(.*?)</script>", source, flags=re.DOTALL)
+        self.assertTrue(scripts, "Mini App inline script was not found")
+        import tempfile
+        with tempfile.NamedTemporaryFile("w", suffix=".js", encoding="utf-8") as handle:
+            handle.write(scripts[-1])
+            handle.flush()
+            result = subprocess.run([node, "--check", handle.name], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_start_script_uses_single_command_and_python_preflight(self):
         script = (Path(__file__).resolve().parents[1] / "start.sh").read_text(encoding="utf-8")
         self.assertIn('exec "$PYTHON_BIN" -u main.py', script)
