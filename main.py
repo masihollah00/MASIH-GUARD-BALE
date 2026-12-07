@@ -144,7 +144,23 @@ def deliver_backup_to_owner(bot):
     day = path.name.removeprefix("masih_guard_").removesuffix(".sqlite3")
     if not day or day == LAST_BACKUP_DELIVERY_DAY:
         return False
-    # Avoid repeated private-message attempts on every polling cycle if delivery fails.
+    # Persist the attempt day so host restarts cannot resend the same backup repeatedly.
+    try:
+        with connect() as db:
+            row = db.execute(
+                "SELECT value FROM settings WHERE key='database_backup_delivery_attempted_day'"
+            ).fetchone()
+            if row and str(row["value"]) == day:
+                LAST_BACKUP_DELIVERY_DAY = day
+                return False
+            db.execute(
+                "INSERT INTO settings(key,value) VALUES('database_backup_delivery_attempted_day',?) "
+                "ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                (day,),
+            )
+    except Exception as exc:
+        record_incident("backup_delivery_state", exc)
+        return False
     LAST_BACKUP_DELIVERY_DAY = day
     try:
         bot.send_document(
