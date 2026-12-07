@@ -347,23 +347,23 @@ def handle_group_tools_message(bot, message):
     sender=message.get("from") or message.get("from_user") or {}
     uid=sender.get("id"); chat_id=chat.get("id")
     if uid is None or not _admin(bot,chat_id,uid):
-        _send(bot,chat_id,"⛔ فقط مدیران و مالک همین گروه اجازه استفاده از این فرمان را دارند.")
+        _send(bot,chat_id,"⛔ استفاده از این فرمان فقط برای مالک یا مدیر تأییدشده همین گروه مجاز است.")
         return True
     if custom_welcome or custom_goodbye:
         prefix = "تنظیم خوشامد " if custom_welcome else "تنظیم خداحافظی "
         template = raw_text[len(prefix):].strip()
         if not template or len(template) > 1500:
-            _send(bot,chat_id,"متن باید بین ۱ تا ۱۵۰۰ نویسه باشد. برای متغیرها دکمه راهنمای متن را در پنل گروه ببین.")
+            _send(bot,chat_id,"متن پیام باید بین ۱ تا ۱۵۰۰ نویسه باشد. برای مشاهده فهرست متغیرهای قابل استفاده، راهنمای متن را در پنل مدیریت گروه باز کنید.")
             return True
         settings = get_group_settings(chat_id)
         settings["welcome_text" if custom_welcome else "goodbye_text"] = template
         set_group_settings(chat_id,settings)
-        _send(bot,chat_id,"✅ متن اختصاصی ذخیره شد و از ورود/خروج بعدی اجرا می‌شود.")
+        _send(bot,chat_id,"✅ <b>متن اختصاصی با موفقیت ذخیره شد.</b>\nاین قالب از رویداد بعدی ورود یا خروج اعضا اعمال خواهد شد.")
     elif text in ("خوشامد پیش‌فرض","خوشامد پیشفرض","خداحافظ پیش‌فرض","خداحافظ پیشفرض"):
         settings = get_group_settings(chat_id)
         settings.pop("welcome_text" if text.startswith("خوشامد") else "goodbye_text",None)
         set_group_settings(chat_id,settings)
-        _send(bot,chat_id,"✅ متن به پیش‌فرض بازگشت.")
+        _send(bot,chat_id,"✅ قالب پیام با موفقیت به متن پیش‌فرض سامانه بازگردانده شد.")
     elif text == "پیش‌نمایش خداحافظی":
         settings = get_group_settings(chat_id)
         sample = {"id": uid, "first_name": str(sender.get("first_name") or "مدیر")}
@@ -373,21 +373,21 @@ def handle_group_tools_message(bot, message):
         sample = {"id": uid, "first_name": str(sender.get("first_name") or "مدیر")}
         _send(bot,chat_id,_welcome_html(chat,sample,settings,message))
     elif text in ("پنل","پنل گروه","پنل مدیریت گروه","/gpanel"):
-        _send(bot,chat_id,"🛡️ <b>پنل مدیریت گروه | MASIH GUARD</b>\nدسترسی فقط برای مدیران و مالک همین گروه.",_keyboard())
+        _send(bot,chat_id,"🛡️ <b>میزکار مدیریت گروه | MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━━━\nاین بخش برای مالک و مدیران تأییدشده همین گروه در دسترس است.",_keyboard())
     elif text in ("آمار گروه","آمار گپ","/gstats"):
         _send(bot,chat_id,_stats(chat_id))
     elif text in ("پین","سنجاق","/pin"):
         reply=message.get("reply_to_message") or message.get("reply_to") or {}
         mid=reply.get("message_id") or reply.get("id")
-        if mid is None: _send(bot,chat_id,"برای پین‌کردن، روی پیام موردنظر ریپلای کن و «پین» بفرست.")
+        if mid is None: _send(bot,chat_id,"برای سنجاق‌کردن پیام، ابتدا به همان پیام پاسخ دهید و سپس فرمان «پین» را ارسال کنید.")
         else:
-            try: bot.pin_chat_message(chat_id,mid,disable_notification=True); _send(bot,chat_id,"📌 پیام سنجاق شد.")
-            except Exception: _send(bot,chat_id,"⚠️ پین انجام نشد؛ مجوز سنجاق پیام ربات را بررسی کن.")
+            try: bot.pin_chat_message(chat_id,mid,disable_notification=True); _send(bot,chat_id,"📌 پیام موردنظر با موفقیت در گروه سنجاق شد.")
+            except Exception: _send(bot,chat_id,"⚠️ سنجاق پیام انجام نشد. مجوز «سنجاق پیام‌ها» و وضعیت مدیریتی ربات را بررسی کنید.")
     else:
         reply=message.get("reply_to_message") or message.get("reply_to") or {}
         mid=reply.get("message_id") or reply.get("id")
-        try: bot.unpin_chat_message(chat_id,mid); _send(bot,chat_id,"📌 سنجاق پیام برداشته شد.")
-        except Exception: _send(bot,chat_id,"⚠️ برداشتن سنجاق انجام نشد؛ مجوز ربات یا وجود پیام سنجاق‌شده را بررسی کن.")
+        try: bot.unpin_chat_message(chat_id,mid); _send(bot,chat_id,"📌 سنجاق پیام با موفقیت برداشته شد.")
+        except Exception: _send(bot,chat_id,"⚠️ برداشتن سنجاق انجام نشد. وجود پیام سنجاق‌شده و مجوز مدیریتی ربات را بررسی کنید.")
     return True
 
 
@@ -416,12 +416,12 @@ def handle_group_tools_callback(bot, callback):
     elif action=="aliases": _send(bot,chat_id,alias_list_text(chat_id))
     elif action=="report":
         if not group_vip_active(chat_id):
-            _send(bot,chat_id,"👑 گزارش تصویری روزانه در سطح VIP فعال است. این گروه هنوز اشتراک VIP فعال ندارد.")
+            _send(bot,chat_id,"👑 گزارش تصویری روزانه از امکانات اشتراک ویژه است؛ در حال حاضر برای این گروه اشتراک ویژه فعالی ثبت نشده است.")
         else:
             try:
                 send_daily_group_report(bot,chat_id,mark_sent=False)
             except Exception:
-                _send(bot,chat_id,"⚠️ گزارش ساخته یا ارسال نشد؛ خطای سرویس ثبت شده است و آمار ساختگی ارسال نمی‌شود.")
+                _send(bot,chat_id,"⚠️ تولید یا ارسال گزارش با خطا روبه‌رو شد. رخداد فنی ثبت شده و برای جلوگیری از نمایش اطلاعات نادرست، گزارشی ارسال نشد.")
     elif action=="welcometext":
         _send(bot,chat_id,"👋 <b>مدیریت متن خوشامد</b>\nفرمان: <code>تنظیم خوشامد متن دلخواه</code>\nمتغیرها: <code>{name}</code> منشن و نام عضو، <code>{group}</code> نام گروه، <code>{time}</code> ساعت، <code>{date}</code> تاریخ، <code>{weekday}</code> روز هفته، <code>{week}</code> شماره هفته، <code>{username}</code> نام کاربری، <code>{id}</code> شناسه عضو، <code>{group_id}</code> شناسه گروه.\nبازنشانی: <code>خوشامد پیش‌فرض</code> | پیش‌نمایش: <code>پیش‌نمایش خوشامد</code>")
     elif action=="goodbyetext":
