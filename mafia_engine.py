@@ -167,14 +167,22 @@ def _photo(bot, chat_id, stage, caption, rows=None):
 
 
 def create_lobby(bot, chat_id, creator, name=""):
+    existing = _active_for_chat(chat_id)
+    if existing:
+        _send(bot, chat_id, "⚠️ در این گروه یک اتاق مافیا در حال ثبت‌نام یا اجراست.")
+        return
+    from games import _active as base_active
+    from extended_games import _active as extended_active
+    from advanced_board_games import _active as board_active
+    from battleship_game import _active as battleship_active
+    from chess_game import _active as chess_active
+    if base_active(chat_id) or extended_active(chat_id) or board_active(chat_id) or battleship_active(chat_id) or chess_active(chat_id):
+        _send(bot, chat_id, "⚠️ ابتدا بازی فعال گروه را تمام کنید؛ هم‌زمان فقط یک بازی اصلی اجرا می‌شود.")
+        return
     try:
         _send(bot, creator, "🕵️ برای دریافت نقش محرمانه و مدیریت بازی، پیوی ربات فعال شد. حالا به گروه برگرد.")
     except Exception:
         _send(bot, chat_id, "برای ساخت اتاق، ابتدا در پیوی ربات دستور /start را بزن و دوباره /mafia را اجرا کن.")
-        return
-    existing = _active_for_chat(chat_id)
-    if existing:
-        _send(bot, chat_id, "⚠️ در این گروه یک اتاق مافیا در حال ثبت‌نام یا اجراست.")
         return
     room_id = uuid.uuid4().hex[:8].upper()
     now = datetime.now(timezone.utc).isoformat()
