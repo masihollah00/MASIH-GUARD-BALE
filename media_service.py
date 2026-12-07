@@ -32,28 +32,19 @@ def handle_message(bot,message):
     chat_id=chat.get("id")
     from moderation_service import ensure_group_trial
     if not ensure_group_trial(bot,message):return True
+    # Audio-only queue: ignore video, GIF/animation and video-note updates silently.
     media=None;kind=None;title=None
-    for key in ("audio","video","voice"):
+    for key in ("audio","voice"):
         if isinstance(message.get(key),dict):
-            media=message[key];kind="audio" if key in ("audio","voice") else "video"
-            title=media.get("title") or media.get("file_name") or ("پیام صوتی" if key=="voice" else "ویدئو")
+            media=message[key];kind="audio"
+            title=media.get("title") or media.get("file_name") or ("پیام صوتی" if key=="voice" else "فایل صوتی")
             break
     if media is None:
         doc=message.get("document") or {}
-        mime=str(doc.get("mime_type") or "")
-        if mime.startswith("audio/") or mime.startswith("video/"):
-            media=doc;kind="audio" if mime.startswith("audio/") else "video"
-            title=doc.get("file_name") or ("فایل صوتی" if kind=="audio" else "فایل ویدئویی")
+        mime=str(doc.get("mime_type") or "").casefold()
+        if mime.startswith("audio/"):
+            media=doc;kind="audio";title=doc.get("file_name") or "فایل صوتی"
     if not media:return False
-    if kind=="video":
-        try:
-            from vision_moderation import inspect_message
-            screened=inspect_message(bot,message)
-        except Exception:
-            screened=None
-        if screened is not False:
-            _say(bot,chat_id,"⛔ پخش ویدئو تا زمانی که بررسی تصویری امن و فعال نباشد انجام نمی‌شود. مالک باید سرویس بررسی تصویر را روی میزبان پیکربندی کند.")
-            return True
     file_id=media.get("file_id")
     if not file_id:return False
     with _db() as db:
