@@ -33,7 +33,6 @@ ALIASES = [
     ("نماینده‌ها", "/resellers"),
     ("درخواست‌های تمدید", "/reseller_requests"),
     ("رد تمدید ", "/reseller_reject "),
-    ("درخواست تمدید ", "/reseller_request "),
     ("مرکز سازمانی", "/enterprise"),
     ("گزارش مشتریان", "/customers"),
     ("پنل نمایندگان", "/resellers"),
