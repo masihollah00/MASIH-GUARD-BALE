@@ -2,11 +2,13 @@
 import html
 import json
 import logging
+import os
 from datetime import datetime, timedelta, timezone
 
 from config import OWNER_ID, OWNER_USERNAME
 from database import connect, get_group_settings, set_group_settings, log_action
 from moderation_service import is_group_admin
+from database_transfer_service import create_database_snapshot, restore_database_snapshot_bytes
 
 log = logging.getLogger("masih-guard-admin-center")
 GROUP_TYPES = ("group", "supergroup")
@@ -147,20 +149,71 @@ def _audit_text(chat_id):
     return "\n".join(lines)
 
 
+def _bot_permissions_text(bot, chat_id):
+    """Report only permissions explicitly returned by Bale for this bot."""
+    try:
+        me = bot.get_me() or {}
+        bot_id = me.get("id")
+        if bot_id is None:
+            return "⚠️ شناسه ربات از سرویس بله دریافت نشد؛ وضعیت مجوزها قابل تأیید نیست."
+        member = bot.get_chat_member(chat_id, bot_id) or {}
+    except Exception as exc:
+        log.warning("Bot permission check failed (%s)", type(exc).__name__)
+        return "⚠️ دریافت وضعیت مجوزها از بله ناموفق بود. دسترسی API و وضعیت ربات را بررسی کنید."
+    status = str(member.get("status") or member.get("role") or "نامشخص").casefold()
+    labels = (
+        ("can_delete_messages", "حذف پیام"),
+        ("can_restrict_members", "محدودسازی اعضا"),
+        ("can_invite_users", "دعوت اعضا"),
+        ("can_pin_messages", "سنجاق پیام"),
+        ("can_change_info", "تغییر اطلاعات گروه"),
+        ("can_manage_chat", "مدیریت گروه"),
+    )
+    lines = ["🔎 <b>گزارش مجوزهای MASIH GUARD</b>", "━━━━━━━━━━━━━━━━━━",
+             f"وضعیت ربات: <b>{html.escape(status)}</b>"]
+    for key, title in labels:
+        if key in member:
+            value = bool(member.get(key))
+            lines.append(f"{'✅' if value else '❌'} {title}: {'مجاز' if value else 'غیرفعال'}")
+    if status not in {"administrator", "admin", "creator", "owner"}:
+        lines.append("⚠️ ربات مدیر گروه نیست؛ برای اجرای ابزارهای مدیریتی، آن را مدیر کنید.")
+    elif not any(key in member for key, _ in labels):
+        lines.append("ℹ️ بله جزئیات مجوزهای مدیریتی را در پاسخ خود ارائه نکرد.")
+    lines.append("\nاین گزارش فقط بر اساس اطلاعاتی است که API بله در همین لحظه برگردانده است.")
+    return "\n".join(lines)
+
+
 def _groups_text():
     with connect() as db:
         rows = db.execute(
             "SELECT chat_id,title,owner_id,access_until,trial_ends_at FROM groups ORDER BY title COLLATE NOCASE LIMIT 50"
         ).fetchall()
+    with connect() as db:
+        totals = db.execute(
+            """SELECT COUNT(*) AS total,
+                      SUM(CASE WHEN access_until IS NOT NULL AND access_until>? THEN 1 ELSE 0 END) AS paid_active,
+                      SUM(CASE WHEN trial_ends_at IS NOT NULL AND trial_ends_at>? THEN 1 ELSE 0 END) AS trial_active
+               FROM groups""", (datetime.now(timezone.utc).isoformat(), datetime.now(timezone.utc).isoformat())
+        ).fetchone()
     if not rows:
-        return "هنوز گروهی ثبت نشده است. با افزودن ربات به گروه و دریافت اولین پیام، گروه ثبت می‌شود."
-    lines = ["🗂️ <b>مرکز گروه‌های ثبت‌شده</b>", "━━━━━━━━━━━━━━━━━━"]
+        return "🗂️ <b>مرکز مدیریت گروه‌ها</b>\n━━━━━━━━━━━━━━━━━━\nهنوز گروهی ثبت نشده است. پس از افزودن ربات و دریافت نخستین پیام، اطلاعات گروه ثبت می‌شود."
+    lines = [
+        "🗂️ <b>مرکز مدیریت گروه‌ها | MASIH GUARD</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"👥 کل گروه‌های ثبت‌شده: <b>{int(totals['total'] or 0)}</b>",
+        f"👑 اشتراک‌های فعال: <b>{int(totals['paid_active'] or 0)}</b>",
+        f"🎁 دوره‌های آزمایشی فعال: <b>{int(totals['trial_active'] or 0)}</b>",
+        "",
+        "<b>فهرست گروه‌ها</b>",
+    ]
     for row in rows:
         until = row["access_until"] or row["trial_ends_at"] or "ثبت‌نشده"
+        expiry = str(until)[:10]
+        state = "اشتراک فعال" if row["access_until"] else ("دوره آزمایشی" if row["trial_ends_at"] else "نیازمند بررسی اعتبار")
         lines.append(
             f"• <b>{html.escape(str(row['title'] or 'گروه بدون نام'))}</b> "
-            f"| شناسه <code>{html.escape(str(row['chat_id']))}</code> "
-            f"| اعتبار: {html.escape(str(until)[:10])}"
+            f"| <code>{html.escape(str(row['chat_id']))}</code> "
+            f"| وضعیت ثبت‌شده: {state} | پایان اعتبار: {html.escape(expiry)}"
         )
     lines.append("\nحداکثر ۵۰ گروه نخست نمایش داده می‌شود.")
     return "\n".join(lines)
@@ -173,6 +226,25 @@ def handle_admin_center_message(bot, message, ai_callback=None):
     text = str(message.get("text") or "").strip()
     normalized = text.replace("ي", "ی").replace("ك", "ک")
     chat_id = chat.get("id")
+    if chat.get("type") == "private" and normalized in {"ارسال نسخه پشتیبان کامل", "خروجی پایگاه داده"}:
+        if not _is_owner(actor):
+            _send(bot, chat_id, "⛔ تهیه خروجی کامل پایگاه داده فقط برای مالک اصلی سامانه مجاز است.")
+            return True
+        snapshot = None
+        try:
+            snapshot = create_database_snapshot()
+            bot.send_document(chat_id, snapshot, caption="🛡️ <b>نسخه پشتیبان کامل MASIH GUARD</b>\\nاین فایل شامل پایگاه داده سامانه است؛ آن را محرمانه نگهداری کنید.")
+            log_action(uid, "full_database_backup_exported", "owner private export")
+        except Exception as exc:
+            log.exception("Full database export failed (%s)", type(exc).__name__)
+            _send(bot, chat_id, "⚠️ تهیه نسخه پشتیبان کامل انجام نشد. جزئیات فنی در گزارش سرور ثبت شده است.")
+        finally:
+            if snapshot is not None:
+                try:
+                    os.unlink(snapshot)
+                except OSError:
+                    pass
+        return True
     if chat.get("type") == "private" and normalized in {"مرکز گروه‌ها", "گروه‌های من"}:
         if not _is_owner(actor):
             _send(bot, chat_id, "⛔ دسترسی به این بخش به مالک اصلی سامانه محدود شده است.")
@@ -182,6 +254,32 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         return True
     if chat.get("type") not in GROUP_TYPES:
         return False
+    if normalized == "بررسی مجوزهای ربات":
+        if uid is None or is_group_admin(bot, chat_id, uid) is not True:
+            _send(bot, chat_id, "⛔ این گزارش فقط برای مدیر تأییدشده همین گروه در دسترس است.")
+            return True
+        _send(bot, chat_id, _bot_permissions_text(bot, chat_id), parse_mode="HTML")
+        log_action(uid, "bot_group_permissions_checked", f"chat_id={chat_id}; command={normalized}")
+        return True
+    if normalized == "بازیابی نسخه پشتیبان کامل":
+        reply = message.get("reply_to_message") or message.get("reply_to") or {}
+        document = reply.get("document") or {}
+        file_id = document.get("file_id")
+        if chat.get("type") != "private" or not _is_owner(actor):
+            _send(bot, chat_id, "⛔ بازیابی پایگاه داده فقط در گفت‌وگوی خصوصی مالک اصلی مجاز است.")
+            return True
+        if not file_id:
+            _send(bot, chat_id, "برای بازیابی، به فایل نسخه پشتیبان ارسال‌شده پاسخ دهید و بنویسید «بازیابی نسخه پشتیبان کامل».")
+            return True
+        try:
+            data, _info = bot.download_file(file_id, max_bytes=25 * 1024 * 1024)
+            restored_tables = restore_database_snapshot_bytes(data)
+            log_action(uid, "full_database_backup_restored", f"tables={restored_tables}")
+            _send(bot, chat_id, f"✅ بازیابی پایگاه داده با موفقیت انجام شد.\\nتعداد جدول‌های تأییدشده: <b>{restored_tables}</b>\\nبرای اطمینان از بارگذاری کامل داده‌ها، ربات را یک‌بار به‌صورت کنترل‌شده راه‌اندازی مجدد کنید.", parse_mode="HTML")
+        except Exception as exc:
+            log.exception("Full database restore failed (%s)", type(exc).__name__)
+            _send(bot, chat_id, "⚠️ فایل بازیابی معتبر نبود یا عملیات انجام نشد؛ پایگاه داده بدون تأیید سلامت جایگزین نمی‌شود.")
+        return True
     commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
     if normalized not in commands:
         return False
