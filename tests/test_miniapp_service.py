@@ -2,42 +2,34 @@ import json
 import unittest
 from pathlib import Path
 
-from miniapp_service import parse_game_launch, BASIC_GAME_COMMANDS, ADVANCED_GAME_COMMANDS, MAFIA_GAME_COMMANDS, MINES_GAME_COMMANDS, ARCADE_GAME_IDS
+from miniapp_service import (
+    parse_game_launch, ADVANCED_GAME_COMMANDS, MAFIA_GAME_COMMANDS,
+    MINES_GAME_COMMANDS, BOARD_GAME_COMMANDS,
+)
 
 
 class MiniAppServiceTests(unittest.TestCase):
-    def test_all_existing_games_are_allowlisted(self):
-        self.assertEqual(len(BASIC_GAME_COMMANDS), 6)
+    def test_only_advanced_and_safe_games_are_allowlisted(self):
+        self.assertEqual(BOARD_GAME_COMMANDS, {"ludo": "لودو", "snakes": "مار و پله"})
         self.assertEqual(len(ADVANCED_GAME_COMMANDS), 4)
         self.assertEqual(MAFIA_GAME_COMMANDS, {"mafia": "/mafia"})
         self.assertEqual(MINES_GAME_COMMANDS, {"mines": "میدان مین"})
-        for game_id in BASIC_GAME_COMMANDS:
-            engine, command, parsed_id = parse_game_launch(
-                json.dumps({"action": "launch_game", "game": game_id})
-            )
-            self.assertEqual(engine, "basic")
-            self.assertEqual(parsed_id, game_id)
-            self.assertTrue(command)
+        for game_id in BOARD_GAME_COMMANDS:
+            self.assertEqual(parse_game_launch(json.dumps({"action": "launch_game", "game": game_id})),
+                             ("board", BOARD_GAME_COMMANDS[game_id], game_id))
         for game_id in ADVANCED_GAME_COMMANDS:
-            engine, command, parsed_id = parse_game_launch(
-                json.dumps({"action": "launch_game", "game": game_id})
-            )
-            self.assertEqual(engine, "advanced")
-            self.assertEqual(parsed_id, game_id)
+            engine, command, parsed_id = parse_game_launch(json.dumps({"action": "launch_game", "game": game_id}))
+            self.assertEqual((engine, parsed_id), ("advanced", game_id))
             self.assertTrue(command)
-        engine, command, parsed_id = parse_game_launch(
-            json.dumps({"action": "launch_game", "game": "mines"})
-        )
-        self.assertEqual((engine, command, parsed_id), ("mines", "میدان مین", "mines"))
-        engine, command, parsed_id = parse_game_launch(
-            json.dumps({"action": "launch_game", "game": "mafia"})
-        )
-        self.assertEqual((engine, command, parsed_id), ("mafia", "/mafia", "mafia"))
-        for game_id in ARCADE_GAME_IDS:
-            engine, command, parsed_id = parse_game_launch(
-                json.dumps({"action": "launch_game", "game": game_id})
-            )
-            self.assertEqual((engine, command, parsed_id), ("arcade", game_id, game_id))
+        self.assertEqual(parse_game_launch(json.dumps({"action": "launch_game", "game": "mines"})),
+                         ("mines", "میدان مین", "mines"))
+        self.assertEqual(parse_game_launch(json.dumps({"action": "launch_game", "game": "mafia"})),
+                         ("mafia", "/mafia", "mafia"))
+        for retired in ("tic", "number", "word", "quiz", "chain", "dice",
+                        "arc_blackjack", "arc_poker", "arc_roulette", "arc_baccarat",
+                        "arc_craps", "arc_slots", "arc_wheel", "arc_sports"):
+            with self.subTest(retired=retired), self.assertRaises(ValueError):
+                parse_game_launch(json.dumps({"action": "launch_game", "game": retired}))
 
     def test_rejects_unknown_action_and_game(self):
         with self.assertRaises(ValueError):
@@ -56,7 +48,7 @@ class MiniAppServiceTests(unittest.TestCase):
         html = page.read_text(encoding="utf-8")
         self.assertIn("https://tapi.bale.ai/miniapp.js?3", html)
         self.assertIn("sendData", html)
-        for game_id in list(BASIC_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS) + list(MINES_GAME_COMMANDS) + list(ARCADE_GAME_IDS):
+        for game_id in list(BOARD_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS) + list(MINES_GAME_COMMANDS):
             self.assertIn('id:"' + game_id + '"', html)
         # Mini App navigation and primary actions must be wired to handlers.
         for marker in (
