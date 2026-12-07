@@ -2255,7 +2255,11 @@ def handle_message(bot, message):
             bot.send_message(chat_id, "⚠️ عملیات کانال انجام نشد. شناسه کانال، مدیر بودن ربات و مجوز لازم را بررسی کن.")
             return
 
-    add_admin_requested = text.startswith("/addadmin") or lowered.startswith("افزودن ادمین") or lowered.startswith("افزودن مدیر")
+    replied_message = message.get("reply_to_message") or message.get("reply_to") or {}
+    replied_sender = replied_message.get("from") or replied_message.get("from_user") or replied_message.get("sender") or {}
+    # Short Persian promotion phrase is accepted only when replying to a real user.
+    quick_add_admin = lowered in {"ادمین", "ادمین کن", "مدیر", "مدیر کن"} and bool(replied_sender.get("id"))
+    add_admin_requested = text.startswith("/addadmin") or lowered.startswith("افزودن ادمین") or lowered.startswith("افزودن مدیر") or quick_add_admin
     remove_admin_requested = text.startswith("/removeadmin") or lowered.startswith("حذف ادمین") or lowered.startswith("حذف مدیر")
     list_admins_requested = text.startswith("/admins") or lowered in {"فهرست مدیران", "لیست مدیران", "مدیران ربات"}
     if add_admin_requested or remove_admin_requested or list_admins_requested:
@@ -2282,7 +2286,7 @@ def handle_message(bot, message):
             command = "/addadmin" if add_admin_requested else "/removeadmin"
             target_id = str(parts[2]) if len(parts) > 2 else str(replied_user.get("id") or "")
         if not target_id.isdigit():
-            bot.send_message(chat_id, "روش استفاده: «افزودن مدیر ربات شناسه»؛ همچنین می‌توانید روی پیام کاربر پاسخ بدهید.")
+            bot.send_message(chat_id, "روش استفاده: روی پیام فرد موردنظر پاسخ بده و فقط بنویس «ادمین». این عملیات فقط با حساب مالک اصلی انجام می‌شود.")
             return
         if target_id == str(uid) or (OWNER_ID and target_id == str(OWNER_ID)):
             bot.send_message(chat_id, "مالک اصلی از قبل بالاترین سطح دسترسی را دارد.")
@@ -2290,7 +2294,7 @@ def handle_message(bot, message):
         if command == "/addadmin":
             add_bot_admin(target_id, uid)
             log_action(uid, "add_bot_admin", target_id)
-            bot.send_message(chat_id, f"✅ مدیر ربات با شناسه <code>{html.escape(target_id)}</code> اضافه شد.", parse_mode="HTML")
+            bot.send_message(chat_id, f"👑 <b>سطح دسترسی مدیر ربات فعال شد</b>\n━━━━━━━━━━━━━━━━━━\nحساب <code>{html.escape(target_id)}</code> با موفقیت به فهرست مدیران سامانه افزوده شد.\n\n<i>این دسترسی مربوط به مدیریت خود ربات است و جایگزین مدیر گروه بودن در گروه‌ها نمی‌شود.</i>", parse_mode="HTML")
         else:
             removed = remove_bot_admin(target_id)
             log_action(uid, "remove_bot_admin", target_id)
