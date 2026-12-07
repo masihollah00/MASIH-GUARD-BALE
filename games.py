@@ -63,10 +63,10 @@ def _btn(label, data):
 
 def games_menu():
     return (
-        "🎮 <b>مرکز بازی‌های MASIH GUARD</b>\n"
+        "🎮 <b>مرکز سرگرمی‌های گروهی | MASIH GUARD</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "یکی از بازی‌های زیر را انتخاب کنید.\n"
-        "بازی‌ها در همین گروه اجرا می‌شوند."
+        "بازی موردنظر را انتخاب کنید تا اتاق آن در همین گروه ایجاد شود.\n"
+        "<i>بازی‌ها صرفاً برای سرگرمی و امتیازدهی غیرمالی طراحی شده‌اند؛ هیچ شرط‌بندی یا پرداختی در آن‌ها وجود ندارد.</i>"
     )
 
 
@@ -115,7 +115,7 @@ def start_game(bot, message):
     chat_id=chat.get("id"); uid=str(sender.get("id",""))
     text=(message.get("text") or "").strip().casefold()
     if chat.get("type") not in ("group","supergroup"):
-        _send(bot,chat_id,"🎮 بازی‌های گروهی را از داخل گروه اجرا کنید.")
+        _send(bot,chat_id,"🎮 این بخش مخصوص بازی‌های گروهی است. لطفاً ربات را در گروه موردنظر باز کنید و بازی را از همان‌جا آغاز کنید.")
         return True
     triggers=("دوز","/دوز","/tic","چهار در یک ردیف","چهاردر یک ردیف","/four","حدس عدد","/حدس","/guess","حدس کلمه","/حدسکلمه","/word",
               "مسابقه","اطلاعات عمومی","/quiz","تاس","/تاس","/dice","زنجیره کلمات","/wordchain","لغو بازی")
@@ -132,18 +132,18 @@ def start_game(bot, message):
     if text in triggers and text != "لغو بازی":
         from extended_games import _active as _extended_active
         if _extended_active(chat_id):
-            _send(bot,chat_id,"⚠️ یک بازی پیشرفته در این گروه فعال است؛ ابتدا همان بازی را تمام کنید.")
+            _send(bot,chat_id,"⚠️ در حال حاضر یک بازی دیگر در این گروه جریان دارد. پس از پایان یا لغو آن، می‌توانید اتاق تازه‌ای ایجاد کنید.")
             return True
     if text in ("دوز","/دوز","/tic"):
         if _active(chat_id):
-            _send(bot,chat_id,"⚠️ در این گروه یک بازی فعال وجود دارد. ابتدا همان را تمام کنید.")
+            _send(bot,chat_id,"⚠️ یک بازی فعال در این گروه شناسایی شد. برای جلوگیری از تداخل نوبت‌ها، ابتدا همان بازی را به پایان برسانید.")
             return True
         gid=uuid.uuid4().hex[:8]
         data={"board":[" "]*9,"players":[uid],"names":[sender.get("first_name") or "بازیکن اول"],"turn":0}
         _save(gid,chat_id,"tic","active",data)
         kb=[[_btn(str(i+1),f"gm:tic:{gid}:{i}") for i in range(r*3,r*3+3)] for r in range(3)]
         kb.append([_btn("➕ پیوستن بازیکن دوم",f"gm:join:{gid}")])
-        _send(bot,chat_id,"⭕ <b>اتاق دوز ساخته شد</b>\nسازنده منتظر بازیکن دوم است.",kb)
+        _send(bot,chat_id,"⭕ <b>اتاق بازی ایجاد شد</b>\nاتاق آماده است؛ برگزارکننده می‌تواند منتظر پیوستن بازیکن دوم بماند.",kb)
         return True
     if text in ("چهار در یک ردیف","چهاردر یک ردیف","/four"):
         if _active(chat_id):
@@ -152,7 +152,7 @@ def start_game(bot, message):
         gid=uuid.uuid4().hex[:8]
         data={"board":[""]*42,"players":[uid],"names":[sender.get("first_name") or "بازیکن اول"],"turn":0}
         _save(gid,chat_id,"four","active",data)
-        _send(bot,chat_id,"🟡 <b>اتاق چهار در یک ردیف ساخته شد</b>\nبازیکن دوم با دکمه زیر وارد شود.",[[_btn("➕ پیوستن بازیکن دوم",f"gm:c4join:{gid}")]])
+        _send(bot,chat_id,"🟡 <b>اتاق چهار در یک ردیف آماده است</b>\nبازیکن دوم می‌تواند از طریق دکمه زیر به رقابت بپیوندد.",[[_btn("➕ پیوستن بازیکن دوم",f"gm:c4join:{gid}")]])
         return True
     if text in ("حدس عدد","/حدس","/guess"):
         if _active(chat_id):
@@ -299,7 +299,7 @@ def handle_callback(bot, callback):
         chat = (callback.get("message") or {}).get("chat") or {}
         chat_id = chat.get("id")
         if chat.get("type") not in ("group", "supergroup"):
-            _send(bot, chat_id, "🎮 برای اجرای بازی، پنل را از داخل گروه باز کنید و بازی موردنظر را همان‌جا انتخاب کنید.")
+            _send(bot, chat_id, "🎮 برای اجرای بازی گروهی، پنل را از داخل گروه موردنظر باز کنید و بازی دلخواه را همان‌جا انتخاب کنید.")
             return True
         game_names = {
             "tic": "دوز", "number": "حدس عدد", "word": "حدس کلمه",
