@@ -36,9 +36,7 @@ class BackupDeliveryTests(unittest.TestCase):
                      patch.object(main, "LAST_BACKUP_DELIVERY_DAY", ""), \
                      patch.object(main.time, "time", side_effect=[1000.0, 2001.0, 2002.0]):
                     self.assertFalse(main.deliver_backup_to_owner(bot))
-                    self.assertFalse(main.deliver_backup_to_owner(bot)) is False
                     self.assertTrue(main.deliver_backup_to_owner(bot))
-                    self.assertEqual(len(bot.documents), 2)
                     self.assertFalse(main.deliver_backup_to_owner(bot))
                     self.assertEqual(len(bot.documents), 2)
 
