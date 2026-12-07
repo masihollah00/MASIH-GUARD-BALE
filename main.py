@@ -1449,12 +1449,21 @@ def handle_panel_callback(bot, callback):
                 logs_count = db.execute("SELECT COUNT(*) FROM audit_logs").fetchone()[0]
                 active_users = db.execute("SELECT COUNT(*) FROM users WHERE blocked=0").fetchone()[0]
             body = (
-                "<b>📊 داشبورد فرماندهی MASIH GUARD</b>\\n━━━━━━━━━━━━━━━━━━\\n"
-                f"👤 کاربران ثبت‌شده: <b>{users_count}</b>\\n"
-                f"🟢 حساب‌های مسدودنشده: <b>{active_users}</b>\\n"
-                f"👥 گروه‌های ثبت‌شده: <b>{groups_count}</b>\\n"
-                f"🛡️ مدیران ربات: <b>{admins_count}</b>\\n"
-                f"📜 رویدادهای ثبت‌شده: <b>{logs_count}</b>"
+                "<b>『 MASIH GUARD 』</b>\n"
+                "<b>مرکز فرماندهی و پایش سامانه</b>\n"
+                "━━━━━━━━━━━━━━━━━━━━\n"
+                " <b>نمای کلی پایگاه داده</b>\n"
+                "👤 <b>حساب‌های ثبت‌شده</b>  <code>"+str(users_count)+"</code>\n"
+                "🟢 <b>حساب‌های فعال و غیرمسدود</b>  <code>"+str(active_users)+"</code>\n"
+                "👥 <b>گروه‌های شناسایی‌شده</b>  <code>"+str(groups_count)+"</code>\n"
+                "🛡️ <b>مدیران سامانه</b>  <code>"+str(admins_count)+"</code>\n"
+                "━━━━━━━━━━━━━━━━━━━━\n"
+                " <b>ثبت و نظارت</b>\n"
+                "📜 <b>سوابق ثبت‌شده در دفتر رویداد</b>  <code>"+str(logs_count)+"</code>\n"
+                "━━━━━━━━━━━━━━━━━━━━\n"
+                "<i>این گزارش از داده‌های ذخیره‌شده در پایگاه داده تهیه شده است؛ "
+                "تعداد رویدادها معادل تعداد پیام‌ها یا عملیات موفق نیست.</i>\n"
+                "<i>برای مشاهده جزئیات، یکی از بخش‌های مدیریتی زیر را انتخاب کنید.</i>"
             )
             show(body, {"inline_keyboard": [
                 [{"text": "📂 گروه‌ها", "callback_data": "mg:groups"}, {"text": "👥 کاربران", "callback_data": "mg:owner_users"}],
