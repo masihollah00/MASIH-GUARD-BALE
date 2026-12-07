@@ -317,6 +317,11 @@ def moderate_group_content(bot, message):
         # use safe defaults until the database recovers.
         settings = {}
     flags = enabled_flags(settings)
+    extra_filters = settings.get("moderation_extra_filters", {}) if isinstance(settings, dict) else {}
+    if isinstance(extra_filters, dict):
+        flags["flood"] = bool(extra_filters.get("flood", False))
+        flags["commands"] = bool(extra_filters.get("commands", False))
+    strict_mode = bool(settings.get("strict_moderation_mode")) if isinstance(settings, dict) else False
     emergency_active = False
     try:
         if settings.get("vip_emergency_mode"):
@@ -363,7 +368,7 @@ def moderate_group_content(bot, message):
 
     if reason is None and flags.get("duplicate") and key_text and len(key_text) >= 5:
         previous = _DUPLICATES.get(cache_key)
-        if previous and previous[0] == key_text and now - previous[1] <= (10 if emergency_active else 20):
+        if previous and previous[0] == key_text and now - previous[1] <= (10 if emergency_active else (12 if strict_mode else 20)):
             reason = "duplicate"
         _DUPLICATES[cache_key] = (key_text, now)
 
@@ -371,14 +376,14 @@ def moderate_group_content(bot, message):
         recent = [stamp for stamp in _FLOOD.get(cache_key, []) if now - stamp <= (5 if emergency_active else 6)]
         recent.append(now)
         _FLOOD[cache_key] = recent
-        if len(recent) > (5 if emergency_active else 8):
+        if len(recent) > (5 if emergency_active else (6 if strict_mode else 8)):
             reason = "flood"
 
     if reason is None and flags.get("commands") and raw_text.startswith("/"):
         recent_commands = [stamp for stamp in _COMMAND_FLOOD.get(cache_key, []) if now - stamp <= 10]
         recent_commands.append(now)
         _COMMAND_FLOOD[cache_key] = recent_commands
-        if len(recent_commands) > 8:
+        if len(recent_commands) > (5 if strict_mode else 8):
             reason = "commands"
 
     if len(_DUPLICATES) > 4000: _DUPLICATES.clear()
