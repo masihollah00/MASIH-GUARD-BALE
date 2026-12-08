@@ -45,7 +45,7 @@ DEFAULTS = {key: True for key in RULES}
 BAD_WORDS = (
     "احمق", "بی شعور", "بی‌شعور", "عوضی", "کثافت", "حرومزاده",
     "بی ادب", "بی‌ادب", "بی شعوری", "بی‌شعوری", "گمشو", "خفه شو", "گوه", "کسکش",
-    "کونی", "کون", "کیر", "کص", "کس", "جنده", "سیکتیر",
+    "کونی", "کون", "کیر", "کص", "جنده", "سیکتیر",
     "لاشی", "ریدی", "ریدم", "مادرجنده", "پدرسگ", "حرومی",
     "بی ناموس", "بی‌ناموس", "گایید", "گاییدن", "گاییده",
 )
@@ -66,19 +66,27 @@ def _profanity_text(value):
 
 
 def _contains_profanity(value):
-    # Match normal words and obfuscated spellings such as inserted dots,
-    # spaces, underscores, diacritics, or repeated characters.
+    """Detect listed profanity even when letters are split or decorated."""
     value = _profanity_text(value)
-    for word in BAD_WORDS:
-        letters = [re.escape(char) for char in word if char.isalnum()]
-        if not letters:
-            continue
-        pattern = r"(?<!\\w)" + r"[\\W_]*".join(
-            char + "+" for char in letters
-        ) + r"(?!\\w)"
-        if re.search(pattern, value, flags=re.IGNORECASE):
-            return True
+    tokens = re.findall(r"[\u0600-\u06ffA-Za-z0-9]+", value)
+    targets = {
+        re.sub(r"(.)\1+", r"\1", "".join(
+            char for char in _profanity_text(word) if char.isalnum()
+        ))
+        for word in BAD_WORDS
+    }
+    max_length = max((len(word) for word in targets), default=0)
+    for start in range(len(tokens)):
+        candidate = ""
+        for token in tokens[start:start + max_length]:
+            candidate += token
+            compact = re.sub(r"(.)\1+", r"\1", candidate)
+            if compact in targets:
+                return True
+            if len(compact) > max_length:
+                break
     return False
+
 ADULT_WORDS = ("پورن","porn","xxx","سکسی","سکس","فیلم مستهجن","عکس مستهجن","محتوای بزرگسال","۱۸+","18+","نود","برهنه","لخت","فیلم غیراخلاقی")
 AD_WORDS = ("تبلیغ","تبليغ","فروش ویژه","فروش فوری","تبلیغات رایگان","سابسکرایب کنید","فالو کنید","کسب درآمد تضمینی","درآمد میلیونی","کانال من","پیج من","ثبت سفارش","پورسانت ویژه")
 SCAM_WORDS = ("سود تضمینی","پولدار شو","برداشت فوری","سرمایه گذاری تضمینی","واریز کن تا برداشت","درآمد تضمینی","بدون ریسک واریز","دو برابر شدن پول")
