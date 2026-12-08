@@ -226,5 +226,21 @@ class GroupFloodControlTests(unittest.TestCase):
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
         self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
 
+
+    def test_forward_location_and_contact_locks_are_admin_configurable(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            for command, key in (("قفل فوروارد", "forward"), ("قفل موقعیت", "location"), ("قفل مخاطب", "contact")):
+                self.message["text"] = command
+                self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+                self.assertTrue(state["moderation_media_locks"][key])
+            self.message["text"] = "وضعیت قفل محتوا"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("فوروارد", self.bot.sent[-1][1])
+            self.message["text"] = "باز کردن قفل فوروارد"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertFalse(state["moderation_media_locks"]["forward"])
+
+
 if __name__ == "__main__":
     unittest.main()
