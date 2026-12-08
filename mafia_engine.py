@@ -404,6 +404,13 @@ def _start_game(bot, room):
 def _target_rows(room, prefix, actor):
     rows = []
     candidates = [p for p in _living(room) if str(p["id"]) != str(actor)]
+    # Mafia teammates cannot target one another; detective checks may target
+    # any other living player.
+    if prefix == "kill":
+        candidates = [
+            p for p in candidates
+            if room["roles"].get(str(p["id"])) != "mafia"
+        ]
     for p in candidates:
         rows.append([_button(_mention(p), f"mf:{prefix}:{room['room_id']}:{p['id']}")])
     return rows
@@ -666,17 +673,29 @@ def handle_callback(bot, callback):
         target = str(parts[3]) if len(parts) > 3 else ""
         if not room or room["state"] != "playing" or uid not in set(map(str, room["alive"])):
             return True
+        # A delayed callback must not be accepted after the current phase ended.
+        if room.get("deadline") and time.time() >= float(room["deadline"]):
+            tick(bot)
+            _send(bot, uid, "⏱️ مهلت این مرحله تمام شده است؛ انتخاب جدید ثبت نشد.")
+            return True
         if target not in set(map(str, room["alive"])):
             _send(bot, uid, "این بازیکن دیگر در بازی نیست.")
             return True
         role = room["roles"].get(uid)
-        if action == "kill" and (room["phase"] != "night" or role != "mafia" or target == uid):
+        if action == "kill" and (
+            room["phase"] != "night" or role != "mafia" or target == uid
+            or room["roles"].get(target) == "mafia"
+        ):
+            _send(bot, uid, "⛔ انتخاب هم‌تیمی یا هدف نامعتبر پذیرفته نمی‌شود.")
             return True
         if action == "save" and (room["phase"] != "night" or role != "doctor"):
             return True
         if action == "check" and (room["phase"] != "night" or role != "detective" or target == uid):
             return True
         if action == "vote" and (room["phase"] != "vote" or target == uid):
+            return True
+        if action == "vote" and uid in room["votes"]:
+            _send(bot, uid, "🗳️ رأی تو قبلاً ثبت شده است؛ در هر مرحله فقط یک رأی مجاز است.")
             return True
         if action == "kill":
             room["actions"].setdefault("mafia", {})[uid] = target
