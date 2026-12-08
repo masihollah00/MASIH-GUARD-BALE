@@ -114,7 +114,7 @@ class ModerationRuleTests(unittest.TestCase):
         message = {"text": "@aaa @bbb @ccc"}
         self.assertEqual(detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": 3}), "mention_spam")
         self.assertIsNone(detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": 4}))
-        tags = {"text": "#a #b #c #d #e"}
+        tags = {"text": "#aa #bb #cc #dd #ee"}
         self.assertEqual(detect_violation(tags, {"hashtag_spam": True}, spam_limits={"hashtag_spam": 5}), "hashtag_spam")
         self.assertIsNone(detect_violation(tags, {"hashtag_spam": True}, spam_limits={"hashtag_spam": 6}))
 
