@@ -47,6 +47,22 @@ def init_bang_db():
             actor_id TEXT NOT NULL DEFAULT '', event_type TEXT NOT NULL,
             payload_json TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL)""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_bang_events_room ON mg_bang_events(room_id,event_id)")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_daily(
+            user_id TEXT NOT NULL, mission_date TEXT NOT NULL,
+            matches INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0,
+            shields INTEGER NOT NULL DEFAULT 0, charges INTEGER NOT NULL DEFAULT 0,
+            pulses INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(user_id,mission_date))""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_achievements(
+            user_id TEXT NOT NULL, achievement_key TEXT NOT NULL,
+            unlocked_at REAL NOT NULL, PRIMARY KEY(user_id,achievement_key))""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_clans(
+            clan_id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
+            owner_id TEXT NOT NULL, created_at REAL NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_clan_members(
+            user_id TEXT PRIMARY KEY, clan_id INTEGER NOT NULL,
+            joined_at REAL NOT NULL,
+            FOREIGN KEY(clan_id) REFERENCES mg_bang_clans(clan_id) ON DELETE CASCADE)""")
 
 
 def _save(room):
@@ -144,6 +160,15 @@ def _finish(room, winner_id=None):
             return False
         for p in room["data"].get("players", []):
             won = str(p.get("id")) == winner
+            con.execute("INSERT OR IGNORE INTO mg_bang_daily(user_id,mission_date) VALUES(?,?)",
+                        (str(p["id"]), _mission_date()))
+            con.execute("UPDATE mg_bang_daily SET matches=matches+1,wins=wins+? WHERE user_id=? AND mission_date=?",
+                        (int(won), str(p["id"]), _mission_date()))
+            con.execute("INSERT OR IGNORE INTO mg_bang_achievements(user_id,achievement_key,unlocked_at) VALUES(?,?,?)",
+                        (str(p["id"]), "first_match", now))
+            if won:
+                con.execute("INSERT OR IGNORE INTO mg_bang_achievements(user_id,achievement_key,unlocked_at) VALUES(?,?,?)",
+                            (str(p["id"]), "first_win", now))
             con.execute(
                 """INSERT INTO mg_bang_profiles(user_id,display_name,played,wins,losses,xp,updated_at)
                    VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
@@ -247,6 +272,124 @@ def create_room(bot, message):
     return True
 
 
+def _mission_date():
+    return time.strftime("%Y-%m-%d", time.gmtime())
+
+
+def _record_daily_action(user_id, action):
+    column = {"shield": "shields", "charge": "charges", "pulse": "pulses"}.get(action)
+    if not column:
+        return
+    with _db() as con:
+        con.execute("INSERT OR IGNORE INTO mg_bang_daily(user_id,mission_date) VALUES(?,?)",
+                    (str(user_id), _mission_date()))
+        con.execute(f"UPDATE mg_bang_daily SET {column}={column}+1 WHERE user_id=? AND mission_date=?",
+                    (str(user_id), _mission_date()))
+        total = con.execute(f"SELECT {column} FROM mg_bang_daily WHERE user_id=? AND mission_date=?",
+                            (str(user_id), _mission_date())).fetchone()[0]
+        if total >= 10:
+            con.execute("INSERT OR IGNORE INTO mg_bang_achievements(user_id,achievement_key,unlocked_at) VALUES(?,?,?)",
+                        (str(user_id), f"{action}_10", time.time()))
+
+
+def _daily_text(user_id):
+    with _db() as con:
+        row = con.execute("SELECT * FROM mg_bang_daily WHERE user_id=? AND mission_date=?",
+                          (str(user_id), _mission_date())).fetchone()
+    values = dict(row) if row else {}
+    tasks = [
+        ("matches", "تکمیل یک مسابقه", 1),
+        ("wins", "کسب یک پیروزی", 1),
+        ("shields", "استفاده از سپر دو بار", 2),
+        ("pulses", "اجرای پالس یک بار", 1),
+    ]
+    lines = ["📜 <b>ماموریت‌های روزانه BANG</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    completed = 0
+    for key, label, target in tasks:
+        current = min(target, int(values.get(key, 0)))
+        if current >= target:
+            completed += 1
+        lines.append(f"{'✅' if current >= target else '▫️'} {label}: {current}/{target}")
+    claimed = int(values.get("claimed", 0))
+    lines += ["━━━━━━━━━━━━━━━━━━━━",
+              "🎁 پاداش تکمیل همه مأموریت‌ها: ۳۰ XP",
+              ("پاداش امروز دریافت شده است." if claimed else
+               ("همه مأموریت‌ها تکمیل شده‌اند؛ با «دریافت پاداش بنگ» جایزه را بگیر." if completed == len(tasks) else "پس از تکمیل مأموریت‌ها، پاداش فعال می‌شود."))]
+    return "\\n".join(lines)
+
+
+def _claim_daily(user_id):
+    with _db() as con:
+        con.execute("INSERT OR IGNORE INTO mg_bang_daily(user_id,mission_date) VALUES(?,?)",
+                    (str(user_id), _mission_date()))
+        row = con.execute("SELECT * FROM mg_bang_daily WHERE user_id=? AND mission_date=?",
+                          (str(user_id), _mission_date())).fetchone()
+        if not row or int(row["matches"]) < 1 or int(row["wins"]) < 1 or int(row["shields"]) < 2 or int(row["pulses"]) < 1:
+            return False
+        if int(row["claimed"]):
+            return False
+        con.execute("UPDATE mg_bang_daily SET claimed=1 WHERE user_id=? AND mission_date=?",
+                    (str(user_id), _mission_date()))
+        con.execute("""INSERT INTO mg_bang_profiles(user_id,display_name,played,wins,losses,xp,updated_at)
+                       VALUES(?, 'بازیکن',0,0,0,30,?)
+                       ON CONFLICT(user_id) DO UPDATE SET xp=xp+30,updated_at=excluded.updated_at""",
+                    (str(user_id), time.time()))
+        return True
+
+
+def _clan_text(user_id):
+    with _db() as con:
+        row = con.execute("""SELECT c.clan_id,c.name,c.owner_id,COUNT(m.user_id) AS members
+                             FROM mg_bang_clans c JOIN mg_bang_clan_members m ON m.clan_id=c.clan_id
+                             WHERE c.clan_id=(SELECT clan_id FROM mg_bang_clan_members WHERE user_id=?)
+                             GROUP BY c.clan_id""", (str(user_id),)).fetchone()
+        top = con.execute("""SELECT c.clan_id,c.name,COUNT(m.user_id) AS members
+                             FROM mg_bang_clans c LEFT JOIN mg_bang_clan_members m ON m.clan_id=c.clan_id
+                             GROUP BY c.clan_id ORDER BY members DESC,c.clan_id ASC LIMIT 5""").fetchall()
+    if row:
+        current = f"🏷️ کلن تو: <b>{html.escape(row['name'])}</b> | شناسه {row['clan_id']} | اعضا {row['members']}"
+    else:
+        current = "هنوز عضو کلنی نیستی. برای ساخت: «ساخت کلن بنگ نام‌کلن»"
+    lines = ["👥 <b>کلن‌های BANG</b>", current, "━━━━━━━━━━━━━━━━━━━━"]
+    lines.extend(f"{i}. {html.escape(x['name'])} — {x['members']} عضو | شناسه {x['clan_id']}"
+                 for i, x in enumerate(top, 1))
+    return "\\n".join(lines)
+
+
+def _create_clan(user_id, name):
+    name = " ".join(str(name or "").split()).strip()[:24]
+    if len(name) < 3 or any(ch in name for ch in "<>\\n\\r"):
+        return False, "نام کلن باید ۳ تا ۲۴ نویسهٔ ساده باشد."
+    with _db() as con:
+        existing = con.execute("SELECT clan_id FROM mg_bang_clan_members WHERE user_id=?", (str(user_id),)).fetchone()
+        if existing:
+            return False, "برای ساخت کلن، ابتدا باید از کلن فعلی خارج شوی."
+        try:
+            cur = con.execute("INSERT INTO mg_bang_clans(name,owner_id,created_at) VALUES(?,?,?)",
+                              (name, str(user_id), time.time()))
+        except sqlite3.IntegrityError:
+            return False, "این نام کلن قبلاً ثبت شده است."
+        clan_id = cur.lastrowid
+        con.execute("INSERT INTO mg_bang_clan_members(user_id,clan_id,joined_at) VALUES(?,?,?)",
+                    (str(user_id), clan_id, time.time()))
+    return True, f"کلن «{html.escape(name)}» با شناسه {clan_id} ساخته شد."
+
+
+def _join_clan(user_id, clan_id):
+    try:
+        clan_id = int(clan_id)
+    except (TypeError, ValueError):
+        return False, "شناسه کلن معتبر نیست."
+    with _db() as con:
+        if con.execute("SELECT 1 FROM mg_bang_clan_members WHERE user_id=?", (str(user_id),)).fetchone():
+            return False, "در حال حاضر عضو یک کلن هستی."
+        if not con.execute("SELECT 1 FROM mg_bang_clans WHERE clan_id=?", (clan_id,)).fetchone():
+            return False, "کلن موردنظر پیدا نشد."
+        con.execute("INSERT INTO mg_bang_clan_members(user_id,clan_id,joined_at) VALUES(?,?,?)",
+                    (str(user_id), clan_id, time.time()))
+    return True, "با موفقیت به کلن پیوستی."
+
+
 def _leaderboard_text():
     with _db() as con:
         rows = con.execute("SELECT display_name,wins,played,xp FROM mg_bang_profiles ORDER BY wins DESC,xp DESC,played ASC LIMIT 10").fetchall()
@@ -277,6 +420,25 @@ def handle_message(bot, message):
             _send(bot, chat.get("id"), "در این گروه اتاق BANG فعالی وجود ندارد.")
         else:
             _send(bot, chat.get("id"), _room_text(room), _keyboard(room))
+        return True
+    uid = str((message.get("from") or {}).get("id", ""))
+    if text in {"ماموریت بنگ", "ماموریت‌های بنگ"}:
+        _send(bot, chat.get("id"), _daily_text(uid))
+        return True
+    if text in {"دریافت پاداش بنگ", "جایزه روزانه بنگ"}:
+        ok = _claim_daily(uid)
+        _send(bot, chat.get("id"), "🎁 ۳۰ XP به پروفایل اضافه شد." if ok else "هنوز همه مأموریت‌ها کامل نشده‌اند یا پاداش امروز را قبلاً گرفته‌ای.")
+        return True
+    if text in {"کلن بنگ", "کلن‌های بنگ"}:
+        _send(bot, chat.get("id"), _clan_text(uid))
+        return True
+    if text.startswith("ساخت کلن بنگ "):
+        ok, result = _create_clan(uid, text[len("ساخت کلن بنگ "):])
+        _send(bot, chat.get("id"), ("✅ " if ok else "⚠️ ") + result)
+        return True
+    if text.startswith("عضویت کلن بنگ "):
+        ok, result = _join_clan(uid, text[len("عضویت کلن بنگ "):])
+        _send(bot, chat.get("id"), ("✅ " if ok else "⚠️ ") + result)
         return True
     if text in {"آمار بنگ", "پروفایل بنگ"}:
         uid = str((message.get("from") or {}).get("id", ""))
@@ -408,6 +570,7 @@ def handle_callback(bot, callback):
         else:
             _answer(bot, callback, "حرکت ناشناخته")
             return True
+        _record_daily_action(uid, move)
         _advance_turn(room, uid)
     elif action == "target":
         if room["state"] != "active" or not player:
@@ -432,6 +595,7 @@ def handle_callback(bot, callback):
         target["hp"] = max(0, target["hp"] - damage)
         d["history"].append(f"{player['name']} پالس انرژی را به {target['name']} فرستاد")
         d["history"] = d["history"][-100:]
+        _record_daily_action(uid, "pulse")
         _advance_turn(room, uid)
     else:
         _answer(bot, callback, "عملیات ناشناخته")
