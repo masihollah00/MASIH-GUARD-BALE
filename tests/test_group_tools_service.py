@@ -269,5 +269,39 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertIn("فقط برای مدیر",self.bot.sent[0][1])
 
 
+    @patch("group_tools_service._level_leaderboard", return_value="جدول رتبه‌بندی آزمایشی")
+    def test_activity_leaderboard_aliases_are_available_to_members(self, leaderboard):
+        for command in ("رتبه‌بندی", "برترین اعضا", "جدول سطح"):
+            message = dict(self.message)
+            message["text"] = command
+            self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertEqual(leaderboard.call_count, 3)
+        self.assertIn("جدول رتبه‌بندی آزمایشی", self.bot.sent[-1][1])
+
+    @patch("group_tools_service._level_text", return_value="پروفایل آزمایشی")
+    def test_reply_profile_command_targets_replied_member(self, profile):
+        message = dict(self.message)
+        message["text"] = "پروفایل"
+        message["reply_to_message"] = {"from": {"id": 777, "first_name": "Target"}}
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        profile.assert_called_once_with(-100, 777)
+        self.assertIn("پروفایل آزمایشی", self.bot.sent[-1][1])
+
+    @patch("group_tools_service._level_snapshot", return_value={
+        "count": 44, "level": 1, "progress": 14, "rank": 2, "members": 9,
+        "name": "<عضو>", "username": "member_test", "registered": True,
+    })
+    def test_member_profile_escapes_names_and_shows_progress_and_rank(self, _snapshot):
+        from group_tools_service import _level_text
+        rendered = _level_text(-100, 777)
+        self.assertIn("&lt;عضو&gt;", rendered)
+        self.assertIn("@member_test", rendered)
+        self.assertIn("شناسه کاربری", rendered)
+        self.assertIn("14/۳۰", rendered)
+        self.assertIn("2 از 9", rendered)
+        self.assertIn("\\n", rendered)
+        self.assertNotIn(r"\\n", rendered)
+
+
 if __name__=="__main__":
     unittest.main()
