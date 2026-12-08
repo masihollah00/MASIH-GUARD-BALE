@@ -39,6 +39,14 @@ def init_bang_db():
             played INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0,
             losses INTEGER NOT NULL DEFAULT 0, xp INTEGER NOT NULL DEFAULT 0,
             updated_at REAL NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_results(
+            room_id TEXT PRIMARY KEY, winner_id TEXT NOT NULL DEFAULT '',
+            finished_at REAL NOT NULL, payload_json TEXT NOT NULL DEFAULT '{}')""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_events(
+            event_id INTEGER PRIMARY KEY AUTOINCREMENT, room_id TEXT NOT NULL,
+            actor_id TEXT NOT NULL DEFAULT '', event_type TEXT NOT NULL,
+            payload_json TEXT NOT NULL DEFAULT '{}', created_at REAL NOT NULL)""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_bang_events_room ON mg_bang_events(room_id,event_id)")
 
 
 def _save(room):
@@ -121,13 +129,34 @@ def _profile(user_id, name, played=0, wins=0, losses=0, xp=0):
 
 
 def _finish(room, winner_id=None):
+    """Finish a room exactly once, even if a callback is delivered twice."""
+    winner = str(winner_id) if winner_id is not None else ""
+    now = time.time()
+    with _db() as con:
+        cur = con.execute(
+            "INSERT OR IGNORE INTO mg_bang_results(room_id,winner_id,finished_at,payload_json) VALUES(?,?,?,?)",
+            (str(room["room_id"]), winner, now,
+             json.dumps({"players": room["data"].get("players", [])}, ensure_ascii=False)),
+        )
+        if cur.rowcount != 1:
+            room["state"] = "finished"
+            room["data"]["winner_id"] = winner
+            return False
+        for p in room["data"].get("players", []):
+            won = str(p.get("id")) == winner
+            con.execute(
+                """INSERT INTO mg_bang_profiles(user_id,display_name,played,wins,losses,xp,updated_at)
+                   VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+                   display_name=excluded.display_name, played=played+1,
+                   wins=wins+excluded.wins, losses=losses+excluded.losses,
+                   xp=xp+excluded.xp, updated_at=excluded.updated_at""",
+                (str(p["id"]), str(p.get("name", "بازیکن"))[:48], 1,
+                 int(won), int(not won), 100 if won else 25, now),
+            )
     room["state"] = "finished"
-    room["data"]["winner_id"] = str(winner_id) if winner_id is not None else ""
-    for p in room["data"]["players"]:
-        won = str(p["id"]) == str(winner_id)
-        _profile(p["id"], p["name"], played=1, wins=int(won),
-                 losses=int(not won), xp=100 if won else 25)
+    room["data"]["winner_id"] = winner
     _save(room)
+    return True
 
 
 def _living(room):
@@ -301,7 +330,14 @@ def handle_callback(bot, callback):
     if not room:
         _answer(bot, callback, "این اتاق دیگر وجود ندارد")
         return True
+    callback_chat = (callback.get("message") or {}).get("chat") or {}
+    if callback_chat.get("id") is not None and str(callback_chat.get("id")) != str(room["chat_id"]):
+        _answer(bot, callback, "این دکمه متعلق به گفت‌وگوی دیگری است")
+        return True
     d = room["data"]
+    if not isinstance(d, dict) or not isinstance(d.get("players"), list):
+        _answer(bot, callback, "اطلاعات اتاق ناسالم است؛ میزبان باید اتاق تازه‌ای بسازد")
+        return True
     player = next((p for p in d["players"] if str(p["id"]) == uid), None)
     if action == "refresh":
         _publish(bot, room)
@@ -358,12 +394,14 @@ def handle_callback(bot, callback):
             player["energy"] -= 1
             player["shield"] = min(MAX_SHIELD, player["shield"] + 30)
             d["history"].append(f"{player['name']} سپر انرژی را تقویت کرد")
+            d["history"] = d["history"][-100:]
         elif move == "charge":
             if player["energy"] >= MAX_ENERGY:
                 _answer(bot, callback, "انرژی کامل است")
                 return True
             player["energy"] = min(MAX_ENERGY, player["energy"] + 2)
             d["history"].append(f"{player['name']} انرژی را بازیابی کرد")
+            d["history"] = d["history"][-100:]
         elif move == "pulse":
             _answer(bot, callback, "ابتدا هدف را از دکمه‌های هدف انتخاب کن")
             return True
@@ -393,6 +431,7 @@ def handle_callback(bot, callback):
         damage = 25 - absorbed
         target["hp"] = max(0, target["hp"] - damage)
         d["history"].append(f"{player['name']} پالس انرژی را به {target['name']} فرستاد")
+        d["history"] = d["history"][-100:]
         _advance_turn(room, uid)
     else:
         _answer(bot, callback, "عملیات ناشناخته")
