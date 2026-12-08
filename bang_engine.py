@@ -11,10 +11,10 @@ import random
 import sqlite3
 import time
 import uuid
-from config import DB_PATH
+from config import DB_PATH, OWNER_ID, OWNER_USERNAME
 
 log = logging.getLogger("masih-bang")
-MIN_PLAYERS = 2
+MIN_PLAYERS = 3
 MAX_PLAYERS = 6
 MAX_ENERGY = 5
 MAX_SHIELD = 60
@@ -910,6 +910,75 @@ def tournament_tick(bot):
             _advance_tournament(bot, tournament)
 
 
+def _owner_matches(sender):
+    uid = str((sender or {}).get("id") or "")
+    username = str((sender or {}).get("username") or "").lstrip("@").casefold()
+    return (bool(OWNER_ID) and uid == str(OWNER_ID)) or (bool(OWNER_USERNAME) and username == OWNER_USERNAME)
+
+
+def _transfer_bang_xp(bot, message, text):
+    """Owner-only, atomic XP transfer with a mandatory audit reason."""
+    import re
+    match = re.fullmatch(
+        r"انتقال بنگ\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+دلیل\\s+(.{3,240})",
+        text, flags=re.IGNORECASE,
+    )
+    if not match:
+        _send(bot, (message.get("chat") or {}).get("id"),
+              "⚠️ قالب دستور نادرست است.\nنمونه: انتقال بنگ ۱۲۳ ۴۵۶ ۲۰ دلیل اصلاح امتیاز مسابقه")
+        return True
+    source_id, target_id, amount_text, reason = match.groups()
+    amount = int(amount_text)
+    chat_id = str((message.get("chat") or {}).get("id") or "")
+    sender = message.get("from") or {}
+    if not _owner_matches(sender):
+        _send(bot, chat_id, "⛔ این عملیات فقط در اختیار مالک اصلی ربات است.")
+        return True
+    if source_id == target_id or amount <= 0 or amount > 100000:
+        _send(bot, chat_id, "⚠️ شناسه‌ها باید متفاوت و مقدار انتقال بین ۱ تا ۱۰۰٬۰۰۰ XP باشد.")
+        return True
+    reason = reason.strip()
+    if len(reason) < 3:
+        _send(bot, chat_id, "⚠️ ثبت دلیل معتبر الزامی است.")
+        return True
+    try:
+        with _db() as con:
+            con.execute("BEGIN IMMEDIATE")
+            source = con.execute("SELECT xp,display_name FROM mg_bang_profiles WHERE user_id=?",
+                                 (source_id,)).fetchone()
+            target = con.execute("SELECT xp,display_name FROM mg_bang_profiles WHERE user_id=?",
+                                 (target_id,)).fetchone()
+            if source is None or target is None:
+                _send(bot, chat_id, "⚠️ هر دو بازیکن باید ابتدا در BANG پروفایل ثبت‌شده داشته باشند.")
+                return True
+            if int(source["xp"]) < amount:
+                _send(bot, chat_id, f"⚠️ موجودی مبدا کافی نیست؛ موجودی فعلی: <b>{int(source['xp'])} XP</b>.")
+                return True
+            con.execute("UPDATE mg_bang_profiles SET xp=xp-?,updated_at=? WHERE user_id=?",
+                        (amount, time.time(), source_id))
+            con.execute("UPDATE mg_bang_profiles SET xp=xp+?,updated_at=? WHERE user_id=?",
+                        (amount, time.time(), target_id))
+            con.execute(
+                "INSERT INTO mg_bang_events(room_id,actor_id,event_type,payload_json,created_at) VALUES(?,?,?,?,?)",
+                ("manual-transfer", str(sender.get("id") or ""), "xp_transfer",
+                 json.dumps({"from": source_id, "to": target_id, "amount": amount,
+                             "reason": reason[:240], "chat_id": chat_id}, ensure_ascii=False),
+                 time.time()),
+            )
+        _send(bot, chat_id,
+              "💠 <b>انتقال امتیاز BANG با موفقیت ثبت شد</b>\n"
+              "━━━━━━━━━━━━━━━━━━━━\n"
+              f"➖ مبدا: <b>{html.escape(source['display_name'])}</b> (<code>{source_id}</code>)\n"
+              f"➕ مقصد: <b>{html.escape(target['display_name'])}</b> (<code>{target_id}</code>)\n"
+              f"⚡ مقدار انتقال: <b>{amount} XP</b>\n"
+              f"📝 دلیل ثبت‌شده: {html.escape(reason[:240])}\n"
+              "🔐 عملیات در دفتر رویدادهای BANG ثبت شد.")
+    except Exception:
+        log.exception("BANG XP transfer failed")
+        _send(bot, chat_id, "⚠️ انتقال انجام نشد؛ هیچ موفقیتی تأیید نشده است.")
+    return True
+
+
 def handle_message(bot, message):
     chat = message.get("chat") or {}
     text = (message.get("text") or "").strip().casefold()
@@ -917,6 +986,8 @@ def handle_message(bot, message):
         return False
     if text in {"بنگ", "شروع بنگ", "bang", "/bang"} or text.startswith("/bang@"):
         return create_room(bot, message)
+    if text.startswith("انتقال بنگ "):
+        return _transfer_bang_xp(bot, message, text)
     if text in {"تورنمنت بنگ", "ساخت تورنمنت بنگ", "مسابقات حذفی بنگ"}:
         return create_tournament(bot, message)
     if text in {"وضعیت تورنمنت بنگ", "جدول تورنمنت بنگ"}:
@@ -927,7 +998,7 @@ def handle_message(bot, message):
             _send(bot, chat.get("id"), "در این گروه تورنمنت فعالی وجود ندارد.")
         return True
     if text in {"راهنمای بنگ", "راهنما بنگ"}:
-        _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\n۱) با «بنگ» اتاق بساز.\n۲) بازیکنان با دکمه ورود عضو شوند.\n۳) میزبان مسابقه را آغاز کند.\n۴) در نوبت خود سپر بساز، انرژی شارژ کن یا پالس مجازی را به یکی از رقبا بفرست.\n۵) آخرین بازیکن باقی‌مانده برنده است.\n\nتمام امتیازها و تجهیزات مجازی‌اند.")
+        _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\n۱) با «بنگ» اتاق بساز؛ شروع مسابقه حداقل ۳ بازیکن می‌خواهد.\n۲) بازیکنان با دکمه ورود عضو شوند.\n۳) میزبان مسابقه را آغاز کند.\n۴) در نوبت خود سپر بساز، انرژی شارژ کن یا پالس مجازی را به یکی از رقبا بفرست.\n۵) آخرین بازیکن باقی‌مانده برنده است.\n\nتمام امتیازها و تجهیزات مجازی‌اند.")
         return True
     if text in {"لیگ بنگ", "فصل بنگ", "رتبه فصل بنگ"}:
         _send(bot, chat.get("id"), _season_leaderboard_text())
@@ -1157,7 +1228,7 @@ def handle_callback(bot, callback):
             _answer(bot, callback, "فقط میزبان می‌تواند مسابقه را آغاز کند")
             return True
         if room["state"] != "lobby" or len(d["players"]) < MIN_PLAYERS:
-            _answer(bot, callback, "برای شروع حداقل دو بازیکن لازم است")
+            _answer(bot, callback, "برای شروع حداقل سه بازیکن لازم است")
             return True
         random.shuffle(d["players"])
         d["turn"] = 0
