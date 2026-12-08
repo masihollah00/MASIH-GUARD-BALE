@@ -105,6 +105,25 @@ class BangEngineTests(unittest.TestCase):
         self.assertTrue(bang_engine.handle_message(self.bot, dict(self.msg, text="تاریخچه بنگ گروه")))
         self.assertIn("تاریخچه BANG", self.bot.sent[-1][1])
 
+    def test_quick_bang_period_leaderboards_and_personal_stats(self):
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({"chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"}})
+        with patch.object(bang_engine.random, "sample", return_value=[
+            ("10", "بازیکن10"), ("11", "بازیکن11"), ("12", "بازیکن12"), ("13", "بازیکن13")]):
+            bang_engine.handle_message(self.bot, self.msg)
+        daily = bang_engine._quick_bang_period_leaderboard_text(-123, "daily")
+        weekly = bang_engine._quick_bang_period_leaderboard_text(-123, "weekly")
+        monthly = bang_engine._quick_bang_period_leaderboard_text(-123, "monthly")
+        stats = bang_engine._quick_bang_player_stats_text(-123, 12)
+        self.assertIn("روزانه", daily)
+        self.assertIn("هفتگی", weekly)
+        self.assertIn("ماهانه", monthly)
+        self.assertIn("بازیکن12", stats)
+        self.assertIn("مجموع تغییر امتیاز", stats)
+        self.assertTrue(bang_engine.handle_message(self.bot, dict(self.msg, text="آمار شلیک من")))
+        self.assertIn("پرونده آماری", self.bot.sent[-1][1])
+
     def test_quick_bang_cooldown_is_five_minutes_per_user(self):
         msg = dict(self.msg)
         msg["reply_to_message"] = {"from": {"id": 11, "first_name": "هدف"}}
