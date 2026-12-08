@@ -55,7 +55,7 @@ def handle_member_report_message(bot, message):
                 (str(chat_id),),
             ).fetchone()["n"]
         if not rows:
-            _send(bot, chat_id, "『 <b>MASIH GUARD</b> 』\\n📋 هیچ گزارش بازی در صف نیست.")
+            _send(bot, chat_id, "『 <b>MASIH GUARD</b> 』\n📋 هیچ گزارش بازی در صف نیست.")
             return True
         lines = []
         for row in rows:
@@ -66,7 +66,7 @@ def handle_member_report_message(bot, message):
               + f"\\n\\nمجموع گزارش‌های باز: <b>{count}</b>\\nبستن: <code>بستن گزارش ۱۲</code>")
         return True
 
-    close = re.fullmatch(r"بستن گزارش\\s+(\\d+)", text)
+    close = re.fullmatch(r"بستن گزارش\s+(\\d+)", text)
     if close:
         if is_group_admin(bot, chat_id, reporter_id) is not True:
             _send(bot, chat_id, "⛔ بستن گزارش فقط برای مدیران تأییدشده همین گروه مجاز است.")
