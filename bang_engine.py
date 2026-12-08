@@ -123,7 +123,8 @@ def _publish(bot, room):
             log.info("BANG lobby edit unavailable; sending replacement message", exc_info=True)
     sent = _send(bot, room["chat_id"], _room_text(room), _keyboard(room))
     if isinstance(sent, dict) and sent.get("message_id") is not None:
-        room["data"]["message_id"] = str(sent["message_id"])
+        # Keep the API's native message_id type (normally integer) for editMessageText.
+        room["data"]["message_id"] = sent["message_id"]
         _save(room)
 
 
