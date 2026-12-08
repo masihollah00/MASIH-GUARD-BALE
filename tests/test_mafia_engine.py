@@ -37,5 +37,47 @@ class MafiaTests(unittest.TestCase):
         self.assertIn("فقط داخل گروه",bot.sent[-1][1])
 
 
+    def test_start_game_never_locks_group_permissions(self):
+        bot=FakeBot()
+        players=[{"id":str(i),"name":f"P{i}"} for i in range(6)]
+        room={"room_id":"ROOM1","chat_id":"-100","capacity":6,"players":players,
+              "roles":{},"alive":[],"state":"lobby","phase":"lobby","round_no":0,
+              "votes":{},"actions":{},"deadline":0,"meta":{}}
+        roles={str(i):("mafia" if i==0 else "doctor" if i==1 else
+                       "detective" if i==2 else "villager") for i in range(6)}
+        with patch.object(mafia_engine,"_role_deal",return_value=roles), \\
+             patch.object(mafia_engine,"_save"), \\
+             patch.object(mafia_engine,"_photo"), \\
+             patch.object(mafia_engine,"_prompt_night"), \\
+             patch.object(mafia_engine,"_lock_group",side_effect=AssertionError("must not lock group")):
+            mafia_engine._start_game(bot,room)
+        self.assertEqual(room["state"],"playing")
+        self.assertEqual(room["phase"],"night")
+        self.assertEqual(set(room["alive"]),{str(i) for i in range(6)})
+
+    def test_player_can_leave_mafia_lobby(self):
+        bot=FakeBot()
+        room={"room_id":"ROOM2","chat_id":"-100","creator_id":"1","capacity":6,
+              "state":"lobby","players":[{"id":"1","name":"Host"},{"id":"2","name":"Guest"}]}
+        callback={"data":"mf:leave:ROOM2","id":"cb","from":{"id":2}}
+        with patch.object(mafia_engine,"_get",return_value=room), \\
+             patch.object(mafia_engine,"_save"), \\
+             patch.object(mafia_engine,"_lobby_update") as update:
+            self.assertTrue(mafia_engine.handle_callback(bot,callback))
+        self.assertEqual([p["id"] for p in room["players"]],["1"])
+        update.assert_called_once()
+
+    def test_invalid_mafia_capacity_callback_is_ignored(self):
+        bot=FakeBot()
+        room={"room_id":"ROOM3","chat_id":"-100","creator_id":"1","capacity":0,
+              "state":"choosing","players":[{"id":"1","name":"Host"}]}
+        callback={"data":"mf:size:ROOM3:not-a-number","id":"cb","from":{"id":1}}
+        with patch.object(mafia_engine,"_get",return_value=room), \\
+             patch.object(mafia_engine,"_save") as save:
+            self.assertTrue(mafia_engine.handle_callback(bot,callback))
+        self.assertEqual(room["capacity"],0)
+        save.assert_not_called()
+
+
 if __name__=="__main__":
     unittest.main()
