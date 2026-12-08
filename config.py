@@ -24,6 +24,9 @@ OWNER_ID = int(OWNER_RAW) if OWNER_RAW.isdigit() else 0
 # Username fallback lets the owner bootstrap access when only their Bale
 # username is known. Set BALE_OWNER_ID as well when the numeric ID is known.
 OWNER_USERNAME = (os.getenv("BALE_OWNER_USERNAME") or "masih_Hack").strip().lstrip("@").casefold()
+# Public Bale account shown in the panel and support center; separate from owner permissions.
+SUPPORT_USERNAME = (os.getenv("BALE_SUPPORT_USERNAME") or "ma3ih_coder").strip().lstrip("@")
+SUPPORT_PROFILE_URL = (os.getenv("BALE_SUPPORT_PROFILE_URL") or f"https://ble.ir/{SUPPORT_USERNAME}").strip()
 TIMEZONE_NAME = os.getenv("TIMEZONE", "Asia/Tehran").strip() or "Asia/Tehran"
 try:
     TIMEZONE = ZoneInfo(TIMEZONE_NAME)
