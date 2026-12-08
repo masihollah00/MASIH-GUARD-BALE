@@ -108,6 +108,10 @@ def _settings_history_text(chat_id):
         "welcome_enabled": "خوشامدگویی",
         "weekly_challenge_enabled": "چالش هفتگی",
     }
+    try:
+        from moderation_rules import RULES
+    except Exception:
+        RULES = {}
     lines = ["🧾 <b>تاریخچه تغییرات تنظیمات گروه</b>", "━━━━━━━━━━━━━━━━━━"]
     for row in rows:
         detail = str(row["detail"] or "")
@@ -117,7 +121,9 @@ def _settings_history_text(chat_id):
                 key, value = part.split("=", 1)
                 fields[key.strip()] = value.strip()
         key = fields.get("key", "تنظیم نامشخص")
-        name = labels.get(key, key.replace("moderation_filters.", "فیلتر: "))
+        filter_key = key.removeprefix("moderation_filters.")
+        name = labels.get(key, "فیلتر: " + RULES.get(filter_key, {}).get("label", filter_key)
+                           if key.startswith("moderation_filters.") else key)
         old_value = "روشن" if fields.get("old") == "1" else "خاموش"
         new_value = "روشن" if fields.get("new") == "1" else "خاموش"
         stamp = str(row["created_at"] or "").replace("T", " ")[:16]
