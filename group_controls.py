@@ -119,14 +119,25 @@ def handle_group_control_message(bot, message):
         if action == "status":
             current_limit = int(settings.get("moderation_flood_limit", 8))
             current_window = int(settings.get("moderation_flood_window_seconds", 6))
+            extra = settings.get("moderation_extra_filters") or {}
+            enabled = bool(extra.get("flood", (settings.get("moderation_filters") or {}).get("flood", True)))
             _send(bot, chat_id,
                   "🛡️ <b>تنظیمات ضدفلود مسیح گارد</b>\\n"
+                  f"وضعیت: <b>{'فعال' if enabled else 'خاموش'}</b>\\n"
                   f"حد مجاز: <b>{current_limit}</b> پیام\\n"
                   f"بازه زمانی: <b>{current_window}</b> ثانیه\\n"
                   "برای تغییر: <code>تنظیم ضدفلود ۵ ۱۰</code>")
             return True
         settings["moderation_flood_limit"] = limit
         settings["moderation_flood_window_seconds"] = window
+        filters = dict(settings.get("moderation_filters") or {})
+        filters["flood"] = True
+        settings["moderation_filters"] = filters
+        extra = settings.get("moderation_extra_filters")
+        if isinstance(extra, dict):
+            extra = dict(extra)
+            extra["flood"] = True
+            settings["moderation_extra_filters"] = extra
         set_group_settings(chat_id, settings)
         log_action(user_id, "group_flood_limit_changed",
                    f"chat_id={chat_id}; limit={limit}; window={window}")
