@@ -752,8 +752,8 @@ def _tournament_match_finished(room, winner_id):
                    if p and str(p.get("id")) == str(winner_id)), None)
     if not winner:
         tournament["status"] = "cancelled"
+        tournament["data"]["cancel_reason"] = "match_without_valid_winner"
         _tournament_save(tournament)
-        _send(bot=None, chat_id=None, text="") if False else None
         return
     match["winner"] = winner
     match["status"] = "complete"
@@ -770,7 +770,6 @@ def tournament_tick(bot):
     for row in rows:
         tournament = _tournament_get(row["tournament_id"])
         if tournament:
-            tournament.pop("_needs_advance", None)
             _advance_tournament(bot, tournament)
 
 
