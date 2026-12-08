@@ -322,6 +322,43 @@ def _record_moderation_event(chat_id, user_id, rule, removed):
     except Exception:
         _LOGGER.exception("Could not persist moderation event (chat_id=%s)", chat_id)
 
+def _record_auto_violation(chat_id, user_id, message_id, reason):
+    """Count distinct moderation events in a rolling 24-hour window."""
+    with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_auto_moderation_strikes(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            chat_id TEXT NOT NULL,user_id TEXT NOT NULL,message_id TEXT NOT NULL,
+            reason TEXT NOT NULL,created_at TEXT NOT NULL,
+            UNIQUE(chat_id,user_id,message_id)
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_mg_auto_strikes_window ON mg_auto_moderation_strikes(chat_id,user_id,created_at)")
+        now = datetime.now(TIMEZONE)
+        cutoff = (now - timedelta(hours=24)).isoformat()
+        if message_id is not None:
+            db.execute(
+                "INSERT OR IGNORE INTO mg_auto_moderation_strikes(chat_id,user_id,message_id,reason,created_at) VALUES(?,?,?,?,?)",
+                (str(chat_id),str(user_id),str(message_id),str(reason),now.isoformat()),
+            )
+        db.execute("DELETE FROM mg_auto_moderation_strikes WHERE datetime(created_at)<datetime(?)", ((now - timedelta(days=7)).isoformat(),))
+        row = db.execute(
+            "SELECT COUNT(*) AS n FROM mg_auto_moderation_strikes WHERE chat_id=? AND user_id=? AND datetime(created_at)>=datetime(?)",
+            (str(chat_id),str(user_id),cutoff),
+        ).fetchone()
+        return int(row["n"] or 0)
+
+
+def _auto_moderation_setting_text(chat_id):
+    from database import get_group_settings
+    settings = get_group_settings(chat_id)
+    enabled = bool(settings.get("mg_auto_moderation_strikes", False))
+    return (
+        "🛡️ <b>تنظیم اخطار خودکار تخلف</b>\\n"
+        f"وضعیت: <b>{'روشن' if enabled else 'خاموش'}</b>\\n"
+        "در حالت روشن، با ۳ تخلف ثبت‌شده و یکتا طی ۲۴ ساعت، سامانه تلاش می‌کند محدودیت سکوت ۱۰ دقیقه‌ای اعمال کند.\\n"
+        "این قابلیت به‌صورت پیش‌فرض خاموش است."
+    )
+
+
 def moderate_group_content(bot, message):
     """Apply configurable per-group anti-abuse filters before command handling."""
     chat = message.get("chat") or {}
@@ -422,6 +459,20 @@ def moderate_group_content(bot, message):
 
     deleted = _remove_message(bot, chat.get("id"), message)
     _record_moderation_event(chat.get("id"), sender_id, reason, deleted)
+    if settings.get("mg_auto_moderation_strikes", False):
+        try:
+            strike_count = _record_auto_violation(chat.get("id"), sender_id, _message_id(message), reason)
+            if strike_count >= 3 and strike_count % 3 == 0:
+                try:
+                    bot.restrict_chat_member(chat.get("id"), sender_id, {
+                        "can_send_messages": False, "can_send_media_messages": False,
+                        "can_send_other_messages": False, "can_add_web_page_previews": False,
+                    }, until_date=int(time.time()) + 600)
+                    _LOGGER.info("Automatic moderation restriction applied (chat_id=%s,user_id=%s,count=%s)", chat.get("id"), sender_id, strike_count)
+                except Exception:
+                    _LOGGER.exception("Automatic moderation restriction failed (chat_id=%s,user_id=%s)", chat.get("id"), sender_id)
+        except Exception:
+            _LOGGER.exception("Could not record automatic moderation strike (chat_id=%s,user_id=%s)", chat.get("id"), sender_id)
     now = time.monotonic()
     notice_key = str(chat.get("id"))
     if now - _MOD_NOTICE.get(notice_key, 0) >= 8:
