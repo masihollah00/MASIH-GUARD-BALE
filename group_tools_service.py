@@ -293,7 +293,7 @@ def _mission_leaderboard(chat_id):
             (str(chat_id),),
         ).fetchall()
     if not rows:
-        return "🏆 <b>جدول امتیاز مأموریت‌های گروه</b>\\n━━━━━━━━━━━━━━━━━━\\nهنوز امتیاز مأموریتی برای اعضای ثبت‌شده وجود ندارد."
+        return "🏆 <b>جدول امتیاز مأموریت‌های گروه</b>\n━━━━━━━━━━━━━━━━━━\nهنوز امتیاز مأموریتی برای اعضای ثبت‌شده وجود ندارد."
     lines = [
         "🏆 <b>جدول امتیاز مأموریت‌های گروه</b>",
         "━━━━━━━━━━━━━━━━━━",
@@ -307,11 +307,11 @@ def _mission_leaderboard(chat_id):
         available = max(0, earned - spent)
         prefix = medals[index-1] if index <= 3 else f"{index}."
         lines.append(
-            f"{prefix} <a href=\\"tg://user?id={html.escape(str(row['user_id']), quote=True)}\\">{name}</a> "
+            f'{prefix} <a href="tg://user?id={html.escape(str(row["user_id"]), quote=True)}">{name}</a> '
             f"— قابل‌استفاده: <b>{available:,}</b> | کسب‌شده: {earned:,} | خرج‌شده: {spent:,}"
         )
     lines.extend(["", "🎁 هر ۱۰۰۰ امتیاز قابل‌استفاده = ۳۰ روز VIP گروه."])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 def _record_daily_missions(chat_id, user_id):
     _ensure()
