@@ -301,7 +301,7 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertIn("2 از 9", rendered)
         self.assertIn("\\n", rendered)
         self.assertNotIn(r"\\n", rendered)
-
-
+        self.assertIn("\\n", rendered)
+        self.assertNotIn(r"\\n", rendered)
 if __name__=="__main__":
     unittest.main()
