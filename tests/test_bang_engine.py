@@ -59,6 +59,38 @@ class BangEngineTests(unittest.TestCase):
         self.assertNotIn(r"\n", rendered)
         self.assertIn("&lt;قهرمان&gt;", rendered)
         self.assertIn("پایان‌یافته", rendered)
+    def test_replayed_quick_bang_message_does_not_duplicate_event_or_scores(self):
+        message = dict(self.msg, message_id=9876)
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({
+                "chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"},
+            })
+        selected = [("10", "بازیکن10"), ("11", "بازیکن11"),
+                    ("12", "بازیکن12"), ("13", "بازیکن13")]
+        with patch.object(bang_engine.random, "sample", return_value=selected):
+            self.assertTrue(bang_engine.handle_message(self.bot, message))
+            first_message_count = len(self.bot.sent)
+            with bang_engine._db() as con:
+                first_scores = [tuple(row) for row in con.execute(
+                    "SELECT user_id,score FROM mg_bang_quick_scores "
+                    "WHERE chat_id='-123' ORDER BY user_id")]
+                first_events = con.execute(
+                    "SELECT COUNT(*) FROM mg_bang_quick_events "
+                    "WHERE chat_id='-123'").fetchone()[0]
+            self.assertTrue(bang_engine.handle_message(self.bot, message))
+        with bang_engine._db() as con:
+            second_scores = [tuple(row) for row in con.execute(
+                "SELECT user_id,score FROM mg_bang_quick_scores "
+                "WHERE chat_id='-123' ORDER BY user_id")]
+            second_events = con.execute(
+                "SELECT COUNT(*) FROM mg_bang_quick_events "
+                "WHERE chat_id='-123'").fetchone()[0]
+        self.assertEqual(second_scores, first_scores)
+        self.assertEqual(second_events, first_events)
+        self.assertEqual(first_events, 1)
+        self.assertEqual(len(self.bot.sent), first_message_count)
+
     def test_plain_bang_is_instant_text_only_and_uses_four_random_group_members(self):
         for uid in (10, 11, 12, 13):
             bang_engine.observe_group_user({
