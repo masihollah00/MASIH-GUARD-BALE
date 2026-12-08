@@ -36,6 +36,17 @@ def _ensure():
         columns = {row[1] for row in db.execute("PRAGMA table_info(mg_member_rewards)").fetchall()}
         if "bonus_points" not in columns:
             db.execute("ALTER TABLE mg_member_rewards ADD COLUMN bonus_points INTEGER NOT NULL DEFAULT 0")
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_member_reward_events(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            chat_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            actor_id TEXT NOT NULL DEFAULT '',
+            event_type TEXT NOT NULL,
+            amount INTEGER NOT NULL,
+            details TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_mg_reward_events_member ON mg_member_reward_events(chat_id,user_id,id)")
 
 
 def _member(chat_id, user_id):
@@ -94,6 +105,44 @@ def _store():
     return "\n".join(lines)
 
 
+def _history(chat_id, user_id, limit=10):
+    _ensure()
+    info = _member(chat_id, user_id)
+    with connect() as db:
+        rows = db.execute(
+            """SELECT event_type,amount,details,actor_id,created_at
+               FROM mg_member_reward_events
+               WHERE chat_id=? AND user_id=?
+               ORDER BY id DESC LIMIT ?""",
+            (str(chat_id), str(user_id), max(1, min(20, int(limit)))),
+        ).fetchall()
+    lines = [
+        "🧾 <b>تاریخچه نشان‌یار شما</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"🎖️ موجودی فعلی: <b>{info['points']}</b>",
+    ]
+    if not rows:
+        lines.extend(["", "هنوز تراکنشی برای این عضو ثبت نشده است."])
+    else:
+        lines.extend(["", "<b>آخرین تراکنش‌ها</b>"])
+        for row in rows:
+            amount = int(row["amount"] or 0)
+            sign = "+" if amount > 0 else ""
+            if row["event_type"] == "title_purchase":
+                description = f"خرید عنوان «{row['details']}»"
+            elif row["event_type"] == "admin_gift":
+                description = "هدیه نشان‌یار از مدیر"
+            else:
+                description = "تغییر موجودی"
+            date = str(row["created_at"] or "")[:16]
+            lines.append(
+                f"• {html.escape(description)}: <b>{sign}{amount}</b>"
+                + (f" <text>{html.escape(date)}</text>" if date else "")
+            )
+    lines.extend(["", "امتیازها مجازی‌اند و فقط در همین گروه اعتبار دارند."])
+    return "\\n".join(lines)
+
+
 def handle_member_rewards_message(bot, message):
     chat = message.get("chat") or {}
     actor = message.get("from") or message.get("from_user") or {}
@@ -104,6 +153,9 @@ def handle_member_rewards_message(bot, message):
     normalized = text.replace("ي", "ی").replace("ك", "ک").strip()
     if normalized in {"نشان‌های من", "نشان های من", "افتخارات من", "امتیاز فعالیت", "نشان‌یار من"}:
         bot.send_message(chat_id, _profile(chat_id, user_id), parse_mode="HTML")
+        return True
+    if normalized in {"تاریخچه نشان‌یار من", "تاریخچه نشان یار من", "سوابق نشان‌یار من", "سوابق نشان یار من"}:
+        bot.send_message(chat_id, _history(chat_id, user_id), parse_mode="HTML")
         return True
     if normalized in {"فروشگاه افتخارات", "فروشگاه نشان‌ها", "فروشگاه نشان ها"}:
         bot.send_message(chat_id, _store(), parse_mode="HTML")
@@ -145,6 +197,12 @@ def handle_member_rewards_message(bot, message):
                        equipped_title=excluded.equipped_title,updated_at=CURRENT_TIMESTAMP""",
                     (str(chat_id), str(user_id), cost, title),
                 )
+                db.execute(
+                    """INSERT INTO mg_member_reward_events
+                       (chat_id,user_id,actor_id,event_type,amount,details)
+                       VALUES(?,?,?,?,?,?)""",
+                    (str(chat_id), str(user_id), str(user_id), "title_purchase", -cost, title),
+                )
         # Never hold a SQLite write lock while making a network request.
         if result == "already_equipped":
             bot.send_message(chat_id, f"🏷️ عنوان «{html.escape(title)}» از قبل روی پروفایل شما فعال است؛ امتیازی کم نشد و هیچ هزینه‌ای از موجودی کسر نشد.", parse_mode="HTML")
@@ -169,11 +227,18 @@ def handle_member_rewards_message(bot, message):
             return True
         _ensure()
         with connect() as db:
+            db.execute("BEGIN IMMEDIATE")
             db.execute(
                 """INSERT INTO mg_member_rewards(chat_id,user_id,bonus_points,equipped_title)
                    VALUES(?,?,?, '') ON CONFLICT(chat_id,user_id) DO UPDATE SET
                    bonus_points=mg_member_rewards.bonus_points+excluded.bonus_points,updated_at=CURRENT_TIMESTAMP""",
                 (str(chat_id), str(target["id"]), amount),
+            )
+            db.execute(
+                """INSERT INTO mg_member_reward_events
+                   (chat_id,user_id,actor_id,event_type,amount,details)
+                   VALUES(?,?,?,?,?,?)""",
+                (str(chat_id), str(target["id"]), str(user_id), "admin_gift", amount, ""),
             )
         bot.send_message(chat_id, f"🎁 تعداد {amount} نشان‌یار با موفقیت به عضو موردنظر اهدا شد.")
         return True
