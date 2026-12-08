@@ -94,6 +94,9 @@ def init_bang_db():
             event_id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
             shooter_id TEXT NOT NULL, mode TEXT NOT NULL, losers_json TEXT NOT NULL,
             winners_json TEXT NOT NULL, reason TEXT NOT NULL, created_at REAL NOT NULL)""")
+        columns = {row["name"] for row in con.execute("PRAGMA table_info(mg_bang_quick_events)")}
+        if "details_json" not in columns:
+            con.execute("ALTER TABLE mg_bang_quick_events ADD COLUMN details_json TEXT NOT NULL DEFAULT '{}'")
 
 
 def _save(room):
@@ -1074,57 +1077,114 @@ def _quick_bang(bot, message):
                     VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET
                     last_shot=excluded.last_shot,chat_id=excluded.chat_id""",
                     (shooter_id, now, chat_id))
-                for user_id, display_name in losers:
-                    con.execute("""INSERT INTO mg_bang_quick_scores(chat_id,user_id,display_name,score,updated_at)
-                        VALUES(?,?,?,-?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
-                        display_name=excluded.display_name,score=score-?,updated_at=excluded.updated_at""",
-                        (chat_id, user_id, display_name, QUICK_BANG_POINTS, now, QUICK_BANG_POINTS))
-                for user_id, display_name in winners:
-                    con.execute("""INSERT INTO mg_bang_quick_scores(chat_id,user_id,display_name,score,updated_at)
-                        VALUES(?,?,?, ?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
-                        display_name=excluded.display_name,score=score+?,updated_at=excluded.updated_at""",
-                        (chat_id, user_id, display_name, QUICK_BANG_POINTS, now, QUICK_BANG_POINTS))
-                for user_id, _ in losers + winners:
+                affected = losers + winners
+                for user_id, display_name in affected:
                     row = con.execute("""SELECT score FROM mg_bang_quick_scores
                         WHERE chat_id=? AND user_id=?""", (chat_id, user_id)).fetchone()
-                    score_rows.append((user_id, int(row["score"])))
-                reason = "دوئل ریپلای" if mode == "reply_duel" else "برخورد تصادفی ترکش در شلیک آزاد"
-                con.execute("""INSERT INTO mg_bang_quick_events
-                    (chat_id,shooter_id,mode,losers_json,winners_json,reason,created_at)
-                    VALUES(?,?,?,?,?,?,?)""",
+                    before = int(row["score"]) if row else 0
+                    delta = -QUICK_BANG_POINTS if (user_id, display_name) in losers else QUICK_BANG_POINTS
+                    con.execute("""INSERT INTO mg_bang_quick_scores(chat_id,user_id,display_name,score,updated_at)
+                        VALUES(?,?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                        display_name=excluded.display_name,score=score+?,updated_at=excluded.updated_at""",
+                        (chat_id, user_id, display_name, delta, now, delta))
+                    score_rows.append({"user_id": user_id, "name": display_name,
+                                       "before": before, "delta": delta, "after": before + delta})
+                reason = ("قرعه‌ی تصادفی مستقل میان شلیک‌کننده و فردی که پیامش ریپلای شده؛ "
+                          "یکی ۲ امتیاز مجازی می‌گیرد و دیگری ۲ امتیاز مجازی از دست می‌دهد."
+                          if mode == "reply_duel" else
+                          "چهار عضو فعالِ ثبت‌شده در همین گروه به‌صورت تصادفی انتخاب شدند؛ "
+                          "دو نفر ۲ امتیاز مجازی می‌گیرند و دو نفر ۲ امتیاز مجازی از دست می‌دهند.")
+                details = {"participants": score_rows, "selection": "random",
+                           "cooldown_seconds": QUICK_BANG_COOLDOWN,
+                           "points_per_player": QUICK_BANG_POINTS}
+                cur = con.execute("""INSERT INTO mg_bang_quick_events
+                    (chat_id,shooter_id,mode,losers_json,winners_json,reason,created_at,details_json)
+                    VALUES(?,?,?,?,?,?,?,?)""",
                     (chat_id, shooter_id, mode,
                      json.dumps(losers, ensure_ascii=False),
-                     json.dumps(winners, ensure_ascii=False), reason, now))
+                     json.dumps(winners, ensure_ascii=False), reason, now,
+                     json.dumps(details, ensure_ascii=False)))
+                event_ref = f"BANG-{int(cur.lastrowid):06d}"
 
     if error:
         _send(bot, chat_id, error)
         return True
 
     def format_players(items, sign):
-        return "\n".join(
+        return "\\n".join(
             f"{'➖' if sign < 0 else '➕'} <b>{html.escape(name)}</b> — "
             f"{sign * QUICK_BANG_POINTS:+d} امتیاز"
             for _, name in items
         )
 
-    if mode == "reply_duel":
-        description = "🎯 <b>دوئل ریپلای</b>\n"
-    else:
-        description = "💥 <b>شلیک آزاد؛ ترکش به ۴ عضو تصادفی رسید</b>\n"
+    detail_lines = [
+        f"• <b>{html.escape(item['name'])}</b>: {item['before']} ← "
+        f"<b>{item['after']}</b> (<code>{item['delta']:+d}</code>)"
+        for item in score_rows
+    ]
+    description = ("🎯 <b>دوئل ریپلای</b>" if mode == "reply_duel"
+                   else "💥 <b>شلیک آزاد؛ چهار عضو تصادفی انتخاب شدند</b>")
     result = (
-        "💠 <b>MASIH BANG | نتیجه شلیک مجازی</b>\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        f"🔹 شلیک‌کننده: <b>{html.escape(shooter_name)}</b>\n"
-        f"{description}"
-        f"{format_players(losers, -1)}\n"
-        f"{format_players(winners, 1)}\n"
-        "━━━━━━━━━━━━━━━━━━━━\n"
-        f"📝 دلیل تغییر امتیاز: {'نتیجه دوئل بین شلیک‌کننده و فرد ریپلای‌شده' if mode == 'reply_duel' else 'برخورد تصادفی ترکش در شلیک آزاد'}\n"
-        "⏱️ محدودیت شلیک: هر کاربر هر ۵ دقیقه یک‌بار\n"
-        "<i>امتیازها کاملاً مجازی‌اند و فقط در همین گروه ثبت می‌شوند.</i>"
+        "💠 <b>MASIH BANG PRO | گزارش رویداد</b>\\n"
+        "━━━━━━━━━━━━━━━━━━━━\\n"
+        f"🧾 شناسه رویداد: <code>{event_ref}</code>\\n"
+        f"🔹 شلیک‌کننده: <b>{html.escape(shooter_name)}</b>\\n"
+        f"{description}\\n"
+        f"{format_players(losers, -1)}\\n"
+        f"{format_players(winners, 1)}\\n"
+        "━━━━━━━━━━━━━━━━━━━━\\n"
+        "📊 <b>دفتر تغییر امتیاز</b>\\n"
+        + "\\n".join(detail_lines) + "\\n"
+        "━━━━━━━━━━━━━━━━━━━━\\n"
+        f"🧠 <b>منطق نتیجه:</b> {html.escape(reason)}\\n"
+        "⏱️ محدودیت شلیک: هر کاربر هر ۵ دقیقه یک‌بار\\n"
+        "<i>تمام امتیازها مجازی و مختص همین گروه هستند؛ انتخاب‌ها تصادفی‌اند.</i>"
     )
     _send(bot, chat_id, result)
     return True
+
+
+def _quick_bang_history_text(chat_id, user_id=None):
+    query = """SELECT event_id,mode,created_at,details_json FROM mg_bang_quick_events
+               WHERE chat_id=?"""
+    params = [str(chat_id)]
+    if user_id is not None:
+        query += " AND (shooter_id=? OR details_json LIKE ?)"
+        params.extend([str(user_id), f'%"{str(user_id)}"%'])
+    query += " ORDER BY event_id DESC LIMIT 10"
+    with _db() as con:
+        rows = con.execute(query, params).fetchall()
+    title = "📚 <b>تاریخچه شلیک‌های من</b>" if user_id is not None else "📚 <b>تاریخچه BANG این گروه</b>"
+    lines = [title, "━━━━━━━━━━━━━━━━━━━━"]
+    if not rows:
+        lines.append("هنوز رویدادی برای نمایش ثبت نشده است.")
+    for row in rows:
+        mode = "دوئل ریپلای" if row["mode"] == "reply_duel" else "شلیک آزاد"
+        stamp = time.strftime("%Y/%m/%d %H:%M", time.localtime(float(row["created_at"])))
+        lines.append(f"• <code>BANG-{int(row['event_id']):06d}</code> | {mode} | {stamp}")
+        try:
+            details = json.loads(row["details_json"] or "{}")
+        except (TypeError, ValueError):
+            details = {}
+        for player in details.get("participants", []):
+            if user_id is None or str(player.get("user_id")) == str(user_id):
+                lines.append(f"  └ {html.escape(str(player.get('name', 'بازیکن')))}: {int(player.get('before', 0))} ← {int(player.get('after', 0))}")
+    return "\\n".join(lines)
+
+
+def _quick_bang_leaderboard_text(chat_id):
+    with _db() as con:
+        rows = con.execute("""SELECT display_name,score FROM mg_bang_quick_scores
+            WHERE chat_id=? ORDER BY score DESC,updated_at ASC,user_id ASC LIMIT 10""",
+            (str(chat_id),)).fetchall()
+    lines = ["🏆 <b>جدول امتیاز BANG | همین گروه</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    if not rows:
+        lines.append("هنوز امتیازی ثبت نشده است.")
+    for index, row in enumerate(rows, 1):
+        medal = "🥇" if index == 1 else "🥈" if index == 2 else "🥉" if index == 3 else f"{index}."
+        lines.append(f"{medal} <b>{html.escape(row['display_name'])}</b> — {int(row['score']):+d} امتیاز")
+    lines += ["", "<i>رتبه‌بندی فقط بر اساس امتیازهای مجازی همین گروه است.</i>"]
+    return "\\n".join(lines)
 
 
 def handle_message(bot, message):
@@ -1161,6 +1221,15 @@ def handle_message(bot, message):
         return True
     if text in {"رتبه بنگ", "رنک بنگ", "جدول بنگ"}:
         _send(bot, chat.get("id"), _leaderboard_text())
+        return True
+    if text in {"رتبه سریع بنگ", "جدول امتیاز بنگ", "رتبه شلیک بنگ"}:
+        _send(bot, chat.get("id"), _quick_bang_leaderboard_text(chat.get("id")))
+        return True
+    if text in {"تاریخچه شلیک بنگ", "تاریخچه بنگ گروه"}:
+        _send(bot, chat.get("id"), _quick_bang_history_text(chat.get("id")))
+        return True
+    if text in {"تاریخچه شلیک من", "تاریخچه بنگ من"}:
+        _send(bot, chat.get("id"), _quick_bang_history_text(chat.get("id"), (message.get("from") or {}).get("id")))
         return True
     if text in {"وضعیت بنگ", "اتاق بنگ"}:
         room = _active(chat.get("id"))
