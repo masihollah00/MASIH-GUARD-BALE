@@ -134,5 +134,15 @@ class ModerationRuleTests(unittest.TestCase):
         self.assertIsNone(detect_violation(caps, {"caps_spam": True}, spam_limits={"caps_spam": 13}))
 
 
+
+    def test_custom_phone_and_email_spam_thresholds(self):
+        phones = {"text": "+1 202 555 0123 and +1 202 555 0199"}
+        self.assertEqual(detect_violation(phones, {"phone_spam": True}, spam_limits={"phone_spam": 2}), "phone_spam")
+        self.assertIsNone(detect_violation(phones, {"phone_spam": True}, spam_limits={"phone_spam": 3}))
+        emails = {"text": "a@example.com b@example.org c@example.net"}
+        self.assertEqual(detect_violation(emails, {"email_spam": True}, spam_limits={"email_spam": 3}), "email_spam")
+        self.assertIsNone(detect_violation(emails, {"email_spam": True}, spam_limits={"email_spam": 4}))
+
+
 if __name__ == "__main__":
     unittest.main()
