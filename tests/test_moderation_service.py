@@ -350,3 +350,22 @@ if __name__=="__main__":
             self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(42, 3, "پیام مدیر")))
 
 
+    def test_media_lock_removes_locked_photo_for_non_admin(self):
+        message = self.msg(55, 550, "عکس")
+        message["photo"] = [{"file_id": "photo"}]
+        with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value={"moderation_media_locks": {"photo": True}}), patch("vip_security_service.custom_violation", return_value=None), patch.object(moderation_service, "_remove_message", return_value=True), patch.object(moderation_service, "_record_moderation_event"), patch.object(moderation_service, "_security_notice"):
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
+
+    def test_trusted_member_bypasses_rate_limits_but_not_content_filters(self):
+        moderation_service._DUPLICATES.clear()
+        moderation_service._FLOOD.clear()
+        moderation_service._SLOWMODE.clear()
+        settings = {"moderation_trusted_users": ["42"], "moderation_slowmode_seconds": 10}
+        with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value=settings), patch("vip_security_service.custom_violation", return_value=None), patch.object(moderation_service.time, "monotonic", side_effect=[100.0, 104.0]):
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(42, 1, "پیام یکسان")))
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(42, 2, "پیام یکسان")))
+        link_message = self.msg(42, 3, "https://unsafe.example")
+        with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value=settings), patch("vip_security_service.custom_violation", return_value=None), patch.object(moderation_service, "_remove_message", return_value=True), patch.object(moderation_service, "_record_moderation_event"), patch.object(moderation_service, "_security_notice"):
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, link_message))
+
+
