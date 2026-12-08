@@ -124,8 +124,8 @@ class MafiaTests(unittest.TestCase):
                       "alive":["1","2","3"],"roles":{"1":role,"2":"villager","3":"villager"},
                       "votes":{},"actions":actions,"players":[{"id":"1"},{"id":"2"},{"id":"3"}]}
                 callback={"data":f"mf:{action}:R:2","id":"cb","from":{"id":1}}
-                with patch.object(mafia_engine,"_get",return_value=room), \\
-                     patch.object(mafia_engine,"_save") as save, \\
+                with patch.object(mafia_engine,"_get",return_value=room), \
+                     patch.object(mafia_engine,"_save") as save, \
                      patch.object(mafia_engine.time,"time",return_value=100):
                     self.assertTrue(mafia_engine.handle_callback(bot,callback))
                 self.assertEqual(room["actions"],actions)
@@ -139,7 +139,7 @@ class MafiaTests(unittest.TestCase):
               "roles":{"1":"mafia","2":"doctor","3":"villager"},"alive":["1","2","3"],
               "actions":{"mafia":{"1":"3"},"doctor":"3"},"phase":"night","round_no":1,
               "state":"playing","deadline":100,"votes":{},"meta":{}}
-        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \\
+        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \
              patch.object(mafia_engine,"_end_game") as end, patch.object(mafia_engine.time,"time",return_value=50):
             mafia_engine._finish_night(bot,room)
         self.assertEqual(room["alive"],["1","2","3"])
@@ -152,7 +152,7 @@ class MafiaTests(unittest.TestCase):
               "roles":{"1":"mafia","2":"villager","3":"doctor"},"alive":["1","2","3"],
               "actions":{"mafia":{"1":"2"},"doctor":"3"},"phase":"night","round_no":1,
               "state":"playing","deadline":100,"votes":{},"meta":{}}
-        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \\
+        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \
              patch.object(mafia_engine,"_end_game") as end, patch.object(mafia_engine.time,"time",return_value=50):
             mafia_engine._finish_night(bot,room)
         self.assertEqual(room["alive"],["1","3"])
@@ -165,8 +165,8 @@ class MafiaTests(unittest.TestCase):
               "roles":{"1":"mafia","2":"villager","3":"villager"},"alive":["1","2","3"],
               "votes":{"1":"2","2":"3"},"actions":{},"phase":"vote","round_no":1,
               "state":"playing","deadline":100,"meta":{}}
-        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \\
-             patch.object(mafia_engine,"_end_game") as end, patch.object(mafia_engine,"_prompt_night") as prompt, \\
+        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \
+             patch.object(mafia_engine,"_end_game") as end, patch.object(mafia_engine,"_prompt_night") as prompt, \
              patch.object(mafia_engine.time,"time",return_value=50):
             mafia_engine._finish_vote(bot,room)
         self.assertEqual(room["alive"],["1","2","3"])
