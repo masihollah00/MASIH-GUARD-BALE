@@ -458,7 +458,7 @@ def moderate_group_content(bot, message):
             custom_ad_terms = []
         else:
             custom_ad_terms = settings.get("moderation_ad_terms", [])
-        reason = detect_violation(message, flags, settings.get("moderation_allowed_domains", []), custom_ad_terms)
+        reason = detect_violation(message, flags, settings.get("moderation_allowed_domains", []), custom_ad_terms, settings.get("moderation_spam_limits", {}))
     if is_admin and reason != "profanity":
         return False
 
