@@ -548,6 +548,40 @@ def _tag(bot, chat_id, mode):
         + (f"\n➡️ برای ادامه تگ {remaining} عضو بعدی، همین گزینه را پس از ۶۰ ثانیه دوباره بزن." if remaining else "")
     )
 
+def _activity_leaderboard(chat_id, days):
+    """Rank members by real message events in a rolling activity window."""
+    days = int(days)
+    if days not in (1, 7, 30):
+        raise ValueError("Unsupported activity window")
+    end = datetime.now(timezone.utc)
+    start = end - timedelta(days=days)
+    try:
+        messages, active, _hourly = _report_metrics(chat_id, start, end)
+        top = _top_chatters(chat_id, start, end, limit=10)
+    except Exception:
+        log.exception("Activity leaderboard unavailable for %s (%s days)", chat_id, days)
+        return "⚠️ گزارش رتبه‌بندی در حال حاضر در دسترس نیست؛ خطای فنی ثبت شد."
+    title = {1: "روزانه", 7: "هفتگی", 30: "ماهانه"}[days]
+    lines = [
+        f"🏆 <b>رتبه‌بندی فعالیت {title} گروه</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"💬 پیام‌های ثبت‌شده: <b>{int(messages):,}</b>",
+        f"🟢 اعضای فعال: <b>{int(active):,}</b>",
+        "",
+    ]
+    medals = ("🥇", "🥈", "🥉")
+    if not top:
+        lines.append("در این بازه هنوز فعالیتی ثبت نشده است.")
+    else:
+        for index, item in enumerate(top, 1):
+            name = html.escape(str(item.get("name") or "عضو")[:48])
+            count = int(item.get("messages") or 0)
+            prefix = medals[index - 1] if index <= 3 else f"{index}."
+            lines.append(f"{prefix} {name} — <b>{count:,}</b> پیام")
+    lines.extend(["", "ℹ️ رتبه‌بندی فقط بر اساس پیام‌های یکتای ثبت‌شده در همین گروه است."])
+    return "\n".join(lines)
+
+
 def _level_snapshot(chat_id, user_id):
     """Return deterministic group activity rank and profile data."""
     _ensure()
@@ -636,6 +670,11 @@ def handle_group_tools_message(bot, message):
     mission_commands = {"ماموریت", "ماموریت روزانه", "ماموریت‌های روزانه", "ماموریت های روزانه", "جوایز من", "امتیاز من"}
     redeem_commands = {"خرید اشتراک با امتیاز", "اشتراک رایگان", "تمدید اشتراک با امتیاز"}
     mission_rank_commands = {"رتبه‌بندی مأموریت", "رتبه بندی مأموریت", "جدول امتیاز مأموریت", "برترین مأموریت‌ها", "برترین ماموریت‌ها"}
+    activity_rank_commands = {
+        "رتبه روزانه فعالیت": 1, "رتبه‌بندی روزانه فعالیت": 1, "رتبه بندی روزانه فعالیت": 1,
+        "رتبه هفتگی فعالیت": 7, "رتبه‌بندی هفتگی فعالیت": 7, "رتبه بندی هفتگی فعالیت": 7,
+        "رتبه ماهانه فعالیت": 30, "رتبه‌بندی ماهانه فعالیت": 30, "رتبه بندی ماهانه فعالیت": 30,
+    }
     level_commands = leaderboard_commands | profile_commands
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
@@ -649,6 +688,9 @@ def handle_group_tools_message(bot, message):
             _send(bot, chat.get("id"), "⛔ اجرای تگ گروهی فقط برای مدیر تأییدشده همین گروه مجاز است.")
         else:
             _send(bot, chat.get("id"), _tag(bot, chat.get("id"), tag_commands[text]))
+        return True
+    if text in activity_rank_commands:
+        _send(bot, chat.get("id"), _activity_leaderboard(chat.get("id"), activity_rank_commands[text]))
         return True
     if text in mission_rank_commands:
         _send(bot, chat.get("id"), _mission_leaderboard(chat.get("id")))
