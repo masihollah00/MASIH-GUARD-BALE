@@ -20,7 +20,7 @@ def _db():
 
 def _keyboard():
     return {"inline_keyboard":[
-        [{"text":"▶️ پخش / ادامه","callback_data":"md:play"},{"text":"⏭ بعدی","callback_data":"md:next"}],
+        [{"text":"📤 ارسال فایل بعدی","callback_data":"md:play"},{"text":"⏭ بعدی","callback_data":"md:next"}],
         [{"text":"📃 فهرست انتظار","callback_data":"md:list"},{"text":"⏹ توقف صف","callback_data":"md:stop"}]
     ]}
 
@@ -61,14 +61,14 @@ def handle_message(bot,message):
         db.execute("INSERT INTO mg_media_queue(chat_id,file_id,media_type,title,status,created) VALUES(?,?,?,?,?,?)",
                    (str(chat_id),str(file_id),kind,safe_title,"queued",time.time()))
         count += 1
-    _say(bot,chat_id,f"🎵 <b>فایل صوتی به صف افزوده شد</b>\n{html.escape(safe_title)}\nموارد در انتظار پخش: {count}\nبرای مدیریت فهرست، از دکمه‌های زیر استفاده کنید.")
+    _say(bot,chat_id,f"🎵 <b>فایل صوتی به صف افزوده شد</b>\n{html.escape(safe_title)}\nموارد در انتظار ارسال: {count}\nبرای ارسال فایل بعدی یا توقف صف از دکمه‌های زیر استفاده کنید.")
     return True
 
 def _next(bot,chat_id):
     with _db() as db:
         row=db.execute("SELECT * FROM mg_media_queue WHERE chat_id=? AND status='queued' ORDER BY id LIMIT 1",(str(chat_id),)).fetchone()
         if not row:
-            _say(bot,chat_id,"فهرست پخش خالی است. یک فایل صوتی (Audio) در گروه ارسال کنید.")
+            _say(bot,chat_id,"صف ارسال فایل صوتی خالی است. یک فایل صوتی (Audio) در گروه ارسال کنید.")
             return True
         db.execute("UPDATE mg_media_queue SET status='sent' WHERE id=?",(row["id"],))
     try:
@@ -76,7 +76,7 @@ def _next(bot,chat_id):
             bot.send_audio(chat_id,row["file_id"],caption=f"🎵 {row['title']}")
         else:
             bot.send_video(chat_id,row["file_id"],caption=f"🎬 {row['title']}")
-        _say(bot,chat_id,f"▶️ ارسال شد: <b>{html.escape(str(row['title'] or 'فایل صوتی'))}</b>\nبرای پخش مورد بعدی، دکمه «بعدی» را انتخاب کنید.")
+        _say(bot,chat_id,f"▶️ ارسال شد: <b>{html.escape(str(row['title'] or 'فایل صوتی'))}</b>\nبرای ارسال فایل بعدی، دکمه «بعدی» را انتخاب کنید.")
     except Exception:
         with _db() as db:db.execute("UPDATE mg_media_queue SET status='failed' WHERE id=?",(row["id"],))
         _say(bot,chat_id,"⚠️ بله نتوانست این فایل را ارسال کند؛ ممکن است شناسه فایل نامعتبر باشد یا ربات مجوز لازم را نداشته باشد.")
