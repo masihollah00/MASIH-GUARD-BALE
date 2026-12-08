@@ -35,6 +35,7 @@ class GroupFloodControlTests(unittest.TestCase):
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
             self.assertEqual(state["moderation_flood_limit"], 5)
             self.assertEqual(state["moderation_flood_window_seconds"], 10)
+            self.assertTrue(state["moderation_filters"]["flood"])
             self.message["text"] = "وضعیت ضدفلود"
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
         self.assertIn("۵", self.bot.sent[-1][1])
@@ -65,6 +66,7 @@ class GroupFloodControlTests(unittest.TestCase):
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
         self.assertEqual(state["moderation_flood_limit"], 8)
         self.assertEqual(state["moderation_flood_window_seconds"], 6)
+        self.assertTrue(state["moderation_filters"]["flood"])
 
 
 if __name__ == "__main__":
