@@ -100,5 +100,14 @@ class MediaQueueTests(unittest.TestCase):
         self.assertEqual(self.bot.audio,[])
 
 
+
+    def test_voice_message_is_ignored_and_never_queued_or_played(self):
+        message={"chat":{"id":-3003,"type":"supergroup"},
+                 "voice":{"file_id":"voice-file","duration":8}}
+        self.assertFalse(media_service.handle_message(self.bot,message))
+        with media_service._db() as db:
+            count=db.execute("SELECT COUNT(*) FROM mg_media_queue WHERE chat_id=?",("-3003",)).fetchone()[0]
+        self.assertEqual(count,0)
+
 if __name__=="__main__":
     unittest.main()
