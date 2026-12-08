@@ -329,4 +329,12 @@ if __name__=="__main__":
         self.assertNotIn("42", report)
 
 
+    def test_advertising_exempt_user_skips_only_ad_filter(self):
+        message = self.msg(88, 881, "فروش ویژه، همین حالا بخر")
+        with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value={"moderation_ad_exempt_users": ["88"]}), patch("vip_security_service.custom_violation", return_value=None):
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, message))
+        message["text"] = "https://evil.example"
+        with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value={"moderation_ad_exempt_users": ["88"]}), patch("vip_security_service.custom_violation", return_value=None), patch.object(moderation_service, "_remove_message", return_value=True):
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
+
 
