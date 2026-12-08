@@ -2,7 +2,7 @@
 import html
 import re
 from datetime import datetime, timedelta, timezone
-from database import connect, get_group_settings, set_group_settings
+from database import connect, get_group_settings, set_group_settings, log_action
 from moderation_service import is_group_admin
 
 GROUP_TYPES = {"group", "supergroup"}
@@ -190,8 +190,13 @@ def handle_advanced_group_message(bot, message):
             return True
         settings=get_group_settings(chat_id)
         key={"خوشامد":"welcome_enabled","چالش":"weekly_challenge_enabled"}[parts[1]]
-        settings[key]=(parts[2]=="روشن")
+        old_value=bool(settings.get(key, True))
+        new_value=(parts[2]=="روشن")
+        settings[key]=new_value
         set_group_settings(chat_id,settings)
+        if old_value != new_value:
+            log_action(uid,"group_setting_changed",
+                       f"chat_id={chat_id}; key={key}; old={int(old_value)}; new={int(new_value)}")
         _send(bot,chat_id,"✅ تنظیم گروه ذخیره شد.")
         return True
     return False
