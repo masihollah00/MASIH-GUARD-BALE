@@ -100,5 +100,14 @@ class ModerationRuleTests(unittest.TestCase):
         self.assertEqual(_parse_filter_command("وضعیت فیلترها"), ("status", None))
 
 
+
+    def test_custom_ad_terms_and_combined_commercial_call_to_action(self):
+        flags = enabled_flags({})
+        self.assertEqual(detect_violation(self.message("فروشگاه آلفا"), flags, custom_ad_terms=["فروشگاه آلفا"]), "ads")
+        self.assertEqual(detect_violation(self.message("تخفیف ویژه، همین حالا خرید کن"), flags), "ads")
+        self.assertIsNone(detect_violation(self.message("قیمت کتاب درسی چقدر است؟"), flags))
+        self.assertIsNone(detect_violation(self.message("برای خرید کتاب راهنمایی می‌خواهم"), flags))
+
+
 if __name__ == "__main__":
     unittest.main()
