@@ -129,9 +129,10 @@ class GroupToolsAccessTests(unittest.TestCase):
     @patch("group_tools_service._ensure")
     @patch("group_tools_service.record_message_event", return_value=True)
     @patch("group_tools_service.get_group_settings", return_value={"welcome_enabled": False})
+    @patch("group_tools_service._record_daily_missions", return_value=(0, []))
     @patch("group_tools_service.connect")
     def test_level_up_notice_is_sent_only_on_each_30_message_milestone(
-        self, connect_mock, _settings, _event, _ensure
+        self, connect_mock, _daily, _settings, _event, _ensure
     ):
         from group_tools_service import record_group_activity
         class Cursor:
@@ -268,6 +269,44 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertTrue(handle_group_tools_message(self.bot,message))
         self.assertIn("فقط برای مدیر",self.bot.sent[0][1])
 
+
+    @patch("group_tools_service._daily_mission_text", return_value="ماموریت آزمایشی")
+    def test_daily_mission_commands_are_available_to_regular_members(self, mission_text):
+        for command in ("ماموریت", "ماموریت روزانه", "جوایز من", "امتیاز من"):
+            message = dict(self.message)
+            message["text"] = command
+            self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertEqual(mission_text.call_count, 4)
+        self.assertIn("ماموریت آزمایشی", self.bot.sent[-1][1])
+
+    @patch("group_tools_service._record_daily_missions", return_value=(15, [("عضو پرتلاش", 25)]))
+    @patch("group_tools_service.record_message_event", return_value=True)
+    @patch("group_tools_service.get_group_settings", return_value={"welcome_enabled": False})
+    @patch("group_tools_service.connect")
+    @patch("group_tools_service._ensure")
+    def test_unique_group_message_grants_daily_mission_reward_notice(
+        self, _ensure, _connect, _settings, _event, record_missions
+    ):
+        from group_tools_service import record_group_activity
+        class Cursor:
+            def fetchone(self):
+                return {"message_count": 45}
+        class DB:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, *args): return Cursor()
+        _connect.return_value = DB()
+        record_group_activity(self.bot, {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 987, "first_name": "Ali"},
+            "text": "سلام",
+        })
+        record_missions.assert_called_once_with(-100, 987)
+        notices = [item[1] for item in self.bot.sent if "ماموریت روزانه تکمیل شد" in item[1]]
+        self.assertEqual(len(notices), 1)
+        self.assertIn("+25", notices[0])
+        self.assertIn("\\n", notices[0])
+        self.assertNotIn(r"\\n", notices[0])
 
     @patch("group_tools_service._level_leaderboard", return_value="جدول رتبه‌بندی آزمایشی")
     def test_activity_leaderboard_aliases_are_available_to_members(self, leaderboard):
