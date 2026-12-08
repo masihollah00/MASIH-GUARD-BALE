@@ -113,6 +113,6 @@ def handle_group_control_message(bot, message):
         _send(bot,chat_id,f"✅ وضعیت تمام {len(RULES)} فیلتر حفاظتی با موفقیت به‌روزرسانی شد. "+("همه فیلترها اکنون فعال‌اند." if action=="all_on" else "همه فیلترها اکنون غیرفعال‌اند."))
         return True
     flags[key]=(action=="on")
-    _save_flags(chat_id,flags)
+    _save_flags(chat_id,flags,user_id)
     _send(bot,chat_id,f"{'🔒' if action=='on' else '🔓'} فیلتر <b>{html.escape(RULES[key]['label'])}</b> "+("فعال شد." if action=="on" else "غیرفعال شد."))
     return True
