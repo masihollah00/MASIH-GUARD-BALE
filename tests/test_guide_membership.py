@@ -1,5 +1,9 @@
 import unittest
+import guide_membership
 from guide_membership import check_guide_membership, handle_join_callback, require_guide_membership
+
+# Membership verification tests exercise the opt-in feature explicitly.
+guide_membership.GUIDE_MEMBERSHIP_ENABLED = True
 
 
 class FakeBot:
@@ -31,6 +35,19 @@ class FakeBot:
 
 
 class GuideMembershipTests(unittest.TestCase):
+    def test_gate_is_disabled_by_default_switch(self):
+        previous = guide_membership.GUIDE_MEMBERSHIP_ENABLED
+        try:
+            guide_membership.GUIDE_MEMBERSHIP_ENABLED = False
+            bot = FakeBot(error=RuntimeError("must not be called"))
+            self.assertTrue(require_guide_membership(bot, -100, 123))
+            self.assertEqual(bot.member_calls, 0)
+            self.assertTrue(handle_join_callback(bot, self.callback(), lambda *_: True))
+            self.assertEqual(bot.member_calls, 0)
+            self.assertFalse(bot.sent)
+        finally:
+            guide_membership.GUIDE_MEMBERSHIP_ENABLED = previous
+
     def callback(self, action="check"):
         return {
             "id": "cb-1", "data": "mgjoin:" + action, "from": {"id": 123},
