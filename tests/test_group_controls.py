@@ -1,0 +1,71 @@
+import unittest
+from unittest.mock import patch
+
+import group_controls
+
+
+class FakeBot:
+    def __init__(self):
+        self.sent = []
+
+    def send_message(self, chat_id, text, **kwargs):
+        self.sent.append((chat_id, text, kwargs))
+        return True
+
+    def set_chat_title(self, chat_id, title):
+        return True
+
+
+class GroupFloodControlTests(unittest.TestCase):
+    def setUp(self):
+        self.bot = FakeBot()
+        self.message = {
+            "chat": {"id": -900, "type": "supergroup"},
+            "from": {"id": 77, "first_name": "Admin"},
+            "text": "",
+        }
+
+    def test_admin_can_save_and_read_flood_limits(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), \
+             patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), \
+             patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), \
+             patch.object(group_controls, "log_action"):
+            self.message["text"] = "تنظیم ضدفلود ۵ ۱۰"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_flood_limit"], 5)
+            self.assertEqual(state["moderation_flood_window_seconds"], 10)
+            self.message["text"] = "وضعیت ضدفلود"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("۵", self.bot.sent[-1][1])
+        self.assertIn("۱۰", self.bot.sent[-1][1])
+
+    def test_non_admin_cannot_change_flood_limits(self):
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "تنظیم ضدفلود ۵ ۱۰"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
+
+    def test_invalid_flood_limits_are_rejected(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), \
+             patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)):
+            self.message["text"] = "تنظیم ضدفلود ۲ ۴"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("۳ تا ۲۰", self.bot.sent[-1][1])
+        self.assertNotIn("moderation_flood_limit", state)
+
+    def test_reset_restores_default_threshold(self):
+        state = {"moderation_flood_limit": 4, "moderation_flood_window_seconds": 12}
+        with patch.object(group_controls, "is_group_admin", return_value=True), \
+             patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), \
+             patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), \
+             patch.object(group_controls, "log_action"):
+            self.message["text"] = "بازنشانی ضدفلود"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertEqual(state["moderation_flood_limit"], 8)
+        self.assertEqual(state["moderation_flood_window_seconds"], 6)
+
+
+if __name__ == "__main__":
+    unittest.main()
