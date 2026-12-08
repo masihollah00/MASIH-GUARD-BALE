@@ -21,6 +21,26 @@ def _parse_title(text):
             return title[3:].strip() if title.startswith("به ") else title
     return None
 
+def _parse_flood_command(text):
+    value = normalize(text)
+    if value in ("وضعیت ضدفلود", "تنظیمات ضدفلود", "وضعیت فلود"):
+        return ("status", None, None)
+    if value in ("بازنشانی ضدفلود", "ضدفلود پیشفرض", "ضدفلود پیش فرض"):
+        return ("set", 8, 6)
+    match = re.fullmatch(
+        r"تنظیم ضدفلود\\s+(\\d+)\\s+(?:(?:پیام)\\s+)?(\\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?",
+        value,
+    )
+    if not match:
+        match = re.fullmatch(r"ضدفلود\\s+(\\d+)\\s+پیام\\s+(\\d+)\\s+ثانیه", value)
+    if not match:
+        return None
+    limit, window = map(int, match.groups())
+    if not 3 <= limit <= 20 or not 5 <= window <= 30:
+        return ("invalid", limit, window)
+    return ("set", limit, window)
+
+
 def _parse_filter_command(text):
     value = normalize(text)
     if value in ("وضعیت فیلترها","وضعیت فیلتر ها","وضعیت قفل‌ها","وضعیت قفل ها","فیلترها","فیلتر ها"):
@@ -81,13 +101,39 @@ def handle_group_control_message(bot, message):
     if not raw: return False
     title = _parse_title(raw)
     command = _parse_filter_command(raw)
-    if title is None and command is None: return False
+    flood_command = _parse_flood_command(raw)
+    if title is None and command is None and flood_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
         _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
+        return True
+    if flood_command is not None:
+        action, limit, window = flood_command
+        settings = get_group_settings(chat_id)
+        if action == "invalid":
+            _send(bot, chat_id, "⚠️ بازه مجاز: ۳ تا ۲۰ پیام در ۵ تا ۳۰ ثانیه است. نمونه: <code>تنظیم ضدفلود ۵ ۱۰</code>")
+            return True
+        if action == "status":
+            current_limit = int(settings.get("moderation_flood_limit", 8))
+            current_window = int(settings.get("moderation_flood_window_seconds", 6))
+            _send(bot, chat_id,
+                  "🛡️ <b>تنظیمات ضدفلود مسیح گارد</b>\\n"
+                  f"حد مجاز: <b>{current_limit}</b> پیام\\n"
+                  f"بازه زمانی: <b>{current_window}</b> ثانیه\\n"
+                  "برای تغییر: <code>تنظیم ضدفلود ۵ ۱۰</code>")
+            return True
+        settings["moderation_flood_limit"] = limit
+        settings["moderation_flood_window_seconds"] = window
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_flood_limit_changed",
+                   f"chat_id={chat_id}; limit={limit}; window={window}")
+        _send(bot, chat_id,
+              "✅ <b>تنظیم ضدفلود ذخیره شد.</b>\\n"
+              f"حد مجاز: <b>{str(limit).translate(str.maketrans('0123456789','۰۱۲۳۴۵۶۷۸۹'))}</b> پیام در "
+              f"<b>{str(window).translate(str.maketrans('0123456789','۰۱۲۳۴۵۶۷۸۹'))}</b> ثانیه")
         return True
     if title is not None:
         if not title:
