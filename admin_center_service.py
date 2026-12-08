@@ -226,19 +226,58 @@ def _bot_permissions_text(bot, chat_id):
     return "\n".join(lines)
 
 
-def _group_health_report(bot, chat_id, title):
-    """Combine live bot permissions with locally recorded group activity."""
-    permissions = _bot_permissions_text(bot, chat_id)
-    summary = _group_summary(chat_id, title)
-    lines = ["🩺 <b>ارزیابی سلامت گروه | MASIH GUARD</b>",
-             "━━━━━━━━━━━━━━━━━━", permissions, "", summary]
-    # Explicitly distinguish an API permission problem from missing analytics data.
-    if "⚠️" in permissions or "❌" in permissions:
-        lines.extend(["", "🛠️ <b>اقدام پیشنهادی</b>",
-                      "مجوزهای علامت‌خورده را در تنظیمات مدیران گروه بررسی کنید؛ پس از تغییر دسترسی، دوباره این گزارش را بگیرید."])
+def _group_security_assessment(chat_id):
+    """Assess configured protections only; never infer incidents from missing data."""
+    from moderation_rules import RULES, enabled_flags
+
+    settings = get_group_settings(chat_id)
+    flags = enabled_flags(settings)
+    critical = ("link", "ads", "flood", "invite", "scam", "phishing",
+                "fake_support", "fake_identity", "files")
+    disabled = [key for key in critical if key in RULES and not flags.get(key, True)]
+    enabled_count = sum(1 for key in RULES if flags.get(key, True))
+    total = len(RULES)
+    lines = [
+        "🛡️ <b>ارزیابی محافظ‌های امنیتی</b>",
+        f"محافظ‌های فعال: <b>{enabled_count} از {total}</b>",
+    ]
+    if disabled:
+        names = "، ".join(RULES[key]["label"] for key in disabled)
+        lines.extend([
+            f"⚠️ محافظ‌های مهم خاموش: <b>{len(disabled)}</b>",
+            html.escape(names),
+            "پیشنهاد: اگر خاموشی عمدی نیست، این محافظ‌ها را از پنل دوباره فعال کنید.",
+        ])
+        level = "نیازمند بازبینی"
     else:
-        lines.extend(["", "✅ مجوزهای گزارش‌شده توسط بله موردی برای هشدار نشان نمی‌دهند."])
-    return "\\n".join(lines)
+        lines.append("✅ همه محافظ‌های مهمِ تعریف‌شده در تنظیمات روشن هستند.")
+        level = "مناسب بر اساس تنظیمات ذخیره‌شده"
+    return level, "\n".join(lines)
+
+
+def _group_health_report(bot, chat_id, title):
+    """Combine live bot permissions, configured protections and recorded activity."""
+    permissions = _bot_permissions_text(bot, chat_id)
+    _level, security = _group_security_assessment(chat_id)
+    summary = _group_summary(chat_id, title)
+    lines = [
+        "🩺 <b>ارزیابی سلامت گروه | MASIH GUARD</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        permissions,
+        "",
+        security,
+        "",
+        summary,
+        "",
+        "ℹ️ این ارزیابی وضعیت تنظیمات ذخیره‌شده و مجوزهای گزارش‌شده توسط بله را نشان می‌دهد؛ تضمین نبود تخلف یا حمله نیست.",
+    ]
+    if "⚠️" in permissions or "❌" in permissions:
+        lines.extend([
+            "",
+            "🛠️ <b>اقدام پیشنهادی</b>",
+            "مجوزهای علامت‌خورده را در تنظیمات مدیران گروه بررسی کنید و پس از اصلاح، گزارش را دوباره بگیرید.",
+        ])
+    return "\n".join(lines)
 
 
 def _groups_text():
