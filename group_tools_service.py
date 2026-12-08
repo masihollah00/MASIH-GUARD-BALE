@@ -593,7 +593,7 @@ def _inactivity_report(chat_id, days=7):
         if int(total["n"] or 0) > len(rows):
             lines.append(f"… و {int(total['n']) - len(rows)} عضو دیگر؛ برای جلوگیری از طولانی‌شدن گزارش فقط ۳۰ مورد نمایش داده شد.")
     lines.extend(["", "🔒 این فهرست به معنی اطلاع از آنلاین‌بودن یا عضویت فعلی افراد نیست."])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _inactivity_setting_text(chat_id):
@@ -601,9 +601,9 @@ def _inactivity_setting_text(chat_id):
     enabled = bool(settings.get("mg_inactivity_alert_enabled", False))
     days = int(settings.get("mg_inactivity_days", 7) or 7)
     return (
-        "⚙️ <b>وضعیت هشدار کم‌فعالیتی</b>\\n"
-        f"وضعیت: <b>{'روشن' if enabled else 'خاموش'}</b>\\n"
-        f"بازه بررسی: <b>{days} روز</b>\\n"
+        "⚙️ <b>وضعیت هشدار کم‌فعالیتی</b>\n"
+        f"وضعیت: <b>{'روشن' if enabled else 'خاموش'}</b>\n"
+        f"بازه بررسی: <b>{days} روز</b>\n"
         "گزارش با فرمان «گزارش کم‌فعال‌ها» و فقط به درخواست مدیر ساخته می‌شود."
     )
 
