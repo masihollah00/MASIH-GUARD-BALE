@@ -165,7 +165,8 @@ class BangEngineTests(unittest.TestCase):
     def test_clan_creation_and_membership_are_unique(self):
         ok, message=bang_engine._create_clan("10","ستاره‌ها")
         self.assertTrue(ok)
-        clan_id=int(message.rsplit(" ",1)[-1].rstrip("."))
+        with bang_engine._db() as con:
+            clan_id=con.execute("SELECT clan_id FROM mg_bang_clans WHERE name=?",("ستاره‌ها",)).fetchone()["clan_id"]
         self.assertFalse(bang_engine._create_clan("11","ستاره‌ها")[0])
         self.assertTrue(bang_engine._join_clan("11",clan_id)[0])
         self.assertFalse(bang_engine._join_clan("11",clan_id)[0])
