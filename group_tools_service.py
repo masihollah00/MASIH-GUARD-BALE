@@ -419,45 +419,85 @@ def _keyboard():
 
 
 def _stats(chat_id):
-    """Show accurate rolling activity windows plus lifetime member totals and rankings."""
+    """Detailed group activity dashboard based only on observed bot events."""
     _ensure()
     now = datetime.now(timezone.utc)
+    local_now = now.astimezone(TIMEZONE)
     with connect() as db:
         members = db.execute(
-            "SELECT COUNT(*) AS n, COALESCE(SUM(message_count),0) AS total, "
-            "SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END) AS active7 "
-            "FROM mg_group_members WHERE chat_id=?",
-            ((now - timedelta(days=7)).isoformat(), str(chat_id)),
+            """SELECT COUNT(*) AS n, COALESCE(SUM(message_count),0) AS total,
+                      SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END) AS active7,
+                      SUM(CASE WHEN last_seen>=? THEN 1 ELSE 0 END) AS active30,
+                      SUM(CASE WHEN joined_at>=? THEN 1 ELSE 0 END) AS new7
+               FROM mg_group_members WHERE chat_id=?""",
+            ((now - timedelta(days=7)).isoformat(),
+             (now - timedelta(days=30)).isoformat(),
+             (now - timedelta(days=7)).isoformat(), str(chat_id)),
         ).fetchone()
+    windows = {}
+    hourly = [0] * 24
+    for days in (1, 7, 30):
+        start = now - timedelta(days=days)
+        messages, active, hours = _report_metrics(chat_id, start, now)
+        windows[days] = (messages, active)
+        if days == 7:
+            hourly = hours
     try:
-        windows = {}
-        for days in (1, 7, 30):
-            start = now - timedelta(days=days)
-            messages, active, _hourly = _report_metrics(chat_id, start, now)
-            windows[days] = (messages, active)
-        top = _top_chatters(chat_id, now - timedelta(days=7), now, limit=3)
+        top = _top_chatters(chat_id, now - timedelta(days=7), now, limit=5)
+        previous_messages, _previous_active, _ = _report_metrics(
+            chat_id, now - timedelta(days=14), now - timedelta(days=7)
+        )
     except Exception:
-        log.exception("Rolling group statistics unavailable for %s", chat_id)
-        windows = {1: (0, 0), 7: (0, int(members["active7"] or 0)), 30: (0, 0)}
+        log.exception("Detailed group statistics ranking unavailable for %s", chat_id)
         top = []
+        previous_messages = 0
+    current_messages = windows[7][0]
+    if previous_messages:
+        change = (current_messages - previous_messages) * 100.0 / previous_messages
+        trend = f"{change:+.1f}٪"
+        trend_label = "رشد" if change > 5 else ("کاهش" if change < -5 else "تقریباً ثابت")
+    elif current_messages:
+        trend, trend_label = "داده مقایسه‌ای کافی نیست", "شروع ثبت"
+    else:
+        trend, trend_label = "بدون داده", "نامشخص"
+    peak_hour = max(range(24), key=lambda hour: hourly[hour]) if any(hourly) else None
+    peak_text = f"{peak_hour:02d}:۰۰ تا {peak_hour:02d}:۵۹" if peak_hour is not None else "هنوز مشخص نیست"
     top_lines = [
-        f"{'🥇' if index == 1 else '🥈' if index == 2 else '🥉'} "
+        f"{'🥇' if index == 1 else '🥈' if index == 2 else '🥉' if index == 3 else '🏅'} "
         f"{html.escape(str(item.get('name') or 'عضو')[:35])} — "
         f"<b>{int(item.get('messages') or 0):,}</b> پیام"
         for index, item in enumerate(top, 1)
-    ] or ["هنوز دادهٔ کافی برای رتبه‌بندی هفتگی ثبت نشده است."]
+    ] or ["هنوز دادهٔ کافی برای رتبه‌بندی ثبت نشده است."]
+    total = int(members["total"] or 0)
+    count = int(members["n"] or 0)
+    avg = current_messages / 7.0
+    active_rate = (windows[7][1] * 100.0 / count) if count else 0.0
     return (
-        "📊 <b>داشبورد آمار و رتبه‌بندی گروه</b>\n"
-        "━━━━━━━━━━━━━━━━━━\n"
-        f"👥 اعضای مشاهده‌شده: <b>{int(members['n'] or 0):,}</b>\n"
-        f"💬 پیام‌های ثبت‌شده از شروع رصد: <b>{int(members['total'] or 0):,}</b>\n"
-        f"🟢 اعضای فعال در ۷ روز اخیر: <b>{int(members['active7'] or 0):,}</b>\n\n"
-        "<b>📈 آمار بازه‌ای</b>\n"
-        f"• ۲۴ ساعت اخیر: <b>{windows[1][0]:,}</b> پیام | {windows[1][1]:,} عضو فعال\n"
-        f"• ۷ روز اخیر: <b>{windows[7][0]:,}</b> پیام | {windows[7][1]:,} عضو فعال\n"
-        f"• ۳۰ روز اخیر: <b>{windows[30][0]:,}</b> پیام | {windows[30][1]:,} عضو فعال\n\n"
-        "<b>🏆 سه عضو برتر هفت روز اخیر</b>\n" + "\n".join(top_lines) +
-        "\n\nℹ️ آمار از زمان فعال‌بودن ربات ثبت می‌شود؛ پیام‌های پیش از نصب یا زمان قطعی ربات در محاسبات نیست."
+        "『 <b>MASIH GUARD | مرکز تحلیل گروه</b> 』\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"🗓 زمان گزارش: <b>{local_now.strftime('%Y/%m/%d — %H:%M')}</b>\n"
+        f"🆔 شناسه گروه: <code>{html.escape(str(chat_id))}</code>\n\n"
+        "<b>👥 نمای کلی اعضا</b>\n"
+        f"• اعضای ثبت‌شده در سامانه: <b>{count:,}</b>\n"
+        f"• اعضای دارای فعالیت ثبت‌شده در ۷ روز: <b>{int(members['active7'] or 0):,}</b>\n"
+        f"• اعضای دارای فعالیت ثبت‌شده در ۳۰ روز: <b>{int(members['active30'] or 0):,}</b>\n"
+        f"• اعضای تازه‌مشاهده‌شده در ۷ روز: <b>{int(members['new7'] or 0):,}</b>\n"
+        f"• نرخ فعالیت هفتگی نسبت به اعضای ثبت‌شده: <b>{active_rate:.1f}٪</b>\n\n"
+        "<b>💬 عملکرد پیام‌ها</b>\n"
+        f"• مجموع پیام‌های ثبت‌شده از آغاز رصد: <b>{total:,}</b>\n"
+        f"• ۲۴ ساعت اخیر: <b>{windows[1][0]:,}</b> پیام از {windows[1][1]:,} عضو\n"
+        f"• ۷ روز اخیر: <b>{windows[7][0]:,}</b> پیام از {windows[7][1]:,} عضو\n"
+        f"• ۳۰ روز اخیر: <b>{windows[30][0]:,}</b> پیام از {windows[30][1]:,} عضو\n"
+        f"• میانگین پیام روزانه در هفته اخیر: <b>{avg:.1f}</b>\n"
+        f"• مقایسه با هفته قبل: <b>{html.escape(trend)}</b> — {trend_label}\n\n"
+        "<b>🏆 پنج عضو برتر هفته اخیر</b>\n" + "\n".join(top_lines) + "\n\n"
+        "<b>⏰ تحلیل زمان فعالیت</b>\n"
+        f"• ساعت پرترافیک گروه: <b>{peak_text}</b>\n"
+        f"• منطقه زمانی گزارش: <b>{html.escape(str(TIMEZONE))}</b>\n\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "ℹ️ گزارش بر پایه پیام‌هایی است که ربات در زمان فعال‌بودن دریافت و ثبت کرده است. "
+        "اعضای خاموش یا پیام‌های زمان قطعی ربات ممکن است در آمار نباشند؛ "
+        "«عضو فعال» به معنی آنلاین‌بودن لحظه‌ای نیست."
     )
 
 
