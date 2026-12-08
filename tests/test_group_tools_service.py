@@ -305,8 +305,8 @@ class GroupToolsAccessTests(unittest.TestCase):
         notices = [item[1] for item in self.bot.sent if "ماموریت روزانه تکمیل شد" in item[1]]
         self.assertEqual(len(notices), 1)
         self.assertIn("+25", notices[0])
-        self.assertIn("\\n", notices[0])
-        self.assertNotIn(r"\\n", notices[0])
+        self.assertIn("\n", notices[0])
+        self.assertNotIn(r"\n", notices[0])
 
     @patch("group_tools_service._level_leaderboard", return_value="جدول رتبه‌بندی آزمایشی")
     def test_activity_leaderboard_aliases_are_available_to_members(self, leaderboard):
