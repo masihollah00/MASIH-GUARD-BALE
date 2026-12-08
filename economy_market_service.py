@@ -70,6 +70,30 @@ def balance(x,uid):
 def credit(x,uid,n,reason,related=""):
     wallet(x,uid); x.execute("UPDATE mg_wallets SET diamonds=diamonds+? WHERE user_id=?",(int(n),str(uid)))
     x.execute("INSERT INTO mg_diamond_ledger(user_id,amount,reason,related_user,created_at) VALUES(?,?,?,?,?)",(str(uid),int(n),reason,str(related),now()))
+def transfer_diamonds(sender_id, recipient_id, amount):
+    """Atomically transfer virtual diamonds; return (success, sender_balance)."""
+    sender_id, recipient_id, amount = str(sender_id), str(recipient_id), int(amount)
+    if sender_id == recipient_id or amount < 1 or amount > 100000:
+        return False, 0
+    ensure_tables()
+    with db() as x:
+        x.execute("BEGIN IMMEDIATE")
+        wallet(x, sender_id)
+        wallet(x, recipient_id)
+        cur = x.execute(
+            "UPDATE mg_wallets SET diamonds=diamonds-? WHERE user_id=? AND diamonds>=?",
+            (amount, sender_id, amount),
+        )
+        if cur.rowcount != 1:
+            return False, balance(x, sender_id)
+        x.execute(
+            "INSERT INTO mg_diamond_ledger(user_id,amount,reason,related_user,created_at) VALUES(?,?,'user_transfer_out',?,?)",
+            (sender_id, -amount, recipient_id, now()),
+        )
+        credit(x, recipient_id, amount, "user_transfer_in", sender_id)
+        return True, balance(x, sender_id)
+
+
 def owner(sender):
     u=str(sender.get("username") or sender.get("user_name") or "").lstrip("@").casefold()
     return bool((OWNER_ID and str(sender.get("id"))==str(OWNER_ID)) or (OWNER_USERNAME and u==OWNER_USERNAME))
@@ -77,6 +101,8 @@ def send(bot,c,text):
     bot.send_message(c,text,parse_mode="HTML")
 def start_reward(uid,payload):
     with db() as x:
+        # Serialize first-start and referral awards across concurrent updates.
+        x.execute("BEGIN IMMEDIATE")
         wallet(x,uid)
         r=x.execute("SELECT welcome_claimed FROM mg_wallets WHERE user_id=?",(str(uid),)).fetchone()
         first=not bool(r["welcome_claimed"])
@@ -94,6 +120,8 @@ def start_reward(uid,payload):
 def daily(uid):
     date=datetime.now(TIMEZONE).date().isoformat()
     with db() as x:
+        # Claim and credit must be one serialized transaction.
+        x.execute("BEGIN IMMEDIATE")
         wallet(x,uid)
         try: x.execute("INSERT INTO mg_daily_claims VALUES(?,?,?)",(str(uid),date,now()))
         except sqlite3.IntegrityError: return False,balance(x,uid)
@@ -350,15 +378,16 @@ def handle_economy_market_message(bot,message):
         return True
     if text.startswith("/tip "):
         p=text.split()
-        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1 or p[1]==str(uid) or int(p[2])>100000: send(bot,chat_id,"نمونه: «انتقال الماس به شناسه مبلغ» (حداکثر ۱۰۰٬۰۰۰)"); return True
+        if len(p)!=3 or not p[1].isdigit() or not p[2].isdigit() or int(p[2])<1 or p[1]==str(uid) or int(p[2])>100000:
+            send(bot,chat_id,"نمونه: «انتقال الماس به شناسه مبلغ» (حداکثر ۱۰۰٬۰۰۰)")
+            return True
         n=int(p[2])
-        with db() as x:
-            wallet(x,uid); wallet(x,p[1])
-            if balance(x,uid)<n: send(bot,chat_id,"💎 موجودی کافی نیست."); return True
-            x.execute("UPDATE mg_wallets SET diamonds=diamonds-? WHERE user_id=?",(n,str(uid)))
-            x.execute("INSERT INTO mg_diamond_ledger(user_id,amount,reason,related_user,created_at) VALUES(?,?,'user_transfer_out',?,?)",(str(uid),-n,p[1],now()))
-            credit(x,p[1],n,"user_transfer_in",str(uid)); b=balance(x,uid)
-        send(bot,chat_id,f"✅ {n:,} الماس ارسال شد. موجودی: <b>{b:,}</b>"); return True
+        ok, sender_balance = transfer_diamonds(uid, p[1], n)
+        if not ok:
+            send(bot,chat_id,"💎 انتقال انجام نشد؛ موجودی کافی نیست یا اطلاعات مقصد معتبر نیست.")
+            return True
+        send(bot,chat_id,f"✅ {n:,} الماس با موفقیت ارسال شد. موجودی جدید: <b>{sender_balance:,}</b>")
+        return True
     if text in {"/vip","اشتراک ویژه"}: send(bot,chat_id,vip_text()); return True
     if text.startswith("/buyvip "):
         if chat.get("type") != "private":
@@ -405,21 +434,35 @@ def handle_economy_market_message(bot,message):
         if not is_owner: send(bot,chat_id,"⛔ تأیید درخواست فقط در اختیار مالک اصلی ربات است."); return True
         p=text.split()
         if len(p)!=2 or not p[1].isdigit(): send(bot,chat_id,"نمونه: «تأیید درخواست ویژه شماره»"); return True
+        # Claim the order before granting access so duplicate approvals cannot extend VIP twice.
         with db() as x:
-            row=x.execute("SELECT * FROM mg_vip_orders WHERE id=? AND status='pending'",(int(p[1]),)).fetchone()
-            if not row: send(bot,chat_id,"درخواست پیدا نشد یا پیش‌تر بررسی و تعیین تکلیف شده است."); return True
+            x.execute("BEGIN IMMEDIATE")
+            cur=x.execute("UPDATE mg_vip_orders SET status='processing',approved_by=?,approved_at=? WHERE id=? AND status='pending'",
+                          (str(uid),now(),int(p[1])))
+            if cur.rowcount != 1:
+                send(bot,chat_id,"درخواست پیدا نشد، یا قبلاً در حال بررسی/تعیین تکلیف است.")
+                return True
+            row=x.execute("SELECT user_id,days FROM mg_vip_orders WHERE id=? AND status='processing' AND approved_by=?",
+                          (int(p[1]),str(uid))).fetchone()
+            if not row:
+                send(bot,chat_id,"⚠️ دریافت اطلاعات سفارش انجام نشد؛ وضعیت آن را بررسی کنید.")
+                return True
             target,days=str(row["user_id"]),int(row["days"])
         try:
             until=grant_access(target,days)
         except Exception:
             log.exception("VIP order activation failed")
-            send(bot,chat_id,"⚠️ فعال‌سازی اشتراک انجام نشد؛ سفارش در حالت انتظار باقی ماند.")
+            with db() as x:
+                x.execute("UPDATE mg_vip_orders SET status='pending',approved_at=NULL,approved_by=NULL WHERE id=? AND status='processing' AND approved_by=?",
+                          (int(p[1]),str(uid)))
+            send(bot,chat_id,"⚠️ فعال‌سازی اشتراک انجام نشد؛ سفارش به صف بررسی بازگشت.")
             return True
         with db() as x:
-            cur=x.execute("UPDATE mg_vip_orders SET status='approved',approved_at=?,approved_by=? WHERE id=? AND status='pending'",(now(),str(uid),int(p[1])))
+            cur=x.execute("UPDATE mg_vip_orders SET status='approved',approved_at=?,approved_by=? WHERE id=? AND status='processing' AND approved_by=?",
+                          (now(),str(uid),int(p[1]),str(uid)))
             if cur.rowcount != 1:
                 log.error("VIP order #%s changed after access grant; manual review required", p[1])
-                send(bot,chat_id,"⚠️ وضعیت سفارش هم‌زمان تغییر کرد؛ دسترسی را بررسی کن.")
+                send(bot,chat_id,"⚠️ وضعیت سفارش پس از فعال‌سازی نیازمند بررسی دستی است.")
                 return True
         send(bot,chat_id,f"✅ سفارش #{p[1]} تأیید شد؛ {days} روز برای <code>{target}</code> فعال شد تا {until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}.")
         try: send(bot,target,f"🎉 اشتراک VIP شما برای {days} روز فعال شد.")
@@ -444,7 +487,10 @@ def handle_economy_market_message(bot,message):
             if not row:
                 send(bot,chat_id,"درخواست پیدا نشد یا قبلاً تعیین تکلیف شده."); return True
             target=str(row["user_id"])
-            x.execute("UPDATE mg_vip_orders SET status='rejected',approved_at=?,approved_by=? WHERE id=?",(now(),str(uid),int(p[1])))
+            cur=x.execute("UPDATE mg_vip_orders SET status='rejected',approved_at=?,approved_by=? WHERE id=? AND status='pending'",(now(),str(uid),int(p[1])))
+            if cur.rowcount != 1:
+                send(bot,chat_id,"این درخواست هم‌زمان تغییر کرده و دیگر در وضعیت انتظار نیست.")
+                return True
         send(bot,chat_id,f"درخواست #{p[1]} رد شد.")
         try: send(bot,target,f"درخواست VIP شماره #{p[1]} تأیید نشد. برای پیگیری با سازنده تماس بگیر.")
         except Exception: pass
