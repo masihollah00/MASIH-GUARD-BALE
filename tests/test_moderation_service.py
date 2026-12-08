@@ -257,8 +257,7 @@ class ModerationTests(unittest.TestCase):
         settings = {"moderation_flood_limit": 3, "moderation_flood_window_seconds": 10}
         with patch("database.get_group_settings", return_value=settings), \
              patch("moderation_service._admin", return_value=False), \
-             patch("moderation_service.time.monotonic", side_effect=[1, 2, 3, 4, 4.1]), \
-             patch("moderation_service._remove_message", return_value=True), \
+             patch("moderation_service.time.monotonic", return_value=100), \
              patch("moderation_service._record_moderation_event"), \
              patch("moderation_service._security_notice"):
             self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(90, 900, "پیام اول")))
