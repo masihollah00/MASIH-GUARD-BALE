@@ -381,7 +381,8 @@ def moderate_group_content(bot, message):
     flags = enabled_flags(settings)
     extra_filters = settings.get("moderation_extra_filters") if isinstance(settings, dict) else None
     if isinstance(extra_filters, dict):
-        flags["flood"] = bool(extra_filters.get("flood", False))
+        if "flood" in extra_filters:
+            flags["flood"] = bool(extra_filters["flood"])
         flags["commands"] = bool(extra_filters.get("commands", True))
     else:
         # Preserve the established command-burst protection for groups without a preset.
