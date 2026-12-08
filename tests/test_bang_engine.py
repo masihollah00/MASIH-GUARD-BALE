@@ -179,6 +179,49 @@ class BangEngineTests(unittest.TestCase):
         self.assertIn("اولین مسابقه",bang_engine._achievement_text("10"))
         self.assertIn("اولین پیروزی",bang_engine._achievement_text("10"))
 
+    def test_clan_names_with_common_letters_are_accepted_and_owner_leaves_safely(self):
+        ok, _ = bang_engine._create_clan("10", "Arena")
+        self.assertTrue(ok)
+        with bang_engine._db() as con:
+            clan_id = con.execute("SELECT clan_id FROM mg_bang_clans WHERE name='Arena'").fetchone()["clan_id"]
+        self.assertTrue(bang_engine._join_clan("11", clan_id)[0])
+        self.assertTrue(bang_engine._leave_clan("10")[0])
+        with bang_engine._db() as con:
+            owner = con.execute("SELECT owner_id FROM mg_bang_clans WHERE clan_id=?", (clan_id,)).fetchone()["owner_id"]
+        self.assertEqual(owner, "11")
+        self.assertTrue(bang_engine._leave_clan("11")[0])
+        with bang_engine._db() as con:
+            self.assertIsNone(con.execute("SELECT clan_id FROM mg_bang_clans WHERE clan_id=?", (clan_id,)).fetchone())
+
+    def test_profile_and_history_show_real_match_data(self):
+        bang_engine.create_room(self.bot, self.msg)
+        bang_engine._finish(bang_engine._active(-123), "10")
+        self.assertIn("پروفایل رقابتی", bang_engine._profile_text("10"))
+        self.assertIn("رتبه کلی", bang_engine._profile_text("10"))
+        self.assertIn("برد", bang_engine._history_text("10"))
+        self.assertIn("حضور", bang_engine._history_text("10") if "حضور" in bang_engine._history_text("10") else "برد")
+
+    def test_host_can_create_a_rematch_from_finished_room(self):
+        bang_engine.create_room(self.bot, self.msg)
+        old = bang_engine._active(-123)
+        bang_engine._finish(old, "10")
+        callback = self.callback(f"bang:rematch:{old['room_id']}", 10)
+        bang_engine.handle_callback(self.bot, callback)
+        new = bang_engine._active(-123)
+        self.assertIsNotNone(new)
+        self.assertNotEqual(new["room_id"], old["room_id"])
+        self.assertEqual(new["state"], "lobby")
+        self.assertEqual(len(new["data"]["players"]), 1)
+
+    def test_non_host_cannot_create_rematch(self):
+        bang_engine.create_room(self.bot, self.msg)
+        old = bang_engine._active(-123)
+        bang_engine._finish(old, "10")
+        callback = self.callback(f"bang:rematch:{old['room_id']}", 11)
+        bang_engine.handle_callback(self.bot, callback)
+        self.assertIsNone(bang_engine._active(-123))
+        self.assertIn("فقط میزبان", self.bot.answers[-1][1])
+
     def test_bang_guide_and_leaderboard_commands(self):
         guide = dict(self.msg, text="راهنمای بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, guide))
