@@ -123,8 +123,8 @@ class GroupToolsAccessTests(unittest.TestCase):
         welcome = _welcome_html(chat, member, {"mgx_onboarding_enabled": False}, {"date": 1796550000})
         goodbye = _goodbye_html(chat, member, {}, {"date": 1796550000})
         for rendered in (welcome, goodbye):
-            self.assertIn("\\n", rendered)
-            self.assertNotIn(r"\\n", rendered)
+            self.assertIn("\n", rendered)
+            self.assertNotIn(r"\n", rendered)
 
     @patch("group_tools_service._ensure")
     @patch("group_tools_service.record_message_event", return_value=True)
@@ -158,8 +158,8 @@ class GroupToolsAccessTests(unittest.TestCase):
             record_group_activity(self.bot, message)
         notices = [item[1] for item in self.bot.sent if "ارتقای سطح فعالیت" in item[1]]
         self.assertEqual(len(notices), 2)
-        self.assertIn("لِول <b>1</b>", notices[0])
-        self.assertIn("لِول <b>2</b>", notices[1])
+        self.assertIn("سطح <b>1</b>", notices[0])
+        self.assertIn("سطح <b>2</b>", notices[1])
         self.assertIn("\n", notices[0])
         self.assertNotIn(r"\n", notices[0])
         self.assertIn('href="tg://user?id=987"', notices[0])
