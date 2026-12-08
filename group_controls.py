@@ -159,14 +159,19 @@ def handle_group_control_message(bot, message):
     flood_command = _parse_flood_command(raw)
     duplicate_command = _parse_duplicate_command(raw)
     ad_term_command = _parse_ad_term_command(raw)
+    ad_report = raw in ("گزارش تبلیغات", "گزارش تبلیغاتی", "آمار تبلیغات")
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and domain_command is None: return False
+    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
         _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
+        return True
+    if ad_report:
+        from moderation_service import _advertising_report_text
+        _send(bot, chat_id, _advertising_report_text(chat_id))
         return True
     if ad_term_command is not None:
         action, term = ad_term_command
