@@ -194,6 +194,12 @@ class BangEngineTests(unittest.TestCase):
             self.bot, dict(self.msg, text="گزارش هفتگی بنگ")))
         self.assertIn("گزارش هفتگی BANG", self.bot.sent[-1][1])
 
+    def test_achievement_report_uses_real_line_breaks(self):
+        rendered = bang_engine._quick_bang_achievement_text(-123, 10)
+        self.assertIn("\\n", rendered)
+        self.assertNotIn(r"\\n", rendered)
+        self.assertIn("افتخارات و رکوردهای BANG", rendered)
+
     def test_quick_bang_period_leaderboards_and_personal_stats(self):
         for uid in (10, 11, 12, 13):
             bang_engine.observe_group_user({"chat": self.msg["chat"],
