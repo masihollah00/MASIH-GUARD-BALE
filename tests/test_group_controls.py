@@ -100,6 +100,40 @@ class GroupFloodControlTests(unittest.TestCase):
         self.assertEqual(state["moderation_flood_window_seconds"], 6)
         self.assertTrue(state["moderation_filters"]["flood"])
 
+    def test_admin_can_configure_and_read_duplicate_window(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), \\
+             patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), \\
+             patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), \\
+             patch.object(group_controls, "log_action"):
+            self.message["text"] = "تنظیم ضدتکرار ۳۰"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_duplicate_window_seconds"], 30)
+            self.assertTrue(state["moderation_filters"]["duplicate"])
+            self.message["text"] = "وضعیت ضدتکرار"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("۳۰", self.bot.sent[-1][1])
+
+    def test_duplicate_window_rejects_out_of_range_and_requires_admin(self):
+        with patch.object(group_controls, "is_group_admin", return_value=True):
+            self.message["text"] = "تنظیم ضدتکرار ۳"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("۵ تا ۱۲۰", self.bot.sent[-1][1])
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "تنظیم ضدتکرار ۳۰"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
+
+    def test_duplicate_window_reset_restores_default(self):
+        state = {"moderation_duplicate_window_seconds": 45}
+        with patch.object(group_controls, "is_group_admin", return_value=True), \\
+             patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), \\
+             patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), \\
+             patch.object(group_controls, "log_action"):
+            self.message["text"] = "بازنشانی ضدتکرار"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertEqual(state["moderation_duplicate_window_seconds"], 20)
+
 
 if __name__ == "__main__":
     unittest.main()
