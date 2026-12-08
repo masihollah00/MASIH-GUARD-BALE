@@ -260,7 +260,7 @@ def handle_private_font_message(bot, message):
 
 
 # Content moderation is applied to group messages before command handling.
-_DUPLICATES = {}
+_DUPLICATES = {}\n_SLOWMODE = {}
 _MOD_NOTICE = {}
 _FLOOD = {}
 _COMMAND_FLOOD = {}
@@ -464,6 +464,18 @@ def moderate_group_content(bot, message):
             reason = "duplicate"
         _DUPLICATES[cache_key] = (key_text, now)
 
+    if reason is None and not is_admin and raw_text:
+        try:
+            slow_seconds = max(0, min(300, int(settings.get("moderation_slowmode_seconds", 0) or 0)))
+        except (TypeError, ValueError):
+            slow_seconds = 0
+        if slow_seconds:
+            previous_slow = _SLOWMODE.get(cache_key)
+            if previous_slow is not None and now - previous_slow < slow_seconds:
+                reason = "slowmode"
+            else:
+                _SLOWMODE[cache_key] = now
+
     if reason is None and flags.get("flood"):
         try:
             flood_window = max(5, min(30, int(settings.get("moderation_flood_window_seconds", 6))))
@@ -489,7 +501,7 @@ def moderate_group_content(bot, message):
         if len(recent_commands) > (5 if strict_mode else 8):
             reason = "commands"
 
-    if len(_DUPLICATES) > 4000: _DUPLICATES.clear()
+    if len(_DUPLICATES) > 4000: _DUPLICATES.clear()\n    if len(_SLOWMODE) > 4000: _SLOWMODE.clear()
     if len(_FLOOD) > 4000: _FLOOD.clear()
     if len(_COMMAND_FLOOD) > 4000: _COMMAND_FLOOD.clear()
     if reason is None:
