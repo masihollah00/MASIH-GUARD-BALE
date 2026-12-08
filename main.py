@@ -11,7 +11,7 @@ import re
 from bale_api import BaleClient
 from calendar_service import format_today, observance_image_url
 from config import (
-    TOKEN, OWNER_ID, OWNER_USERNAME, POLL_TIMEOUT, TIMEZONE,
+    TOKEN, OWNER_ID, OWNER_USERNAME, SUPPORT_USERNAME, SUPPORT_PROFILE_URL, POLL_TIMEOUT, TIMEZONE,
     AI_API_KEY, AI_BASE_URL, AI_MODEL,
 )
 from fortune_service import create_fortune_card
@@ -285,12 +285,12 @@ MINI_APP_URL = (
 
 BRAND = "『 Masih Hackring 』"
 BOT_DISPLAY_NAME = "مدیریت گروه | 𝑴𝒂𝒔𝒊𝒉 𝑯𝒂𝒄𝒌𝒆𝒓𝒊𝒏𝒈"
-CREATOR_ID = "@masih_Hack"
+CREATOR_ID = "@" + SUPPORT_USERNAME
 # Bale-native profile URL so the button opens the creator's private chat/profile.
-CREATOR_PROFILE = "https://ble.ir/masih_Hack"
+CREATOR_PROFILE = SUPPORT_PROFILE_URL
 CREATOR_WEBSITE = "https://masihollah00.github.io/neon-portfolio/"
 # Configure this only after the actual Bale seller account is confirmed.
-SELLER_PROFILE = os.getenv("SELLER_PROFILE_URL", "").strip() or CREATOR_PROFILE
+SELLER_PROFILE = os.getenv("SELLER_PROFILE_URL", "").strip() or SUPPORT_PROFILE_URL
 BALE_BOT_USERNAME = "@Masihgardbot"
 PUBLIC_PANEL_KEYBOARD = {
     "keyboard": [[{"text": "پنل"}]],
@@ -1822,7 +1822,7 @@ def ask_ai(question):
     prompt = (
         "تو دستیار رسمی فارسی MASIH GUARD BALE هستی. "
         "با فارسی روان، حرفه‌ای، دقیق و خلاصه پاسخ بده. "
-        "نام سازنده دقیقاً 『 Masih Hackring 』، نام فارسی مسیح هکرینگ و شناسه @masih_Hack است. "
+        "نام سازنده دقیقاً 『 Masih Hackring 』، نام فارسی مسیح هکرینگ و شناسه @{SUPPORT_USERNAME} است. "
         "اطلاعات زیر مرجع اصلی تو درباره قابلیت‌ها و فرمان‌هاست؛ چیزی اختراع نکن. "
         "اگر کاربر درباره سایت و خدماتش پرسید و URL یا API ارائه نشده، لینک یا خدمت نساز و آدرس دقیق را بخواه. "
         "اگر درخواست اجرای یک فرمان واقعی مثل شروع مافیا مطرح شد، توضیح بده که اجرای آن توسط کد ربات و بررسی دسترسی انجام می‌شود؛ ادعای اجرای موفق نکن. "
