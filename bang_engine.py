@@ -97,6 +97,11 @@ def init_bang_db():
         columns = {row["name"] for row in con.execute("PRAGMA table_info(mg_bang_quick_events)")}
         if "details_json" not in columns:
             con.execute("ALTER TABLE mg_bang_quick_events ADD COLUMN details_json TEXT NOT NULL DEFAULT '{}'")
+        if "source_message_id" not in columns:
+            con.execute("ALTER TABLE mg_bang_quick_events ADD COLUMN source_message_id TEXT")
+        con.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_bang_quick_event_source
+            ON mg_bang_quick_events(chat_id,source_message_id)
+            WHERE source_message_id IS NOT NULL""")
 
 
 def _save(room):
@@ -1030,6 +1035,7 @@ def _quick_bang(bot, message):
     target_id = str(target_sender.get("id") or "")
     target_name = str(target_sender.get("first_name") or target_sender.get("username") or "بازیکن")[:48]
     now = time.time()
+    source_message_id = str(message.get("message_id") or message.get("id") or "")
     error = ""
     mode = "random_four"
     losers = []
@@ -1038,6 +1044,13 @@ def _quick_bang(bot, message):
 
     with _db() as con:
         con.execute("BEGIN IMMEDIATE")
+        if source_message_id:
+            duplicate = con.execute(
+                "SELECT 1 FROM mg_bang_quick_events WHERE chat_id=? AND source_message_id=?",
+                (chat_id, source_message_id),
+            ).fetchone()
+            if duplicate:
+                return True
         cooldown = con.execute("SELECT last_shot FROM mg_bang_quick_cooldowns WHERE user_id=?",
                                (shooter_id,)).fetchone()
         if cooldown and now - float(cooldown["last_shot"]) < QUICK_BANG_COOLDOWN:
@@ -1098,12 +1111,13 @@ def _quick_bang(bot, message):
                            "cooldown_seconds": QUICK_BANG_COOLDOWN,
                            "points_per_player": QUICK_BANG_POINTS}
                 cur = con.execute("""INSERT INTO mg_bang_quick_events
-                    (chat_id,shooter_id,mode,losers_json,winners_json,reason,created_at,details_json)
-                    VALUES(?,?,?,?,?,?,?,?)""",
+                    (chat_id,shooter_id,mode,losers_json,winners_json,reason,created_at,details_json,source_message_id)
+                    VALUES(?,?,?,?,?,?,?,?,?)""",
                     (chat_id, shooter_id, mode,
                      json.dumps(losers, ensure_ascii=False),
                      json.dumps(winners, ensure_ascii=False), reason, now,
-                     json.dumps(details, ensure_ascii=False)))
+                     json.dumps(details, ensure_ascii=False),
+                     source_message_id or None))
                 event_ref = f"BANG-{int(cur.lastrowid):06d}"
 
     if error:
