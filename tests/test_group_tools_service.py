@@ -139,8 +139,6 @@ class GroupToolsAccessTests(unittest.TestCase):
             self.assertTrue(handle_group_tools_message(self.bot,message))
         self.assertIn("گزارش آزمایشی",self.bot.sent[0][1])
 
-    @patch("group_tools_service._tag", return_value="تگ انجام شد")
-    @patch("group_tools_service.is_group_admin", return_value=True)
     @patch("group_tools_service._targets")
     @patch("group_tools_service.get_group_settings")
     @patch("group_tools_service.set_group_settings")
@@ -188,6 +186,8 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertIn("نوبت ارسال حفظ شد", result)
         save_settings.assert_not_called()
 
+    @patch("group_tools_service._tag", return_value="تگ انجام شد")
+    @patch("group_tools_service.is_group_admin", return_value=True)
     def test_text_tag_active_command_is_admin_only_and_routed(self, _admin, tag):
         message=dict(self.message)
         message["text"]="تگ اعضای فعال"
