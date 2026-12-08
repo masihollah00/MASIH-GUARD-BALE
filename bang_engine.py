@@ -208,7 +208,9 @@ def _leaderboard_text():
     lines = ["🏆 <b>رتبه‌بندی BANG</b>", "━━━━━━━━━━━━━━━━━━━━"]
     lines.extend(f"{i}. {html.escape(row['display_name'])} — {row['wins']} برد / {row['played']} مسابقه | XP {row['xp']}"
                  for i, row in enumerate(rows, 1))
-    return "\n".join(lines) if rows else "هنوز رتبه‌ای ثبت نشده است."
+    if not rows:
+        lines.append("هنوز رتبه‌ای ثبت نشده است.")
+    return "\\n".join(lines)
 
 
 def handle_message(bot, message):
