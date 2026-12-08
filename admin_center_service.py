@@ -255,6 +255,46 @@ def _group_security_assessment(chat_id):
     return level, "\n".join(lines)
 
 
+def _group_moderation_report(chat_id):
+    """Summarize seven-day moderation events without exposing message contents."""
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
+    with connect() as db:
+        exists = db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mg_moderation_events'"
+        ).fetchone()
+        if not exists:
+            return "📊 <b>گزارش عملکرد محافظ‌ها</b>\\n━━━━━━━━━━━━━━━━━━\\nهنوز رویداد ثبت‌شده‌ای وجود ندارد."
+        totals = db.execute(
+            "SELECT COUNT(*) AS events, COUNT(DISTINCT user_id) AS users, "
+            "COALESCE(SUM(removed),0) AS removed FROM mg_moderation_events "
+            "WHERE chat_id=? AND datetime(created_at)>=datetime(?)",
+            (str(chat_id), cutoff),
+        ).fetchone()
+        rows = db.execute(
+            "SELECT rule,COUNT(*) AS n,COALESCE(SUM(removed),0) AS removed "
+            "FROM mg_moderation_events WHERE chat_id=? AND datetime(created_at)>=datetime(?) "
+            "GROUP BY rule ORDER BY n DESC LIMIT 10",
+            (str(chat_id), cutoff),
+        ).fetchall()
+    if not totals or not int(totals['events'] or 0):
+        return "📊 <b>گزارش عملکرد محافظ‌ها</b>\\n━━━━━━━━━━━━━━━━━━\\nدر ۷ روز اخیر رویداد ثبت‌شده‌ای برای این گروه وجود ندارد."
+    from moderation_rules import RULES
+    lines = [
+        "📊 <b>گزارش عملکرد محافظ‌های گروه | ۷ روز اخیر</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"🔎 رویدادهای شناسایی‌شده: <b>{int(totals['events'])}</b>",
+        f"👥 اعضای یکتای درگیر: <b>{int(totals['users'])}</b>",
+        f"🧹 پیام‌های حذف‌شده: <b>{int(totals['removed'])}</b>",
+        "",
+        "<b>تفکیک بر اساس نوع محافظ</b>",
+    ]
+    for row in rows:
+        rule = str(row['rule'])
+        label = RULES.get(rule, {}).get('label', rule)
+        lines.append(f"• {html.escape(label)}: <b>{int(row['n'])}</b> رویداد | حذف موفق: {int(row['removed'])}")
+    lines.append("\\nℹ️ فقط شناسه‌های داخلی، نوع محافظ و نتیجه حذف ذخیره می‌شوند؛ متن پیام اعضا در این گزارش ذخیره یا نمایش داده نمی‌شود.")
+    return "\\n".join(lines)
+
 def _group_incidents_text(chat_id):
     """Show only recorded system incidents explicitly associated with this group."""
     with connect() as db:
@@ -428,7 +468,7 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         _send(bot, chat_id, report, parse_mode="HTML")
         log_action(uid, "group_health_reported", f"chat_id={chat_id}; command={normalized}")
         return True
-    commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تاریخچه تنظیمات گروه", "رخدادهای امنیتی گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
+    commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تاریخچه تنظیمات گروه", "رخدادهای امنیتی گروه", "گزارش عملکرد محافظ‌ها", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
     if normalized not in commands:
         return False
     if uid is None or is_group_admin(bot, chat_id, uid) is not True:
@@ -458,6 +498,9 @@ def handle_admin_center_message(bot, message, ai_callback=None):
     elif normalized == "رخدادهای امنیتی گروه":
         _send(bot, chat_id, _group_incidents_text(chat_id), parse_mode="HTML")
         log_action(uid, "group_incidents_viewed", detail)
+    elif normalized == "گزارش عملکرد محافظ‌ها":
+        _send(bot, chat_id, _group_moderation_report(chat_id), parse_mode="HTML")
+        log_action(uid, "group_moderation_report_viewed", detail)
     elif normalized == "تحلیل هوشمند گروه":
         prompt = _group_ai_context(chat_id, chat.get("title"))
         if callable(ai_callback):
