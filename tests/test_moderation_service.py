@@ -316,3 +316,17 @@ class ModerationTests(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+    def test_advertising_report_counts_only_ads_for_requested_group(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("database.DB_PATH", Path(folder) / "ads.sqlite3"):
+                moderation_service._record_moderation_event(-800, 41, "ads", True)
+                moderation_service._record_moderation_event(-800, 42, "link", True)
+                moderation_service._record_moderation_event(-801, 99, "ads", True)
+                report = moderation_service._advertising_report_text(-800)
+        self.assertIn("گزارش هوشمند تبلیغات", report)
+        self.assertIn("۰۱", report)
+        self.assertNotIn("41", report)
+        self.assertNotIn("42", report)
+
+
+
