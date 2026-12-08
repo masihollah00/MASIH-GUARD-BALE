@@ -220,7 +220,7 @@ def _targets(bot, chat_id, mode):
     _ensure()
     now=datetime.now(timezone.utc)
     with connect() as db:
-        rows=db.execute("SELECT user_id,first_name,joined_at,last_seen FROM mg_group_members WHERE chat_id=? ORDER BY last_seen DESC LIMIT 100",(str(chat_id),)).fetchall()
+        rows=db.execute("SELECT user_id,first_name,joined_at,last_seen FROM mg_group_members WHERE chat_id=? ORDER BY user_id ASC",(str(chat_id),)).fetchall()
     result=[]
     for row in rows:
         try: seen=datetime.fromisoformat(row["last_seen"])
@@ -246,24 +246,62 @@ def _targets(bot, chat_id, mode):
 
 
 def _tag(bot, chat_id, mode):
-    settings=get_group_settings(chat_id)
-    now=time.time()
-    if now-float(settings.get("last_group_tag_at",0) or 0)<60:
+    settings = get_group_settings(chat_id)
+    now = time.time()
+    if now - float(settings.get("last_group_tag_at", 0) or 0) < 60:
         return "⏳ برای جلوگیری از مزاحمت، بین نوبت‌های تگ گروهی باید ۶۰ ثانیه فاصله باشد."
-    people=_targets(bot,chat_id,mode)
-    if not people: return "ℹ️ عضوی برای این دسته در فهرست مشاهده‌شده ربات پیدا نشد."
-    offset=int(settings.get("tag_offset_"+mode,0) or 0)
-    if offset>=len(people): offset=0
-    batch=people[offset:offset+30]
-    next_offset=offset+len(batch)
-    settings["tag_offset_"+mode]=0 if next_offset>=len(people) else next_offset
-    settings["last_group_tag_at"]=now
-    set_group_settings(chat_id,settings)
-    for start in range(0,len(batch),10):
-        tags=[f'<a href="tg://user?id={html.escape(uid,quote=True)}">{html.escape(name[:48])}</a>' for uid,name in batch[start:start+10]]
-        _send(bot,chat_id,"🏷️ <b>اشاره به اعضا</b>\n"+ "، ".join(tags))
-    remaining=max(0,len(people)-next_offset)
-    return f"✅ به {len(batch)} نفر از {len(people)} عضو ثبت‌شده اشاره شد." + (f"\n➡️ برای ادامه تگ {remaining} عضو بعدی، همین گزینه را پس از ۶۰ ثانیه دوباره بزن." if remaining else "")
+
+    snapshot_key = "tag_snapshot_" + mode
+    offset_key = "tag_offset_" + mode
+    snapshot = settings.get(snapshot_key)
+    if not isinstance(snapshot, list) or not snapshot:
+        snapshot = _targets(bot, chat_id, mode)
+        if not snapshot:
+            return "ℹ️ عضوی برای این دسته در فهرست مشاهده‌شده ربات پیدا نشد."
+        # Keep a stable member snapshot across pages so newly active users
+        # cannot shift the cursor and cause members to be skipped or repeated.
+        settings[snapshot_key] = [[str(uid), str(name)] for uid, name in snapshot]
+        settings[offset_key] = 0
+
+    offset = max(0, int(settings.get(offset_key, 0) or 0))
+    if offset >= len(snapshot):
+        snapshot = _targets(bot, chat_id, mode)
+        if not snapshot:
+            settings.pop(snapshot_key, None)
+            settings[offset_key] = 0
+            set_group_settings(chat_id, settings)
+            return "ℹ️ عضوی برای این دسته در فهرست مشاهده‌شده ربات پیدا نشد."
+        snapshot = [[str(uid), str(name)] for uid, name in snapshot]
+        settings[snapshot_key] = snapshot
+        offset = 0
+
+    batch = snapshot[offset:offset + 30]
+    tags = [
+        f'<a href="tg://user?id={html.escape(str(uid), quote=True)}">{html.escape(str(name)[:48])}</a>'
+        for uid, name in batch
+    ]
+    text = "🏷️ <b>اشاره به اعضا</b>\n" + "، ".join(tags)
+    try:
+        result = _send(bot, chat_id, text)
+        if result is False or result is None:
+            raise RuntimeError("Tag message was not confirmed by the chat API")
+    except Exception:
+        log.exception("Group member tag delivery failed (chat_id=%s, mode=%s)", chat_id, mode)
+        return "⚠️ ارسال تگ‌ها تأیید نشد؛ فهرست و نوبت ارسال حفظ شد تا اعضا جا نیفتند."
+
+    next_offset = offset + len(batch)
+    remaining = max(0, len(snapshot) - next_offset)
+    if remaining:
+        settings[offset_key] = next_offset
+    else:
+        settings.pop(snapshot_key, None)
+        settings[offset_key] = 0
+    settings["last_group_tag_at"] = now
+    set_group_settings(chat_id, settings)
+    return (
+        f"✅ به {len(batch)} نفر از {len(snapshot)} عضو ثبت‌شده اشاره شد."
+        + (f"\n➡️ برای ادامه تگ {remaining} عضو بعدی، همین گزینه را پس از ۶۰ ثانیه دوباره بزن." if remaining else "")
+    )
 
 def _level_snapshot(chat_id, user_id):
     """Return a member's activity level; one level requires exactly 30 unique messages."""
