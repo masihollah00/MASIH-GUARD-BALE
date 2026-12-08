@@ -160,14 +160,43 @@ def handle_group_control_message(bot, message):
     duplicate_command = _parse_duplicate_command(raw)
     ad_term_command = _parse_ad_term_command(raw)
     ad_report = raw in ("گزارش تبلیغات", "گزارش تبلیغاتی", "آمار تبلیغات")
+    ad_exemption_action = raw if raw in ("استثنا تبلیغات", "حذف استثنا تبلیغات", "فهرست استثنا تبلیغات") else None
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and domain_command is None: return False
+    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
         _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
+        return True
+    if ad_exemption_action is not None:
+        settings = get_group_settings(chat_id)
+        exempt = list(settings.get("moderation_ad_exempt_users") or [])
+        if ad_exemption_action == "فهرست استثنا تبلیغات":
+            _send(bot, chat_id, "📋 <b>استثناهای تبلیغاتی:</b> " + (", ".join(html.escape(str(item)) for item in exempt) if exempt else "موردی ثبت نشده است."))
+            return True
+        reply = message.get("reply_to_message") or message.get("reply_to") or {}
+        target = reply.get("from") or reply.get("from_user") or {}
+        target_id = target.get("id")
+        if target_id is None:
+            _send(bot, chat_id, "⚠️ برای مدیریت استثنای تبلیغات، روی پیام شخص موردنظر ریپلای کنید.")
+            return True
+        target_id = str(target_id)
+        if ad_exemption_action == "استثنا تبلیغات":
+            if target_id not in exempt:
+                if len(exempt) >= 50:
+                    _send(bot, chat_id, "⚠️ سقف ۵۰ کاربر برای استثنای تبلیغات تکمیل شده است.")
+                    return True
+                exempt.append(target_id)
+            response = "کاربر از فیلتر تبلیغات مستثنا شد."
+        else:
+            exempt = [item for item in exempt if str(item) != target_id]
+            response = "استثنای تبلیغات کاربر حذف شد."
+        settings["moderation_ad_exempt_users"] = exempt
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_ad_exemption_changed", f"chat_id={chat_id}; target={target_id}; action={ad_exemption_action}")
+        _send(bot, chat_id, "✅ " + response + " سایر فیلترهای امنیتی همچنان فعال می‌مانند.")
         return True
     if ad_report:
         from moderation_service import _advertising_report_text
