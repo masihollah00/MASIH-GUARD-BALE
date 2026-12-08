@@ -1111,7 +1111,7 @@ def _quick_bang(bot, message):
         return True
 
     def format_players(items, sign):
-        return "\\n".join(
+        return "\n".join(
             f"{'➖' if sign < 0 else '➕'} <b>{html.escape(name)}</b> — "
             f"{sign * QUICK_BANG_POINTS:+d} امتیاز"
             for _, name in items
@@ -1125,19 +1125,19 @@ def _quick_bang(bot, message):
     description = ("🎯 <b>دوئل ریپلای</b>" if mode == "reply_duel"
                    else "💥 <b>شلیک آزاد؛ چهار عضو تصادفی انتخاب شدند</b>")
     result = (
-        "💠 <b>MASIH BANG PRO | گزارش رویداد</b>\\n"
-        "━━━━━━━━━━━━━━━━━━━━\\n"
-        f"🧾 شناسه رویداد: <code>{event_ref}</code>\\n"
-        f"🔹 شلیک‌کننده: <b>{html.escape(shooter_name)}</b>\\n"
-        f"{description}\\n"
-        f"{format_players(losers, -1)}\\n"
-        f"{format_players(winners, 1)}\\n"
-        "━━━━━━━━━━━━━━━━━━━━\\n"
-        "📊 <b>دفتر تغییر امتیاز</b>\\n"
-        + "\\n".join(detail_lines) + "\\n"
-        "━━━━━━━━━━━━━━━━━━━━\\n"
-        f"🧠 <b>منطق نتیجه:</b> {html.escape(reason)}\\n"
-        "⏱️ محدودیت شلیک: هر کاربر هر ۵ دقیقه یک‌بار\\n"
+        "💠 <b>MASIH BANG PRO | گزارش رویداد</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"🧾 شناسه رویداد: <code>{event_ref}</code>\n"
+        f"🔹 شلیک‌کننده: <b>{html.escape(shooter_name)}</b>\n"
+        f"{description}\n"
+        f"{format_players(losers, -1)}\n"
+        f"{format_players(winners, 1)}\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        "📊 <b>دفتر تغییر امتیاز</b>\n"
+        + "\n".join(detail_lines) + "\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"🧠 <b>منطق نتیجه:</b> {html.escape(reason)}\n"
+        "⏱️ محدودیت شلیک: هر کاربر هر ۵ دقیقه یک‌بار\n"
         "<i>تمام امتیازها مجازی و مختص همین گروه هستند؛ انتخاب‌ها تصادفی‌اند.</i>"
     )
     _send(bot, chat_id, result)
@@ -1169,7 +1169,7 @@ def _quick_bang_history_text(chat_id, user_id=None):
         for player in details.get("participants", []):
             if user_id is None or str(player.get("user_id")) == str(user_id):
                 lines.append(f"  └ {html.escape(str(player.get('name', 'بازیکن')))}: {int(player.get('before', 0))} ← {int(player.get('after', 0))}")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _quick_bang_leaderboard_text(chat_id):
@@ -1184,7 +1184,7 @@ def _quick_bang_leaderboard_text(chat_id):
         medal = "🥇" if index == 1 else "🥈" if index == 2 else "🥉" if index == 3 else f"{index}."
         lines.append(f"{medal} <b>{html.escape(row['display_name'])}</b> — {int(row['score']):+d} امتیاز")
     lines += ["", "<i>رتبه‌بندی فقط بر اساس امتیازهای مجازی همین گروه است.</i>"]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def handle_message(bot, message):
