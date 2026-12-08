@@ -260,7 +260,8 @@ def handle_private_font_message(bot, message):
 
 
 # Content moderation is applied to group messages before command handling.
-_DUPLICATES = {}\n_SLOWMODE = {}
+_DUPLICATES = {}
+_SLOWMODE = {}
 _MOD_NOTICE = {}
 _FLOOD = {}
 _COMMAND_FLOOD = {}
