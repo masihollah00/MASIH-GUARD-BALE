@@ -1329,6 +1329,61 @@ def _quick_bang_player_record(chat_id, user_id):
             "best_win_streak": best_win_streak, "badges": badges}
 
 
+def _quick_bang_hall_text(chat_id):
+    with _db() as con:
+        rows = con.execute("""SELECT created_at,details_json FROM mg_bang_quick_events
+            WHERE chat_id=? ORDER BY event_id ASC""", (str(chat_id),)).fetchall()
+    players = {}
+    for row in rows:
+        try:
+            details = json.loads(row["details_json"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        for item in details.get("participants", []):
+            uid = str(item.get("user_id") or "")
+            if not uid:
+                continue
+            player = players.setdefault(uid, {
+                "name": str(item.get("name") or "بازیکن"), "played": 0,
+                "wins": 0, "losses": 0, "total": 0, "streak": 0,
+                "best_streak": 0, "last_seen": 0,
+            })
+            delta = int(item.get("delta", 0))
+            player["name"] = str(item.get("name") or player["name"])
+            player["played"] += 1
+            player["wins"] += int(delta > 0)
+            player["losses"] += int(delta < 0)
+            player["total"] += delta
+            player["streak"] = player["streak"] + 1 if delta > 0 else 0
+            player["best_streak"] = max(player["best_streak"], player["streak"])
+            player["last_seen"] = float(row["created_at"])
+    if not players:
+        return "🏛️ <b>تالار افتخارات BANG</b>\\n━━━━━━━━━━━━━━━━━━━━\\nهنوز رکوردی برای این گروه ثبت نشده است."
+    def badge_count(p):
+        return (int(p["played"] > 0) + int(p["played"] >= 10) +
+                int(p["played"] >= 25) + int(p["wins"] >= 5) +
+                int(p["best_streak"] >= 3) + int(p["total"] > 0))
+    ranked = sorted(players.values(), key=lambda p: (
+        badge_count(p), p["wins"], p["best_streak"], p["total"], p["played"]
+    ), reverse=True)[:10]
+    lines = ["🏛️ <b>تالار افتخارات BANG</b>",
+             "━━━━━━━━━━━━━━━━━━━━",
+             "رتبه‌بندی بر پایه نشان‌های فعال، بردها و رکورد پیاپی",
+             "━━━━━━━━━━━━━━━━━━━━"]
+    medals = ("🥇", "🥈", "🥉")
+    for index, player in enumerate(ranked, 1):
+        icon = medals[index - 1] if index <= 3 else f"{index}."
+        lines.append(
+            f"{icon} <b>{html.escape(player['name'])}</b> — "
+            f"نشان: {badge_count(player)} | برد: {player['wins']} | "
+            f"حضور: {player['played']} | تراز: {player['total']:+d} | "
+            f"بهترین زنجیره: {player['best_streak']}"
+        )
+    lines.append("━━━━━━━━━━━━━━━━━━━━")
+    lines.append("امتیازها و رتبه‌ها صرفاً مجازی و مختص همین گروه‌اند.")
+    return "\\n".join(lines)
+
+
 def _quick_bang_achievement_text(chat_id, user_id):
     record = _quick_bang_player_record(chat_id, user_id)
     lines = ["🏅 <b>افتخارات و رکوردهای BANG</b>",
@@ -1368,7 +1423,7 @@ def handle_message(bot, message):
             _send(bot, chat.get("id"), "در این گروه تورنمنت فعالی وجود ندارد.")
         return True
     if text in {"راهنمای بنگ", "راهنما بنگ"}:
-        _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\n۱) برای شلیک سریع فقط «بنگ» بنویس.\n۲) اگر روی پیام یک نفر ریپلای کنی، دوئل فقط بین شما دو نفر انجام می‌شود.\n۳) بدون ریپلای، چهار عضو تصادفی گروه انتخاب می‌شوند؛ دو نفر ۲ امتیاز از دست می‌دهند و دو نفر ۲ امتیاز می‌گیرند.\n۴) هر کاربر هر ۵ دقیقه فقط یک شلیک دارد.\n۵) برای حالت قدیمی اتاقی، «شروع بنگ» را بفرست؛ آن حالت حداقل ۳ بازیکن می‌خواهد.\n۶) «رتبه روزانه بنگ»، «رتبه هفتگی بنگ» و «رتبه ماهانه بنگ» جدول دوره‌ای را نشان می‌دهند.\n۷) «آمار شلیک من» پرونده آماری و پنج رویداد اخیرت را نمایش می‌دهد.\n۸) «تاریخچه بنگ من» و «تاریخچه بنگ گروه» سوابق را نشان می‌دهند.\n۹) «افتخارات شلیک من» نشان‌ها، بردهای پیاپی و بهترین رکوردت را نمایش می‌دهد.\n\nامتیازها کاملاً مجازی و مخصوص همان گروه‌اند؛ شلیک‌ها بدون دکمه و بدون بازکردن پنل اجرا می‌شوند.")
+        _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\n۱) برای شلیک سریع فقط «بنگ» بنویس.\n۲) اگر روی پیام یک نفر ریپلای کنی، دوئل فقط بین شما دو نفر انجام می‌شود.\n۳) بدون ریپلای، چهار عضو تصادفی گروه انتخاب می‌شوند؛ دو نفر ۲ امتیاز از دست می‌دهند و دو نفر ۲ امتیاز می‌گیرند.\n۴) هر کاربر هر ۵ دقیقه فقط یک شلیک دارد.\n۵) برای حالت قدیمی اتاقی، «شروع بنگ» را بفرست؛ آن حالت حداقل ۳ بازیکن می‌خواهد.\n۶) «رتبه روزانه بنگ»، «رتبه هفتگی بنگ» و «رتبه ماهانه بنگ» جدول دوره‌ای را نشان می‌دهند.\n۷) «آمار شلیک من» پرونده آماری و پنج رویداد اخیرت را نمایش می‌دهد.\n۸) «تاریخچه بنگ من» و «تاریخچه بنگ گروه» سوابق را نشان می‌دهند.\n۹) «افتخارات شلیک من» نشان‌ها، بردهای پیاپی و بهترین رکوردت را نمایش می‌دهد.\\n۱۰) «تالار افتخارات بنگ» برترین بازیکنان همین گروه را نمایش می‌دهد.\n\nامتیازها کاملاً مجازی و مخصوص همان گروه‌اند؛ شلیک‌ها بدون دکمه و بدون بازکردن پنل اجرا می‌شوند.")
         return True
     if text in {"لیگ بنگ", "فصل بنگ", "رتبه فصل بنگ"}:
         _send(bot, chat.get("id"), _season_leaderboard_text())
@@ -1399,6 +1454,9 @@ def handle_message(bot, message):
         return True
     if text in {"افتخارات شلیک من", "نشان‌های بنگ من", "رکورد شلیک من"}:
         _send(bot, chat.get("id"), _quick_bang_achievement_text(chat.get("id"), (message.get("from") or {}).get("id")))
+        return True
+    if text in {"تالار افتخارات بنگ", "رتبه افتخارات بنگ", "قهرمانان بنگ"}:
+        _send(bot, chat.get("id"), _quick_bang_hall_text(chat.get("id")))
         return True
     if text in {"تاریخچه شلیک بنگ", "تاریخچه بنگ گروه"}:
         _send(bot, chat.get("id"), _quick_bang_history_text(chat.get("id")))
