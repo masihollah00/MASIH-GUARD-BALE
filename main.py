@@ -1132,11 +1132,21 @@ def handle_panel_callback(bot, callback):
     history = list(session.get("history") or [])
     section = data.split(":", 1)[1]
     filter_action = None
+    filter_confirmation = False
     if section.startswith("toggle_filter:"):
         filter_action = ("toggle", section.split(":", 1)[1])
         section = "moderation"
     elif section.startswith("filters_all:"):
         filter_action = ("all", section.split(":", 1)[1])
+        section = "moderation"
+    elif section == "confirm_filter":
+        pending = session.get("pending_filter_action") if session else None
+        if isinstance(pending, (list, tuple)) and len(pending) == 2:
+            filter_action = (str(pending[0]), str(pending[1]))
+            filter_confirmation = True
+        section = "moderation"
+    elif section == "cancel_filter":
+        _save_panel_session(chat_id, message_id, pending_filter_action=None)
         section = "moderation"
 
     # Back pops one page from this chat's persisted navigation history.
@@ -1305,7 +1315,35 @@ def handle_panel_callback(bot, callback):
             from moderation_rules import RULES, enabled_flags
             settings = get_group_settings(chat_id)
             flags = enabled_flags(settings)
-            if filter_action:
+            if filter_action and not filter_confirmation:
+                action, key = filter_action
+                valid = (action == "toggle" and key in RULES) or (action == "all" and key in ("on", "off"))
+                if not valid:
+                    show("درخواست تغییر فیلتر معتبر نیست.")
+                    return True
+                _save_panel_session(chat_id, message_id, pending_filter_action=[action, key])
+                if action == "toggle":
+                    label = RULES[key]["label"]
+                    current = bool(flags.get(key, True))
+                    next_state = not current
+                    action_text = "خاموش" if current else "روشن"
+                    detail = f"فیلتر «{html.escape(label)}» {action_text} شود؟"
+                else:
+                    action_text = "خاموش" if key == "off" else "روشن"
+                    detail = f"تمام {len(RULES)} محافظ گروه {action_text} شوند؟"
+                show(
+                    "<b>⚠️ تأیید تغییر امنیتی</b>\\n"
+                    + detail
+                    + "\\nاین تغییر فقط روی همین گروه اعمال می‌شود.\\n"
+                    "برای اجرا، تأیید را انتخاب کن.",
+                    {"inline_keyboard": [
+                        [{"text": "✅ بله، تأیید تغییر", "callback_data": "mg:confirm_filter"}],
+                        [{"text": "لغو عملیات", "callback_data": "mg:cancel_filter"}],
+                    ]},
+                    "HTML",
+                )
+                return True
+            if filter_action and filter_confirmation:
                 action, key = filter_action
                 if action == "toggle" and key in RULES:
                     flags[key] = not flags.get(key, True)
@@ -1315,8 +1353,9 @@ def handle_panel_callback(bot, callback):
                     show("درخواست تغییر فیلتر معتبر نیست.")
                     return True
                 previous_flags = dict(settings.get("moderation_filters") or {})
-                previous_value = bool(previous_flags.get(key, True)) if action == "toggle" else None
+                previous_value = bool(flags.get(key, True)) if action == "toggle" else None
                 settings["moderation_filters"] = dict(flags)
+                _save_panel_session(chat_id, message_id, pending_filter_action=None)
                 set_group_settings(chat_id, settings)
                 if action == "toggle" and previous_value != bool(flags.get(key, True)):
                     log_action(uid, "group_setting_changed",
