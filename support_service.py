@@ -4,7 +4,7 @@ import logging
 import sqlite3
 from datetime import datetime, timezone
 
-from config import DB_PATH, OWNER_ID, OWNER_USERNAME
+from config import DB_PATH, OWNER_ID, OWNER_USERNAME, SUPPORT_USERNAME, SUPPORT_PROFILE_URL
 from database import grant_access, grant_group_access
 
 log = logging.getLogger("masih-guard-support")
@@ -82,6 +82,7 @@ def support_panel():
         [{"text": "🧰 گزارش مشکل", "callback_data": "sp:new:bug"},
          {"text": "💬 موضوع دیگر", "callback_data": "sp:new:other"}],
         [{"text": "📨 پیگیری درخواست‌های من", "callback_data": "sp:mine"}],
+        [{"text": "👨‍💻 ارتباط مستقیم با پشتیبانی", "url": SUPPORT_PROFILE_URL}],
         [{"text": "↩️ بازگشت", "callback_data": "mg:back"}],
     ]}
     return body, keyboard
