@@ -173,6 +173,27 @@ class BangEngineTests(unittest.TestCase):
             self.bot, dict(self.msg, text="گزارش روزانه بنگ")))
         self.assertIn("گزارش روزانه BANG", self.bot.sent[-1][1])
 
+    def test_weekly_report_aggregates_group_events_and_daily_counts(self):
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({"chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"}})
+        with patch.object(bang_engine.random, "sample", return_value=[
+            ("10", "بازیکن10"), ("11", "بازیکن11"),
+            ("12", "بازیکن12"), ("13", "بازیکن13")]):
+            bang_engine.handle_message(self.bot, self.msg)
+        report = bang_engine._quick_bang_weekly_report_text(-123)
+        self.assertIn("گزارش هفتگی BANG", report)
+        self.assertIn("مجموع رویدادها: <b>1</b>", report)
+        self.assertIn("بازیکنان فعال یکتا: <b>4</b>", report)
+        self.assertIn("امتیازهای کسب‌شده: <b>4</b>", report)
+        self.assertIn("امتیازهای ازدست‌رفته: <b>4</b>", report)
+        self.assertIn("توزیع رویدادها در روزهای هفته", report)
+        self.assertIn("در این هفته هنوز رویدادی ثبت نشده است",
+                      bang_engine._quick_bang_weekly_report_text(-999))
+        self.assertTrue(bang_engine.handle_message(
+            self.bot, dict(self.msg, text="گزارش هفتگی بنگ")))
+        self.assertIn("گزارش هفتگی BANG", self.bot.sent[-1][1])
+
     def test_quick_bang_period_leaderboards_and_personal_stats(self):
         for uid in (10, 11, 12, 13):
             bang_engine.observe_group_user({"chat": self.msg["chat"],
