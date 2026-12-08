@@ -434,7 +434,14 @@ def moderate_group_content(bot, message):
         except Exception:
             _LOGGER.exception("VIP custom phrase filter unavailable")
     if reason is None:
-        reason = detect_violation(message, flags, settings.get("moderation_allowed_domains", []), settings.get("moderation_ad_terms", []))
+        ad_exempt_users = {str(item) for item in settings.get("moderation_ad_exempt_users", [])}
+        if sender.get("id") is not None and str(sender.get("id")) in ad_exempt_users:
+            flags = dict(flags)
+            flags["ads"] = False
+            custom_ad_terms = []
+        else:
+            custom_ad_terms = settings.get("moderation_ad_terms", [])
+        reason = detect_violation(message, flags, settings.get("moderation_allowed_domains", []), custom_ad_terms)
     if is_admin and reason != "profanity":
         return False
 
