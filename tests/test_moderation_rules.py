@@ -1,7 +1,7 @@
 import unittest
 
 from moderation_rules import DEFAULTS, RULES, detect_violation, enabled_flags
-from group_controls import _parse_filter_command
+from group_controls import _parse_filter_command, _parse_flood_command
 
 
 class ModerationRuleTests(unittest.TestCase):
@@ -57,6 +57,14 @@ class ModerationRuleTests(unittest.TestCase):
         flags = enabled_flags({"moderation_filters": {"adult": False}})
         self.assertFalse(flags["adult"])
         self.assertEqual(detect_violation(self.message("محتوای پورن"), flags), None)
+
+    def test_anti_flood_command_parser_and_bounds(self):
+        self.assertEqual(_parse_flood_command("وضعیت ضدفلود"), ("status", None, None))
+        self.assertEqual(_parse_flood_command("تنظیم ضدفلود ۵ ۱۰"), ("set", 5, 10))
+        self.assertEqual(_parse_flood_command("تنظیم ضدفلود 12 پیام 20 ثانیه"), ("set", 12, 20))
+        self.assertEqual(_parse_flood_command("بازنشانی ضدفلود"), ("set", 8, 6))
+        self.assertEqual(_parse_flood_command("تنظیم ضدفلود ۲ ۴"), ("invalid", 2, 4))
+        self.assertIsNone(_parse_flood_command("متن عادی گروه"))
 
     def test_persian_admin_commands_parse(self):
         self.assertEqual(_parse_filter_command("قفل لینک"), ("on", "link"))
