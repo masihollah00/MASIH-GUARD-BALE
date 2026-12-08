@@ -109,12 +109,17 @@ class PanelNavigationTests(unittest.TestCase):
              patch("main.is_group_admin", return_value=True), \
              patch("main._panel_group_subscription_active", return_value=True), \
              patch("main.get_group_settings", return_value=settings), \
-             patch("main.set_group_settings") as save_settings:
+             patch("main.set_group_settings") as save_settings, \
+             patch("main.log_action") as audit:
             handled = main.handle_panel_callback(bot, callback)
 
         self.assertTrue(handled)
         self.assertFalse(settings["moderation_filters"]["link"])
         save_settings.assert_called_once()
+        audit.assert_called_once()
+        self.assertEqual(audit.call_args.args[1], "group_setting_changed")
+        self.assertIn("key=moderation_filters.link", audit.call_args.args[2])
+        self.assertIn("old=1; new=0", audit.call_args.args[2])
         self.assertEqual(len(bot.edits), 1)
         markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
         self.assertTrue(any(row[0]["callback_data"] == "mg:toggle_filter:link" and row[0]["text"].startswith("⚪") for row in markup))
