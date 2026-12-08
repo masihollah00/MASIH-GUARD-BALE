@@ -80,6 +80,20 @@ def init_bang_db():
             award_key TEXT NOT NULL, awarded_at REAL NOT NULL,
             PRIMARY KEY(season_type,season_key))""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_bang_clan_seasons_rank ON mg_bang_clan_seasons(season_type,season_key,points DESC,wins DESC,xp DESC)")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_quick_players(
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL, display_name TEXT NOT NULL,
+            last_seen REAL NOT NULL, PRIMARY KEY(chat_id,user_id))""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_bang_quick_players_seen ON mg_bang_quick_players(chat_id,last_seen DESC)")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_quick_scores(
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL, display_name TEXT NOT NULL,
+            score INTEGER NOT NULL DEFAULT 0, updated_at REAL NOT NULL,
+            PRIMARY KEY(chat_id,user_id))""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_quick_cooldowns(
+            user_id TEXT PRIMARY KEY, last_shot REAL NOT NULL, chat_id TEXT NOT NULL)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_quick_events(
+            event_id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
+            shooter_id TEXT NOT NULL, mode TEXT NOT NULL, losers_json TEXT NOT NULL,
+            winners_json TEXT NOT NULL, reason TEXT NOT NULL, created_at REAL NOT NULL)""")
 
 
 def _save(room):
@@ -979,12 +993,148 @@ def _transfer_bang_xp(bot, message, text):
     return True
 
 
+
+QUICK_BANG_COOLDOWN = 300
+QUICK_BANG_POINTS = 2
+
+
+def observe_group_user(message):
+    """Remember users who have spoken in each group for random quick-BANG rounds."""
+    chat = message.get("chat") or {}
+    sender = message.get("from") or message.get("from_user") or {}
+    if chat.get("type") not in ("group", "supergroup") or not chat.get("id"):
+        return False
+    if not sender.get("id") or sender.get("is_bot"):
+        return False
+    name = str(sender.get("first_name") or sender.get("username") or "بازیکن")[:48]
+    with _db() as con:
+        con.execute("""INSERT INTO mg_bang_quick_players(chat_id,user_id,display_name,last_seen)
+            VALUES(?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+            display_name=excluded.display_name,last_seen=excluded.last_seen""",
+            (str(chat["id"]), str(sender["id"]), name, time.time()))
+    return True
+
+
+def _quick_bang(bot, message):
+    """Instant text-only group shot; score changes are virtual and group-scoped."""
+    chat = message.get("chat") or {}
+    sender = message.get("from") or message.get("from_user") or {}
+    chat_id = str(chat.get("id") or "")
+    shooter_id = str(sender.get("id") or "")
+    shooter_name = str(sender.get("first_name") or sender.get("username") or "بازیکن")[:48]
+    reply = message.get("reply_to_message") or message.get("reply_to") or {}
+    target_sender = reply.get("from") or reply.get("from_user") or reply.get("sender") or {}
+    target_id = str(target_sender.get("id") or "")
+    target_name = str(target_sender.get("first_name") or target_sender.get("username") or "بازیکن")[:48]
+    now = time.time()
+    error = ""
+    mode = "random_four"
+    losers = []
+    winners = []
+    score_rows = []
+
+    with _db() as con:
+        con.execute("BEGIN IMMEDIATE")
+        cooldown = con.execute("SELECT last_shot FROM mg_bang_quick_cooldowns WHERE user_id=?",
+                               (shooter_id,)).fetchone()
+        if cooldown and now - float(cooldown["last_shot"]) < QUICK_BANG_COOLDOWN:
+            remaining = max(1, int(QUICK_BANG_COOLDOWN - (now - float(cooldown["last_shot"])) + 0.999))
+            error = f"⏳ هنوز زمان شلیک بعدی نرسیده؛ {remaining} ثانیه دیگر دوباره امتحان کن."
+        else:
+            con.execute("""INSERT INTO mg_bang_quick_players(chat_id,user_id,display_name,last_seen)
+                VALUES(?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                display_name=excluded.display_name,last_seen=excluded.last_seen""",
+                (chat_id, shooter_id, shooter_name, now))
+            if target_id:
+                if target_id == shooter_id or target_sender.get("is_bot"):
+                    error = "⚠️ برای دوئل، باید به پیام یک عضو دیگر پاسخ بدهی."
+                else:
+                    mode = "reply_duel"
+                    con.execute("""INSERT INTO mg_bang_quick_players(chat_id,user_id,display_name,last_seen)
+                        VALUES(?,?,?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                        display_name=excluded.display_name,last_seen=excluded.last_seen""",
+                        (chat_id, target_id, target_name, now))
+                    pair = [(shooter_id, shooter_name), (target_id, target_name)]
+                    loser = random.choice(pair)
+                    winner = pair[1] if loser == pair[0] else pair[0]
+                    losers, winners = [loser], [winner]
+            else:
+                rows = con.execute("""SELECT user_id,display_name FROM mg_bang_quick_players
+                    WHERE chat_id=? AND last_seen>=? ORDER BY last_seen DESC""",
+                    (chat_id, now - 30 * 86400)).fetchall()
+                participants = [(str(row["user_id"]), str(row["display_name"])) for row in rows]
+                if len(participants) < 4:
+                    error = "⚠️ برای شلیک آزاد، حداقل ۴ عضو باید قبلاً در این گروه پیام داده باشند؛ هنوز بازیکن کافی ثبت نشده است."
+                else:
+                    selected = random.sample(participants, 4)
+                    losers, winners = selected[:2], selected[2:]
+
+            if not error:
+                con.execute("""INSERT INTO mg_bang_quick_cooldowns(user_id,last_shot,chat_id)
+                    VALUES(?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+                    last_shot=excluded.last_shot,chat_id=excluded.chat_id""",
+                    (shooter_id, now, chat_id))
+                for user_id, display_name in losers:
+                    con.execute("""INSERT INTO mg_bang_quick_scores(chat_id,user_id,display_name,score,updated_at)
+                        VALUES(?,?,?,-?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                        display_name=excluded.display_name,score=score-?,updated_at=excluded.updated_at""",
+                        (chat_id, user_id, display_name, QUICK_BANG_POINTS, now, QUICK_BANG_POINTS))
+                for user_id, display_name in winners:
+                    con.execute("""INSERT INTO mg_bang_quick_scores(chat_id,user_id,display_name,score,updated_at)
+                        VALUES(?,?,?, ?,?) ON CONFLICT(chat_id,user_id) DO UPDATE SET
+                        display_name=excluded.display_name,score=score+?,updated_at=excluded.updated_at""",
+                        (chat_id, user_id, display_name, QUICK_BANG_POINTS, now, QUICK_BANG_POINTS))
+                for user_id, _ in losers + winners:
+                    row = con.execute("""SELECT score FROM mg_bang_quick_scores
+                        WHERE chat_id=? AND user_id=?""", (chat_id, user_id)).fetchone()
+                    score_rows.append((user_id, int(row["score"])))
+                reason = "دوئل ریپلای" if mode == "reply_duel" else "برخورد تصادفی ترکش در شلیک آزاد"
+                con.execute("""INSERT INTO mg_bang_quick_events
+                    (chat_id,shooter_id,mode,losers_json,winners_json,reason,created_at)
+                    VALUES(?,?,?,?,?,?,?)""",
+                    (chat_id, shooter_id, mode,
+                     json.dumps(losers, ensure_ascii=False),
+                     json.dumps(winners, ensure_ascii=False), reason, now))
+
+    if error:
+        _send(bot, chat_id, error)
+        return True
+
+    def format_players(items, sign):
+        return "\n".join(
+            f"{'➖' if sign < 0 else '➕'} <b>{html.escape(name)}</b> — "
+            f"{sign * QUICK_BANG_POINTS:+d} امتیاز"
+            for _, name in items
+        )
+
+    if mode == "reply_duel":
+        description = "🎯 <b>دوئل ریپلای</b>\n"
+    else:
+        description = "💥 <b>شلیک آزاد؛ ترکش به ۴ عضو تصادفی رسید</b>\n"
+    result = (
+        "💠 <b>MASIH BANG | نتیجه شلیک مجازی</b>\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"🔹 شلیک‌کننده: <b>{html.escape(shooter_name)}</b>\n"
+        f"{description}"
+        f"{format_players(losers, -1)}\n"
+        f"{format_players(winners, 1)}\n"
+        "━━━━━━━━━━━━━━━━━━━━\n"
+        f"📝 دلیل تغییر امتیاز: {'نتیجه دوئل بین شلیک‌کننده و فرد ریپلای‌شده' if mode == 'reply_duel' else 'برخورد تصادفی ترکش در شلیک آزاد'}\n"
+        "⏱️ محدودیت شلیک: هر کاربر هر ۵ دقیقه یک‌بار\n"
+        "<i>امتیازها کاملاً مجازی‌اند و فقط در همین گروه ثبت می‌شوند.</i>"
+    )
+    _send(bot, chat_id, result)
+    return True
+
+
 def handle_message(bot, message):
     chat = message.get("chat") or {}
     text = (message.get("text") or "").strip().casefold()
     if chat.get("type") not in ("group", "supergroup"):
         return False
-    if text in {"بنگ", "شروع بنگ", "bang", "/bang"} or text.startswith("/bang@"):
+    if text in {"بنگ", "bang", "/bang"} or text.startswith("/bang@"):
+        return _quick_bang(bot, message)
+    if text in {"شروع بنگ", "ساخت اتاق بنگ"}:
         return create_room(bot, message)
     if text.startswith("انتقال بنگ "):
         return _transfer_bang_xp(bot, message, text)
