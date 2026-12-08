@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import database
 from admin_center_service import (
-    _backup, _restore, _audit_text, _groups_text, _bot_permissions_text,
+    _backup, _restore, _audit_text, _settings_history_text, _groups_text, _bot_permissions_text,
     handle_admin_center_message,
 )
 
@@ -148,6 +148,28 @@ class AdminCenterTests(unittest.TestCase):
         }
         self.assertTrue(handle_admin_center_message(self.bot, message))
         self.assertIn("مدیر تأییدشده", self.bot.sent[-1][1])
+
+    def test_settings_history_is_scoped_to_the_current_group(self):
+        database.log_action(7, "group_setting_changed",
+                            "chat_id=-100; key=welcome_enabled; old=1; new=0")
+        database.log_action(8, "group_setting_changed",
+                            "chat_id=-200; key=weekly_challenge_enabled; old=1; new=0")
+        report = _settings_history_text("-100")
+        self.assertIn("خوشامدگویی", report)
+        self.assertIn("روشن ← خاموش", report)
+        self.assertIn("<code>7</code>", report)
+        self.assertNotIn("<code>8</code>", report)
+
+    @patch("admin_center_service.is_group_admin", return_value=True)
+    def test_group_admin_can_open_settings_history(self, _admin):
+        database.log_action(7, "group_setting_changed",
+                            "chat_id=-100; key=welcome_enabled; old=1; new=0")
+        message = {
+            "chat": {"id": -100, "type": "supergroup", "title": "Test"},
+            "from": {"id": 7}, "text": "تاریخچه تنظیمات گروه",
+        }
+        self.assertTrue(handle_admin_center_message(self.bot, message))
+        self.assertIn("تاریخچه تغییرات تنظیمات گروه", self.bot.sent[-1][1])
 
     @patch("admin_center_service.OWNER_USERNAME", "masih_hack")
     def test_owner_can_open_multi_group_center(self):
