@@ -1187,6 +1187,98 @@ def _quick_bang_leaderboard_text(chat_id):
     return "\n".join(lines)
 
 
+def _quick_bang_period_start(period, now=None):
+    now = time.time() if now is None else float(now)
+    local = time.localtime(now)
+    if period == "daily":
+        parts = (local.tm_year, local.tm_mon, local.tm_mday, 0, 0, 0, 0, 0, -1)
+    elif period == "weekly":
+        midnight = time.mktime((local.tm_year, local.tm_mon, local.tm_mday, 0, 0, 0, 0, 0, -1))
+        monday = midnight - (local.tm_wday * 86400)
+        return monday
+    elif period == "monthly":
+        parts = (local.tm_year, local.tm_mon, 1, 0, 0, 0, 0, 0, -1)
+    else:
+        raise ValueError("unsupported BANG period")
+    return time.mktime(parts)
+
+
+def _quick_bang_period_leaderboard_text(chat_id, period):
+    labels = {"daily": "روزانه", "weekly": "هفتگی", "monthly": "ماهانه"}
+    start = _quick_bang_period_start(period)
+    with _db() as con:
+        rows = con.execute("""SELECT details_json FROM mg_bang_quick_events
+            WHERE chat_id=? AND created_at>=? ORDER BY event_id DESC""",
+            (str(chat_id), start)).fetchall()
+    totals = {}
+    for row in rows:
+        try:
+            details = json.loads(row["details_json"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        for player in details.get("participants", []):
+            uid = str(player.get("user_id", ""))
+            if not uid:
+                continue
+            item = totals.setdefault(uid, {"name": str(player.get("name", "بازیکن")),
+                                           "score": 0, "wins": 0, "losses": 0})
+            item["name"] = str(player.get("name", item["name"]))
+            delta = int(player.get("delta", 0))
+            item["score"] += delta
+            item["wins"] += int(delta > 0)
+            item["losses"] += int(delta < 0)
+    ranked = sorted(totals.values(), key=lambda item: (-item["score"], -item["wins"], item["name"]))[:10]
+    lines = [f"🏆 <b>رتبه‌بندی {labels[period]} BANG | این گروه</b>",
+             "━━━━━━━━━━━━━━━━━━━━"]
+    if not ranked:
+        lines.append("در این بازه هنوز شلیکی ثبت نشده است.")
+    for index, item in enumerate(ranked, 1):
+        medal = "🥇" if index == 1 else "🥈" if index == 2 else "🥉" if index == 3 else f"{index}."
+        lines.append(f"{medal} <b>{html.escape(item['name'])}</b> — {item['score']:+d} امتیاز")
+        lines.append(f"   <text>برد: {item['wins']} | باخت: {item['losses']}</text>")
+    lines += ["", "<i>امتیازها از رویدادهای ثبت‌شده در همین بازه محاسبه شده‌اند.</i>"]
+    return "\\n".join(lines)
+
+
+def _quick_bang_player_stats_text(chat_id, user_id):
+    with _db() as con:
+        rows = con.execute("""SELECT mode,created_at,details_json FROM mg_bang_quick_events
+            WHERE chat_id=? ORDER BY event_id DESC""", (str(chat_id),)).fetchall()
+    played = wins = losses = total = 0
+    name = "بازیکن"
+    latest = []
+    for row in rows:
+        try:
+            details = json.loads(row["details_json"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        for player in details.get("participants", []):
+            if str(player.get("user_id")) != str(user_id):
+                continue
+            played += 1
+            name = str(player.get("name", name))
+            delta = int(player.get("delta", 0))
+            total += delta
+            wins += int(delta > 0)
+            losses += int(delta < 0)
+            if len(latest) < 5:
+                latest.append((row["mode"], delta, float(row["created_at"])))
+    rate = (wins / played * 100) if played else 0
+    lines = ["📊 <b>پرونده آماری BANG</b>", "━━━━━━━━━━━━━━━━━━━━",
+             f"👤 بازیکن: <b>{html.escape(name)}</b>",
+             f"🎮 تعداد حضور: <b>{played}</b>",
+             f"🟢 برد: <b>{wins}</b> | 🔴 باخت: <b>{losses}</b>",
+             f"📈 مجموع تغییر امتیاز: <b>{total:+d}</b>",
+             f"🎯 نرخ برد: <b>{rate:.1f}%</b>",
+             "━━━━━━━━━━━━━━━━━━━━", "🕘 <b>پنج رویداد اخیر</b>"]
+    if not latest:
+        lines.append("هنوز در شلیک سریعی شرکت نکرده‌ای.")
+    for mode, delta, stamp in latest:
+        label = "دوئل" if mode == "reply_duel" else "شلیک آزاد"
+        lines.append(f"• {label} | {delta:+d} امتیاز | {time.strftime('%m/%d %H:%M', time.localtime(stamp))}")
+    return "\\n".join(lines)
+
+
 def handle_message(bot, message):
     chat = message.get("chat") or {}
     text = (message.get("text") or "").strip().casefold()
@@ -1224,6 +1316,18 @@ def handle_message(bot, message):
         return True
     if text in {"رتبه سریع بنگ", "جدول امتیاز بنگ", "رتبه شلیک بنگ"}:
         _send(bot, chat.get("id"), _quick_bang_leaderboard_text(chat.get("id")))
+        return True
+    if text in {"رتبه روزانه بنگ", "جدول روزانه بنگ"}:
+        _send(bot, chat.get("id"), _quick_bang_period_leaderboard_text(chat.get("id"), "daily"))
+        return True
+    if text in {"رتبه هفتگی بنگ", "جدول هفتگی بنگ"}:
+        _send(bot, chat.get("id"), _quick_bang_period_leaderboard_text(chat.get("id"), "weekly"))
+        return True
+    if text in {"رتبه ماهانه بنگ", "جدول ماهانه بنگ"}:
+        _send(bot, chat.get("id"), _quick_bang_period_leaderboard_text(chat.get("id"), "monthly"))
+        return True
+    if text in {"آمار شلیک من", "پروفایل شلیک من"}:
+        _send(bot, chat.get("id"), _quick_bang_player_stats_text(chat.get("id"), (message.get("from") or {}).get("id")))
         return True
     if text in {"تاریخچه شلیک بنگ", "تاریخچه بنگ گروه"}:
         _send(bot, chat.get("id"), _quick_bang_history_text(chat.get("id")))
