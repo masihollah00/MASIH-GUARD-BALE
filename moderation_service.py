@@ -426,18 +426,19 @@ def moderate_group_content(bot, message):
         reason = None
 
     media_locks = settings.get("moderation_media_locks") or {}
-    if reason is None and isinstance(media_locks, dict):
-        media_kind = None
-        if message.get("photo"): media_kind = "photo"
-        elif message.get("video"): media_kind = "video"
-        elif message.get("document") or message.get("audio"): media_kind = "file"
-        elif message.get("sticker"): media_kind = "sticker"
-
-        elif message.get("animation"): media_kind = "gif"
-        elif message.get("contact"): media_kind = "contact"
-        elif message.get("location") or message.get("venue"): media_kind = "location"
-        elif message.get("forward_origin") or message.get("forward_from") or message.get("forward_from_chat") or message.get("is_forwarded"): media_kind = "forward"
-        if media_kind and media_locks.get(media_kind):
+    if reason is None and not is_admin and isinstance(media_locks, dict):
+        media_candidates = []
+        if message.get("photo"): media_candidates.append("photo")
+        if message.get("video"): media_candidates.append("video")
+        if message.get("document") or message.get("audio"): media_candidates.append("file")
+        if message.get("sticker"): media_candidates.append("sticker")
+        if message.get("animation"): media_candidates.append("gif")
+        if message.get("contact"): media_candidates.append("contact")
+        if message.get("location") or message.get("venue"): media_candidates.append("location")
+        if message.get("forward_origin") or message.get("forward_from") or message.get("forward_from_chat") or message.get("is_forwarded"):
+            media_candidates.append("forward")
+        media_kind = next((kind for kind in media_candidates if media_locks.get(kind)), None)
+        if media_kind:
             reason = f"media_lock:{media_kind}"
 
     raw_text = (message.get("text") or message.get("caption") or "").strip()
