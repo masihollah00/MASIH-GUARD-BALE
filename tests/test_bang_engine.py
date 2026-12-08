@@ -279,6 +279,23 @@ class BangEngineTests(unittest.TestCase):
         self.assertIn("باخت: 1", game_hub_service.profile_text("11"))
         self.assertIn("BANG", game_hub_service.leaderboard_text(game="bang"))
 
+    def test_monthly_league_ranks_completed_matches(self):
+        bang_engine.create_room(self.bot, self.msg)
+        room = bang_engine._active(-123)
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{room['room_id']}", 11))
+        bang_engine._finish(bang_engine._get(room["room_id"]), "10")
+        league = bang_engine._season_leaderboard_text()
+        self.assertIn("لیگ ماهانه BANG", league)
+        self.assertIn("میزبان", league)
+        self.assertIn("۳ امتیاز", league)
+
+    def test_clan_leaderboard_uses_member_wins_not_only_size(self):
+        bang_engine._create_clan("10", "قهرمانان")
+        with bang_engine._db() as con:
+            clan_id = con.execute("SELECT clan_id FROM mg_bang_clans WHERE name='قهرمانان'").fetchone()["clan_id"]
+        bang_engine._profile("10", "میزبان", played=4, wins=3, xp=400)
+        self.assertIn("3 برد تیمی", bang_engine._clan_text("10"))
+
     def test_bang_guide_and_leaderboard_commands(self):
         guide = dict(self.msg, text="راهنمای بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, guide))
