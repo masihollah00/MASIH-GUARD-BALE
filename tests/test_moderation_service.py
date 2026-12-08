@@ -258,7 +258,7 @@ class ModerationTests(unittest.TestCase):
 
     def test_auto_moderation_settings_are_admin_only(self):
         message = self.msg(54, 540, "وضعیت اخطار خودکار")
-        with patch("moderation_service._admin", return_value=False):
+        with patch("moderation_service._admin", return_value=False), patch("moderation_service.resolve_custom_alias", return_value=None), patch("moderation_service._group_trial", return_value=True):
             self.assertTrue(moderation_service.handle_group_message(self.bot, message))
         self.assertIn("فقط برای مدیران", self.bot.sent[-1][1])
 
