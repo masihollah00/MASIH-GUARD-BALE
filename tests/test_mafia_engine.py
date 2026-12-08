@@ -148,14 +148,14 @@ class MafiaTests(unittest.TestCase):
 
     def test_night_elimination_advances_to_day(self):
         bot=FakeBot()
-        room={"room_id":"R","chat_id":"-100","players":[{"id":"1","name":"M"},{"id":"2","name":"V"},{"id":"3","name":"D"}],
-              "roles":{"1":"mafia","2":"villager","3":"doctor"},"alive":["1","2","3"],
+        room={"room_id":"R","chat_id":"-100","players":[{"id":"1","name":"M"},{"id":"2","name":"V"},{"id":"3","name":"D"},{"id":"4","name":"V2"}],
+              "roles":{"1":"mafia","2":"villager","3":"doctor","4":"villager"},"alive":["1","2","3","4"],
               "actions":{"mafia":{"1":"2"},"doctor":"3"},"phase":"night","round_no":1,
               "state":"playing","deadline":100,"votes":{},"meta":{}}
         with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \
              patch.object(mafia_engine,"_end_game") as end, patch.object(mafia_engine.time,"time",return_value=50):
             mafia_engine._finish_night(bot,room)
-        self.assertEqual(room["alive"],["1","3"])
+        self.assertEqual(room["alive"],["1","3","4"])
         self.assertEqual(room["phase"],"day")
         end.assert_not_called()
 
