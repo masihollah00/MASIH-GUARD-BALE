@@ -72,6 +72,33 @@ def _parse_flood_command(text):
 
 
 
+
+def _parse_media_lock_command(text):
+    value = normalize(text)
+    if value in ("وضعیت قفل رسانه", "وضعیت قفل رسانه‌ها", "وضعیت قفل رسانه ها", "قفل‌های رسانه", "قفل های رسانه"):
+        return ("status", None, None)
+    kinds = (("عکس", "photo"), ("تصویر", "photo"), ("ویدیو", "video"),
+             ("فیلم", "video"), ("ویس", "voice"), ("صدا", "voice"),
+             ("فایل", "file"), ("استیکر", "sticker"), ("گیف", "gif"))
+    for label, key in kinds:
+        if value in (f"قفل {label}", f"قفل کردن {label}"):
+            return ("set", key, True)
+        if value in (f"باز کردن قفل {label}", f"بازکردن قفل {label}", f"رفع قفل {label}"):
+            return ("set", key, False)
+    return None
+
+
+def _parse_trusted_user_command(text):
+    value = normalize(text)
+    if value in ("فهرست کاربران معتمد", "لیست کاربران معتمد", "اعضای معتمد"):
+        return ("list", None)
+    if value in ("اعتماد کاربر", "معتمد کردن کاربر"):
+        return ("add", None)
+    if value in ("لغو اعتماد کاربر", "حذف اعتماد کاربر", "برداشتن اعتماد کاربر"):
+        return ("remove", None)
+    return None
+
+
 def _parse_slowmode_command(text):
     value = normalize(text)
     if value in ("وضعیت حالت آهسته", "تنظیمات حالت آهسته"):
@@ -176,16 +203,71 @@ def handle_group_control_message(bot, message):
     duplicate_command = _parse_duplicate_command(raw)
     ad_term_command = _parse_ad_term_command(raw)
     slowmode_command = _parse_slowmode_command(raw)
+    media_lock_command = _parse_media_lock_command(raw)
+    trusted_user_command = _parse_trusted_user_command(raw)
     ad_report = raw in ("گزارش تبلیغات", "گزارش تبلیغاتی", "آمار تبلیغات")
     ad_exemption_action = raw if raw in ("استثنا تبلیغات", "حذف استثنا تبلیغات", "فهرست استثنا تبلیغات") else None
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and domain_command is None: return False
+    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and media_lock_command is None and trusted_user_command is None and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
         _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
+        return True
+
+
+    if media_lock_command is not None:
+        action, media_key, enabled = media_lock_command
+        settings = get_group_settings(chat_id)
+        locks = dict(settings.get("moderation_media_locks") or {})
+        labels = {"photo": "عکس", "video": "ویدیو", "voice": "ویس", "file": "فایل", "sticker": "استیکر", "gif": "گیف"}
+        if action == "status":
+            active = [labels[key] for key, value in locks.items() if key in labels and value]
+            _send(bot, chat_id, "『 <b>MASIH GUARD</b> 』\n📎 <b>قفل رسانه‌های گروه</b>\n"
+                  + ("موارد قفل‌شده: " + "، ".join(active) if active else "هیچ نوع رسانه‌ای قفل نیست.")
+                  + "\nبرای نمونه: <code>قفل عکس</code> یا <code>باز کردن قفل عکس</code>")
+            return True
+        locks[media_key] = bool(enabled)
+        settings["moderation_media_locks"] = locks
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_media_lock_changed", f"chat_id={chat_id}; media={media_key}; enabled={enabled}")
+        _send(bot, chat_id, f"✅ قفل ارسال <b>{labels[media_key]}</b> {'فعال شد' if enabled else 'برداشته شد'}.")
+        return True
+
+    if trusted_user_command is not None:
+        action, _ = trusted_user_command
+        settings = get_group_settings(chat_id)
+        trusted = [str(item) for item in (settings.get("moderation_trusted_users") or [])]
+        if action == "list":
+            _send(bot, chat_id, "📋 <b>کاربران معتمد این گروه</b>\n"
+                  + ("\n".join(f"• <code>{html.escape(item)}</code>" for item in trusted) if trusted else "فهرست خالی است."))
+            return True
+        reply = message.get("reply_to_message") or message.get("reply_to") or {}
+        target = reply.get("from") or reply.get("from_user") or {}
+        target_id = target.get("id")
+        if target_id is None:
+            _send(bot, chat_id, "⚠️ برای اعتماد یا لغو اعتماد، روی پیام کاربر موردنظر ریپلای کنید.")
+            return True
+        target_id = str(target_id)
+        if target_id == str(user_id):
+            _send(bot, chat_id, "⚠️ نمی‌توانید خودتان را به فهرست کاربران معتمد اضافه کنید.")
+            return True
+        if action == "add":
+            if target_id not in trusted:
+                if len(trusted) >= 100:
+                    _send(bot, chat_id, "⚠️ سقف ۱۰۰ کاربر معتمد برای این گروه تکمیل شده است.")
+                    return True
+                trusted.append(target_id)
+            response = "به فهرست کاربران معتمد افزوده شد."
+        else:
+            trusted = [item for item in trusted if item != target_id]
+            response = "از فهرست کاربران معتمد حذف شد."
+        settings["moderation_trusted_users"] = trusted
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_trusted_user_changed", f"chat_id={chat_id}; target={target_id}; action={action}")
+        _send(bot, chat_id, f"✅ کاربر <code>{html.escape(target_id)}</code> {response} این استثنا فقط محدودیت‌های سرعت ارسال را دور می‌زند؛ فیلترهای محتوایی همچنان فعال‌اند.")
         return True
 
     if slowmode_command is not None:
