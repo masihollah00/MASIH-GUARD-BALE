@@ -144,5 +144,27 @@ class GroupFloodControlTests(unittest.TestCase):
         self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
 
 
+    def test_advertising_exemption_requires_reply_and_is_admin_only(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            self.message["text"] = "استثنا تبلیغات"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("ریپلای", self.bot.sent[-1][1])
+            self.message["reply_to_message"] = {"from": {"id": 88, "first_name": "Member"}}
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_ad_exempt_users"], ["88"])
+            self.message["text"] = "فهرست استثنا تبلیغات"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("88", self.bot.sent[-1][1])
+            self.message["text"] = "حذف استثنا تبلیغات"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_ad_exempt_users"], [])
+
+    def test_advertising_exemption_cannot_be_changed_by_non_admin(self):
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "استثنا تبلیغات"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
+
 if __name__ == "__main__":
     unittest.main()
