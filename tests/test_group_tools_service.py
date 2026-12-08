@@ -1,6 +1,7 @@
 import unittest
 from unittest.mock import patch
 
+import group_tools_service
 from group_tools_service import handle_group_tools_message, handle_group_tools_callback
 
 
@@ -569,6 +570,26 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertFalse(settings.return_value["mg_inactivity_alert_enabled"])
         save.assert_called_once()
         self.assertIn("خاموش شد", self.bot.sent[-1][1])
+
+
+
+    def test_detailed_stats_dashboard_has_long_sections_and_accurate_trend(self):
+        class Cursor:
+            def fetchone(self):
+                return {"n": 12, "total": 900, "active7": 8, "active30": 10, "new7": 2}
+        class DB:
+            def __enter__(self): return self
+            def __exit__(self, *args): return False
+            def execute(self, *args): return Cursor()
+        with patch.object(group_tools_service, "_ensure"), patch.object(group_tools_service, "connect", return_value=DB()), patch.object(group_tools_service, "_report_metrics", side_effect=[(20, 4, [0]*24), (140, 8, [0]*23+[12]), (400, 10, [0]*24), (100, 6, [0]*24)]), patch.object(group_tools_service, "_top_chatters", return_value=[{"name":"Member","messages":50}]):
+            body = group_tools_service._stats(-100)
+        self.assertIn("مرکز تحلیل گروه", body)
+        self.assertIn("نمای کلی اعضا", body)
+        self.assertIn("عملکرد پیام‌ها", body)
+        self.assertIn("پنج عضو برتر", body)
+        self.assertIn("ساعت پرترافیک گروه", body)
+        self.assertIn("+40.0٪", body)
+        self.assertIn("قطعی ربات", body)
 
 
 if __name__=="__main__":
