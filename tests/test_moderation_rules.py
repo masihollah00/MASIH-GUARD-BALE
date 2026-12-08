@@ -38,7 +38,7 @@ class ModerationRuleTests(unittest.TestCase):
 
     def test_profanity_filter_does_not_match_common_clean_words(self):
         flags = enabled_flags({})
-        for sample in ("کسی امروز آمد", "کتاب خوب است", "سلام به همه دوستان"):
+        for sample in ("کسی امروز آمد", "کتاب خوب است", "سلام به همه دوستان", "کسالت دارم"):
             with self.subTest(sample=sample):
                 self.assertNotEqual(detect_violation(self.message(sample), flags), "profanity")
 
