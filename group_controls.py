@@ -78,13 +78,28 @@ def _parse_media_lock_command(text):
     if value in ("وضعیت قفل رسانه", "وضعیت قفل رسانه‌ها", "وضعیت قفل رسانه ها", "قفل‌های رسانه", "قفل های رسانه"):
         return ("status", None, None)
     kinds = (("عکس", "photo"), ("تصویر", "photo"), ("ویدیو", "video"),
-             ("فیلم", "video"), ("ویس", "voice"), ("صدا", "voice"),
-             ("فایل", "file"), ("استیکر", "sticker"), ("گیف", "gif"))
+             ("فیلم", "video"), ("فایل", "file"), ("استیکر", "sticker"), ("گیف", "gif"))
     for label, key in kinds:
         if value in (f"قفل {label}", f"قفل کردن {label}"):
             return ("set", key, True)
         if value in (f"باز کردن قفل {label}", f"بازکردن قفل {label}", f"رفع قفل {label}"):
             return ("set", key, False)
+    return None
+
+
+
+def _parse_content_lock_command(text):
+    value = normalize(text)
+    kinds = (("فوروارد", "forward"), ("پیام فورواردی", "forward"),
+             ("موقعیت", "location"), ("لوکیشن", "location"),
+             ("مخاطب", "contact"), ("شماره تماس", "contact"))
+    for label, key in kinds:
+        if value in (f"قفل {label}", f"قفل کردن {label}"):
+            return ("set", key, True)
+        if value in (f"باز کردن قفل {label}", f"بازکردن قفل {label}", f"رفع قفل {label}"):
+            return ("set", key, False)
+    if value in ("وضعیت قفل محتوا", "وضعیت قفل‌های محتوا", "وضعیت قفل های محتوا"):
+        return ("status", None, None)
     return None
 
 
@@ -204,11 +219,12 @@ def handle_group_control_message(bot, message):
     ad_term_command = _parse_ad_term_command(raw)
     slowmode_command = _parse_slowmode_command(raw)
     media_lock_command = _parse_media_lock_command(raw)
+    content_lock_command = _parse_content_lock_command(raw)
     trusted_user_command = _parse_trusted_user_command(raw)
     ad_report = raw in ("گزارش تبلیغات", "گزارش تبلیغاتی", "آمار تبلیغات")
     ad_exemption_action = raw if raw in ("استثنا تبلیغات", "حذف استثنا تبلیغات", "فهرست استثنا تبلیغات") else None
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and media_lock_command is None and trusted_user_command is None and domain_command is None: return False
+    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and media_lock_command is None and content_lock_command is None and trusted_user_command is None and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
@@ -218,11 +234,29 @@ def handle_group_control_message(bot, message):
         return True
 
 
+
+    if content_lock_command is not None:
+        action, content_key, enabled = content_lock_command
+        settings = get_group_settings(chat_id)
+        locks = dict(settings.get("moderation_media_locks") or {})
+        labels = {"forward": "پیام فورواردی", "location": "موقعیت مکانی", "contact": "مخاطب"}
+        if action == "status":
+            active = [labels[key] for key, value in locks.items() if key in labels and value]
+            _send(bot, chat_id, "『 <b>MASIH GUARD</b> 』\n🔐 <b>قفل‌های محتوایی</b>\n"
+                  + ("موارد قفل‌شده: " + "، ".join(active) if active else "هیچ قفل محتوایی فعالی وجود ندارد."))
+            return True
+        locks[content_key] = bool(enabled)
+        settings["moderation_media_locks"] = locks
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_content_lock_changed", f"chat_id={chat_id}; type={content_key}; enabled={enabled}")
+        _send(bot, chat_id, f"✅ قفل <b>{labels[content_key]}</b> {'فعال شد' if enabled else 'برداشته شد'}.")
+        return True
+
     if media_lock_command is not None:
         action, media_key, enabled = media_lock_command
         settings = get_group_settings(chat_id)
         locks = dict(settings.get("moderation_media_locks") or {})
-        labels = {"photo": "عکس", "video": "ویدیو", "voice": "ویس", "file": "فایل", "sticker": "استیکر", "gif": "گیف"}
+        labels = {"photo": "عکس", "video": "ویدیو", "file": "فایل", "sticker": "استیکر", "gif": "گیف"}
         if action == "status":
             active = [labels[key] for key, value in locks.items() if key in labels and value]
             _send(bot, chat_id, "『 <b>MASIH GUARD</b> 』\n📎 <b>قفل رسانه‌های گروه</b>\n"
