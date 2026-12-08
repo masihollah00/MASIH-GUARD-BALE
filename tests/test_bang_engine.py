@@ -150,6 +150,33 @@ class BangEngineTests(unittest.TestCase):
         self.assertEqual(len(bang_engine._get(rid)["data"]["players"]), 1)
         self.assertIn("گفت‌وگوی دیگری", self.bot.answers[-1][1])
 
+    def test_daily_mission_reward_is_claimed_only_once(self):
+        bang_engine.create_room(self.bot, self.msg)
+        bang_engine._finish(bang_engine._active(-123), "10")
+        with bang_engine._db() as con:
+            con.execute("""UPDATE mg_bang_daily SET shields=2,pulses=1
+                           WHERE user_id='10' AND mission_date=?""", (bang_engine._mission_date(),))
+        self.assertTrue(bang_engine._claim_daily("10"))
+        self.assertFalse(bang_engine._claim_daily("10"))
+        with bang_engine._db() as con:
+            row=con.execute("SELECT xp FROM mg_bang_profiles WHERE user_id='10'").fetchone()
+        self.assertEqual(row["xp"],130)
+
+    def test_clan_creation_and_membership_are_unique(self):
+        ok, message=bang_engine._create_clan("10","ستاره‌ها")
+        self.assertTrue(ok)
+        clan_id=int(message.rsplit(" ",1)[-1].rstrip("."))
+        self.assertFalse(bang_engine._create_clan("11","ستاره‌ها")[0])
+        self.assertTrue(bang_engine._join_clan("11",clan_id)[0])
+        self.assertFalse(bang_engine._join_clan("11",clan_id)[0])
+        self.assertIn("ستاره‌ها",bang_engine._clan_text("11"))
+
+    def test_achievements_are_displayed(self):
+        bang_engine.create_room(self.bot, self.msg)
+        bang_engine._finish(bang_engine._active(-123), "10")
+        self.assertIn("اولین مسابقه",bang_engine._achievement_text("10"))
+        self.assertIn("اولین پیروزی",bang_engine._achievement_text("10"))
+
     def test_bang_guide_and_leaderboard_commands(self):
         guide = dict(self.msg, text="راهنمای بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, guide))
