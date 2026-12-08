@@ -5,7 +5,7 @@ import time
 import secrets
 import logging
 import uuid
-from datetime import datetime
+from datetime import datetime, timedelta
 from database import group_trial_status, connect
 from config import TIMEZONE
 from font_service import font_variants
@@ -309,11 +309,16 @@ def _record_moderation_event(chat_id, user_id, rule, removed):
                 removed INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT NOT NULL
             )""")
+            db.execute("CREATE INDEX IF NOT EXISTS idx_mg_moderation_events_group_time ON mg_moderation_events(chat_id,created_at)")
+            now = datetime.now().astimezone()
             db.execute(
                 "INSERT INTO mg_moderation_events(chat_id,user_id,rule,removed,created_at) VALUES(?,?,?,?,?)",
                 (str(chat_id), str(user_id or "unknown"), str(rule or "unknown"),
-                 1 if removed else 0, datetime.now().astimezone().isoformat()),
+                 1 if removed else 0, now.isoformat()),
             )
+            # Keep a bounded 30-day audit window; message contents are never retained.
+            cutoff = (now - timedelta(days=30)).isoformat()
+            db.execute("DELETE FROM mg_moderation_events WHERE datetime(created_at)<datetime(?)", (cutoff,))
     except Exception:
         _LOGGER.exception("Could not persist moderation event (chat_id=%s)", chat_id)
 
