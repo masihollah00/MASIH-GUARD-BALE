@@ -329,6 +329,17 @@ class ModerationTests(unittest.TestCase):
                 self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
 
 
+    def test_content_locks_apply_to_admin_exemptions_and_mixed_forwarded_media(self):
+        message = self.msg(55, 559, "متن")
+        message["photo"] = [{"file_id": "photo"}]
+        message["forward_origin"] = {"type": "user", "sender_user": {"id": 99}}
+        settings = {"moderation_media_locks": {"forward": True}}
+        with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value=settings), patch("vip_security_service.custom_violation", return_value=None), patch.object(moderation_service, "_remove_message", return_value=True), patch.object(moderation_service, "_record_moderation_event"), patch.object(moderation_service, "_security_notice"):
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
+        with patch.object(moderation_service, "_admin", return_value=True), patch("database.get_group_settings", return_value=settings), patch("vip_security_service.custom_violation", return_value=None):
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, message))
+
+
 if __name__=="__main__":
     unittest.main()
     def test_advertising_report_counts_only_ads_for_requested_group(self):
