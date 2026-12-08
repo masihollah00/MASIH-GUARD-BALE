@@ -35,7 +35,7 @@ from extended_games import handle_callback as handle_extended_games_callback, ha
 from media_service import handle_callback as handle_media_callback, handle_message as handle_media_message
 from channel_service import handle_channel_post, owner_channel_command
 from bot_responder import extract_addressed_text, reply_for_text
-from group_controls import handle_group_control_message
+from group_controls import handle_group_control_message\nfrom member_reports import handle_member_report_message
 from vip_security_service import handle_vip_filter_command, handle_vip_emergency_command
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
 from topic_service import handle_topic_message
@@ -2253,6 +2253,19 @@ def handle_message(bot, message):
         except Exception:
             log.exception("Group lock/title command failed")
             bot.send_message(chat_id, "⚠️ تنظیم گروه انجام نشد. مجوز مدیر و گزارش خطای هاست را بررسی کن.")
+            return
+
+
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_member_report_message(bot, message):
+                return
+        except Exception:
+            log.exception("Member report workflow failed")
+            try:
+                bot.send_message(chat_id, "⚠️ سامانه گزارش تخلف موقتاً در دسترس نیست؛ عملیات ثبت نشد.")
+            except Exception:
+                pass
             return
 
     # Inline group actions live in main.py so common moderation commands do not
