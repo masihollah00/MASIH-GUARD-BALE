@@ -572,7 +572,7 @@ def handle_callback(bot, callback):
     if not data.startswith("mf:"):
         return False
     try:
-        bot.answer_callback(callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id"), "ثبت شد")
+        bot.answer_callback(callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id"), "درخواست دریافت شد؛ در حال بررسی...")
     except Exception:
         pass
     parts = data.split(":")
