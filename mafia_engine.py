@@ -747,7 +747,14 @@ def handle_message(bot, message):
     room = _active_for_chat(chat_id)
     if room and room["state"] == "playing" and room["phase"] in ("night", "vote"):
         if uid in set(map(str, room["alive"])) and room["phase"] == "night":
-            _send(bot, chat_id, "🌑 مرحله شب آغاز شد. نقش‌هایی که امکان اقدام ویژه دارند، باید انتخاب محرمانه خود را در گفت‌وگوی خصوصی ربات ثبت کنند.")
+            # The group is not permission-locked; remind each living player only
+            # once per night so ordinary chat cannot flood the group with bot replies.
+            notices = room.setdefault("meta", {}).setdefault("night_notice_round", {})
+            round_no = str(room.get("round_no", 0))
+            if notices.get(uid) != round_no:
+                notices[uid] = round_no
+                _save(room)
+                _send(bot, chat_id, "🌑 مرحله شب آغاز شد. نقش‌هایی که امکان اقدام ویژه دارند، باید انتخاب محرمانه خود را در گفت‌وگوی خصوصی ربات ثبت کنند.")
             return True
     return False
 
