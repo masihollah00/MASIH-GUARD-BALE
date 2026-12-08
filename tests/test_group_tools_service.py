@@ -371,7 +371,7 @@ class GroupToolsAccessTests(unittest.TestCase):
         message["text"] = "اشتراک رایگان"
         self.assertTrue(handle_group_tools_message(self.bot, message))
         self.assertIn("999", self.bot.sent[-1][1])
-        self.assertIn("۱۰۰۰", self.bot.sent[-1][1])
+        self.assertIn("1,000", self.bot.sent[-1][1])
 
     @patch("group_tools_service._redeem_mission_points")
     @patch("group_tools_service.is_group_admin", return_value=False)
@@ -450,7 +450,7 @@ class GroupToolsAccessTests(unittest.TestCase):
             rendered = _mission_leaderboard(-100)
         self.assertIn("&lt;Ali&gt;", rendered)
         self.assertIn("500", rendered)
-        self.assertIn("1000", rendered)
+        self.assertIn("1,000", rendered)
         self.assertLess(rendered.index("Sara"), rendered.index("&lt;Ali&gt;"))
         self.assertIn("\n", rendered)
         self.assertNotIn(r"\n", rendered)
