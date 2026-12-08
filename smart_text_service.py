@@ -1,6 +1,6 @@
-"""Smart Persian text normalization and lightweight intent detection.
+"""Smart Persian text normalization and explainable intent detection.
 
-This is deterministic and offline: it improves routing and wording without
+This module is deterministic and offline. It classifies requests without
 pretending to be a generative AI model or claiming an action was performed.
 """
 import re
@@ -12,13 +12,14 @@ _ZERO_WIDTH = re.compile(r"[\u200b\u200c\u200d\ufeff]")
 _SPACE = re.compile(r"\s+")
 _PUNCT = re.compile(r"[!?؟،؛,:.]+")
 _COMMON_FORMS = (
-    (re.compile(r"\bنمی\s+شه\b"), "نمیشه"),
-    (re.compile(r"\bنمیتونم\b"), "نمی‌توانم"),
-    (re.compile(r"\bمیخوام\b"), "می‌خواهم"),
-    (re.compile(r"\bمیخام\b"), "می‌خواهم"),
-    (re.compile(r"\bچجوری\b"), "چگونه"),
-    (re.compile(r"\bرباتم\b"), "ربات"),
+    (re.compile(r"نمی\s+شه"), "نمیشه"),
+    (re.compile(r"نمیتونم"), "نمی‌توانم"),
+    (re.compile(r"میخوام"), "می‌خواهم"),
+    (re.compile(r"میخام"), "می‌خواهم"),
+    (re.compile(r"چجوری"), "چگونه"),
+    (re.compile(r"رباتم"), "ربات"),
 )
+
 
 def normalize_user_text(value):
     """Normalize Persian/Arabic spelling, digits, invisible marks and spacing."""
@@ -31,39 +32,59 @@ def normalize_user_text(value):
         text = pattern.sub(replacement, text)
     return text
 
+
+def _contains(text, phrases):
+    """Match normalized phrases without treating empty phrases as matches."""
+    return any(phrase and phrase in text for phrase in phrases)
+
+
 def intent_of(value):
     """Return a small, explainable intent label or None when uncertain."""
     text = normalize_user_text(value)
-    compact = _PUNCT.sub(" ", text)
-    compact = _SPACE.sub(" ", compact).strip()
+    compact = _SPACE.sub(" ", _PUNCT.sub(" ", text)).strip()
     if not compact:
         return None
-    if any(x in compact for x in ("سلام", "درود", "صبح بخیر", "عصر بخیر", "شب بخیر")):
-        return "greeting"
-    if any(x in compact for x in ("ممنون", "مرسی", "سپاس", "تشکر", "دمت گرم")):
-        return "thanks"
-    if any(x in compact for x in ("اشتراک", "تمدید", "اعتبار", "دوره رایگان")):
+
+    # Specific operational intents must win over broad words such as "help".
+    if _contains(compact, ("اشتراک", "تمدید", "اعتبار", "دوره رایگان")):
         return "subscription"
-    if any(x in compact for x in ("خوبی", "چه خبر", "چگونه ای", "چگونه هستی", "حالت چطوره")):
-        return "wellbeing"
-    if any(x in compact for x in ("فعالی", "آنلاینی", "جواب میدی", "بررسی ربات", "ربات کار میکنی")):
-        return "status"
-    if any(x in compact for x in ("راهنما", "دستور", "فرمان", "چگونه استفاده", "کمک", "راه بنداز", "راه اندازی")) or "چگونه" in compact:
-        return "help"
-    if any(x in compact for x in ("قابلیت", "امکانات", "چه کار", "معرفی ربات")):
-        return "features"
-    if any(x in compact for x in ("هوش مصنوعی", "دستیار", "هوش")):
-        return "ai"
-    if any(x in compact for x in ("سازنده", "خالق", "مالک ربات")):
-        return "creator"
-    if any(x in compact for x in ("قفل", "لینک", "ضد لینک", "فیلتر گروه")):
-        return "moderation"
-    if any(x in compact for x in ("بازی", "مافیا", "بنگ", "حکم", "کلن", "تورنمنت")):
+    if _contains(compact, ("آمار", "امار", "وضعیت گروه", "تعداد اعضا", "آمار اعضا")):
+        return "group_stats"
+    if _contains(compact, ("گزارش روزانه", "گزارش گروه", "گزارش مدیریتی", "گزارش امروز")):
+        return "reports"
+    if _contains(compact, ("تنظیمات گروه", "تنظیمات پنل", "پیکربندی گروه")):
+        return "group_settings"
+    if _contains(compact, ("پنل مدیریت", "پنل ادمین", "پنل مدیر", "باز کردن پنل")):
+        return "admin_panel"
+    if _contains(compact, ("خطا", "ارور", "باگ", "کار نمی‌کند", "کار نمیکند", "مشکل دارم")):
+        return "troubleshooting"
+    if _contains(compact, ("مافیا", "بنگ", "حکم", "تورنمنت", "بازی گروهی", "بازی")):
         return "games"
+    if _contains(compact, ("قفل", "لینک", "ضد لینک", "فیلتر گروه", "اخطار", "ضد اسپم")):
+        return "moderation"
+    if _contains(compact, ("قابلیت جدید", "امکان جدید", "پیشنهاد قابلیت", "اضافه کن", "اضافه کنید")):
+        return "feature_request"
+    if _contains(compact, ("هوش مصنوعی", "دستیار", "هوش")):
+        return "ai"
+    if _contains(compact, ("سلام", "درود", "صبح بخیر", "عصر بخیر", "شب بخیر")):
+        return "greeting"
+    if _contains(compact, ("ممنون", "مرسی", "سپاس", "تشکر", "دمت گرم")):
+        return "thanks"
+    if _contains(compact, ("خوبی", "چه خبر", "چگونه ای", "چگونه هستی", "حالت چطوره")):
+        return "wellbeing"
+    if _contains(compact, ("فعالی", "آنلاینی", "جواب میدی", "بررسی ربات", "ربات کار میکنی")):
+        return "status"
+    if _contains(compact, ("راهنما", "دستور", "فرمان", "چگونه استفاده", "کمک", "راه بنداز", "راه اندازی")) or "چگونه" in compact:
+        return "help"
+    if _contains(compact, ("قابلیت", "امکانات", "چه کار", "معرفی ربات")):
+        return "features"
+    if _contains(compact, ("سازنده", "خالق", "مالک ربات")):
+        return "creator"
     return None
 
+
 def text_response(intent):
-    """Short, brand-safe replies for conversational intents."""
+    """Short replies for supported conversational intents only."""
     replies = {
         "greeting": "سلام! 👋 به MASIH GUARD خوش آمدی. چه کاری می‌توانم برایت انجام بدهم؟",
         "thanks": "خواهش می‌کنم 🌟 اگر درباره امکانات یا فرمان‌های MASIH GUARD کمکی خواستی، بپرس.",
