@@ -654,6 +654,41 @@ def _security_report_text(chat_id):
     ])
 
 
+
+def _advertising_report_text(chat_id):
+    """Return privacy-safe advertising moderation counts for one group."""
+    now = datetime.now().astimezone()
+    day_start = (now - timedelta(days=1)).isoformat()
+    week_start = (now - timedelta(days=7)).isoformat()
+    with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_moderation_events(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
+            user_id TEXT NOT NULL, rule TEXT NOT NULL,
+            removed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+        )""")
+        day = db.execute(
+            """SELECT COUNT(*) AS total,COALESCE(SUM(removed),0) AS removed
+               FROM mg_moderation_events WHERE chat_id=? AND rule='ads'
+               AND datetime(created_at)>=datetime(?)""",
+            (str(chat_id), day_start),
+        ).fetchone()
+        week = db.execute(
+            """SELECT COUNT(*) AS total,COALESCE(SUM(removed),0) AS removed
+               FROM mg_moderation_events WHERE chat_id=? AND rule='ads'
+               AND datetime(created_at)>=datetime(?)""",
+            (str(chat_id), week_start),
+        ).fetchone()
+    fa = lambda value: str(int(value or 0)).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+    return "\\n".join([
+        "『 <b>MASIH GUARD</b> 』",
+        "📣 <b>گزارش هوشمند تبلیغات گروه</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"۲۴ ساعت اخیر: <b>{fa(day['total'])}</b> مورد شناسایی | <b>{fa(day['removed'])}</b> حذف موفق",
+        f"۷ روز اخیر: <b>{fa(week['total'])}</b> مورد شناسایی | <b>{fa(week['removed'])}</b> حذف موفق",
+        "ℹ️ فقط رویدادهای ثبت‌شده توسط ربات محاسبه می‌شوند؛ متن پیام‌ها یا اطلاعات اعضا نمایش داده نمی‌شود.",
+    ])
+
+
 def handle_group_message(bot, message):
     chat = message.get("chat") or {}
     sender = message.get("from") or message.get("from_user") or {}
