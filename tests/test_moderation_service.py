@@ -130,35 +130,35 @@ class ModerationTests(unittest.TestCase):
             with patch("database.DB_PATH", Path(folder) / "warnings.sqlite3"):
                 with patch.object(moderation_service, "resolve_custom_alias", return_value=None):
                     with patch.object(moderation_service, "_group_trial", return_value=True):
-                    with patch.object(moderation_service, "_admin", side_effect=[True, False, True, False]):
-                        self.assertTrue(moderation_service.handle_group_message(self.bot, self._warning_message("اخطار رعایت قوانین")))
-                        self.assertIn("تعداد اخطارها: <b>1</b>", self.bot.sent[-1][1])
-                        self.assertTrue(moderation_service.handle_group_message(self.bot, self._warning_message("اخطارها")))
-                        self.assertIn("مجموع اخطارهای ثبت‌شده: <b>1</b>", self.bot.sent[-1][1])
+                        with patch.object(moderation_service, "_admin", side_effect=[True, False, True, False]):
+                            self.assertTrue(moderation_service.handle_group_message(self.bot, self._warning_message("اخطار رعایت قوانین")))
+                            self.assertIn("تعداد اخطارها: <b>1</b>", self.bot.sent[-1][1])
+                            self.assertTrue(moderation_service.handle_group_message(self.bot, self._warning_message("اخطارها")))
+                            self.assertIn("مجموع اخطارهای ثبت‌شده: <b>1</b>", self.bot.sent[-1][1])
 
     def test_third_warning_attempts_ten_minute_mute(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch("database.DB_PATH", Path(folder) / "warnings.sqlite3"):
                 with patch.object(moderation_service, "resolve_custom_alias", return_value=None):
                     with patch.object(moderation_service, "_group_trial", return_value=True):
-                    with patch.object(moderation_service, "_admin", side_effect=[True, False, True, False, True, False]):
-                        for _ in range(3):
-                            self.assertTrue(moderation_service.handle_group_message(
-                                self.bot, self._warning_message("اخطار مورد آزمایش")
-                            ))
-                        self.assertEqual(len(self.bot.restrictions), 1)
-                        self.assertIn("محدودیت سکوت ۱۰ دقیقه‌ای اعمال شد", self.bot.sent[-1][1])
+                        with patch.object(moderation_service, "_admin", side_effect=[True, False, True, False, True, False]):
+                            for _ in range(3):
+                                self.assertTrue(moderation_service.handle_group_message(
+                                    self.bot, self._warning_message("اخطار مورد آزمایش")
+                                ))
+                            self.assertEqual(len(self.bot.restrictions), 1)
+                            self.assertIn("محدودیت سکوت ۱۰ دقیقه‌ای اعمال شد", self.bot.sent[-1][1])
 
     def test_clear_warning_command_resets_member_case(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch("database.DB_PATH", Path(folder) / "warnings.sqlite3"):
                 with patch.object(moderation_service, "resolve_custom_alias", return_value=None):
                     with patch.object(moderation_service, "_group_trial", return_value=True):
-                    with patch.object(moderation_service, "_admin", side_effect=[True, False, True, False]):
-                        moderation_service.handle_group_message(self.bot, self._warning_message("اخطار آزمایشی"))
-                        moderation_service.handle_group_message(self.bot, self._warning_message("پاک کردن اخطار"))
-                        moderation_service.handle_group_message(self.bot, self._warning_message("اخطارها"))
-                        self.assertIn("مجموع اخطارهای ثبت‌شده: <b>0</b>", self.bot.sent[-1][1])
+                        with patch.object(moderation_service, "_admin", side_effect=[True, False, True, False]):
+                            moderation_service.handle_group_message(self.bot, self._warning_message("اخطار آزمایشی"))
+                            moderation_service.handle_group_message(self.bot, self._warning_message("پاک کردن اخطار"))
+                            moderation_service.handle_group_message(self.bot, self._warning_message("اخطارها"))
+                            self.assertIn("مجموع اخطارهای ثبت‌شده: <b>0</b>", self.bot.sent[-1][1])
 
     def test_200_font_outputs_are_unique(self):
         variants=font_variants("Masih Hackring")
