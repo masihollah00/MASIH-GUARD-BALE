@@ -137,7 +137,7 @@ def _linked_domains(message, raw):
     return domains
 
 
-def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None):
+def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None, spam_limits=None):
     raw = str(message.get("text") or message.get("caption") or "")
     text = normalize(raw)
     if flags.get("adult") and any(x in text for x in ADULT_WORDS): return "adult"
@@ -165,8 +165,17 @@ def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None)
     if flags.get("referral") and any(x in text for x in REFERRAL_WORDS): return "referral"
     if flags.get("phone_spam") and len(PHONE_RE.findall(text)) >= 3: return "phone_spam"
     if flags.get("email_spam") and len(EMAIL_RE.findall(text)) >= 2: return "email_spam"
-    if flags.get("mention_spam") and len(MENTION_RE.findall(text)) >= 5: return "mention_spam"
-    if flags.get("hashtag_spam") and len(HASHTAG_RE.findall(text)) >= 8: return "hashtag_spam"
+    spam_limits = spam_limits if isinstance(spam_limits, dict) else {}
+    try:
+        mention_limit = max(2, min(20, int(spam_limits.get("mention_spam", 5))))
+    except (TypeError, ValueError):
+        mention_limit = 5
+    try:
+        hashtag_limit = max(3, min(30, int(spam_limits.get("hashtag_spam", 8))))
+    except (TypeError, ValueError):
+        hashtag_limit = 8
+    if flags.get("mention_spam") and len(MENTION_RE.findall(text)) >= mention_limit: return "mention_spam"
+    if flags.get("hashtag_spam") and len(HASHTAG_RE.findall(text)) >= hashtag_limit: return "hashtag_spam"
     if flags.get("repeat_chars") and re.search(r"(.)\1{9,}", text): return "repeat_chars"
     letters = [c for c in raw if c.isalpha()]
     if flags.get("caps_spam") and len(letters) >= 20 and sum(c.isupper() for c in letters)/len(letters) > .85: return "caps_spam"
