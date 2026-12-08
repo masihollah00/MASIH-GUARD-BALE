@@ -210,7 +210,7 @@ def _leaderboard_text():
                  for i, row in enumerate(rows, 1))
     if not rows:
         lines.append("هنوز رتبه‌ای ثبت نشده است.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def handle_message(bot, message):
