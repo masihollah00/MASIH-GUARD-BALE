@@ -425,6 +425,18 @@ def moderate_group_content(bot, message):
     else:
         reason = None
 
+    media_locks = settings.get("moderation_media_locks") or {}
+    if reason is None and isinstance(media_locks, dict):
+        media_kind = None
+        if message.get("photo"): media_kind = "photo"
+        elif message.get("video"): media_kind = "video"
+        elif message.get("voice"): media_kind = "voice"
+        elif message.get("document") or message.get("audio"): media_kind = "file"
+        elif message.get("sticker"): media_kind = "sticker"
+        elif message.get("animation"): media_kind = "gif"
+        if media_kind and media_locks.get(media_kind):
+            reason = f"media_lock:{media_kind}"
+
     raw_text = (message.get("text") or message.get("caption") or "").strip()
     normalized = "" if raw_text.startswith("/") else _norm(raw_text)
     if reason is None and raw_text and not raw_text.startswith("/") and not is_admin:
@@ -449,9 +461,11 @@ def moderate_group_content(bot, message):
     now = time.monotonic()
     sender_id = str(sender.get("id") or "unknown")
     cache_key = f"{chat.get('id')}:{sender_id}"
+    trusted_users = {str(item) for item in settings.get("moderation_trusted_users", [])}
+    trusted_user = sender_id in trusted_users
     key_text = _duplicate_fingerprint(normalized)
 
-    if reason is None and flags.get("duplicate") and key_text and len(key_text) >= 5:
+    if reason is None and not trusted_user and flags.get("duplicate") and key_text and len(key_text) >= 5:
         try:
             duplicate_window = max(5, min(120, int(settings.get("moderation_duplicate_window_seconds", 20))))
         except (TypeError, ValueError):
@@ -465,7 +479,7 @@ def moderate_group_content(bot, message):
             reason = "duplicate"
         _DUPLICATES[cache_key] = (key_text, now)
 
-    if reason is None and not is_admin and raw_text:
+    if reason is None and not is_admin and not trusted_user and raw_text:
         try:
             slow_seconds = max(0, min(300, int(settings.get("moderation_slowmode_seconds", 0) or 0)))
         except (TypeError, ValueError):
@@ -477,7 +491,7 @@ def moderate_group_content(bot, message):
             else:
                 _SLOWMODE[cache_key] = now
 
-    if reason is None and flags.get("flood"):
+    if reason is None and not trusted_user and flags.get("flood"):
         try:
             flood_window = max(5, min(30, int(settings.get("moderation_flood_window_seconds", 6))))
             flood_limit = max(3, min(20, int(settings.get("moderation_flood_limit", 8))))
@@ -495,7 +509,7 @@ def moderate_group_content(bot, message):
         if len(recent) > flood_limit:
             reason = "flood"
 
-    if reason is None and flags.get("commands") and raw_text.startswith("/"):
+    if reason is None and not trusted_user and flags.get("commands") and raw_text.startswith("/"):
         recent_commands = [stamp for stamp in _COMMAND_FLOOD.get(cache_key, []) if now - stamp <= 10]
         recent_commands.append(now)
         _COMMAND_FLOOD[cache_key] = recent_commands
