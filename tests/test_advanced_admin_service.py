@@ -55,6 +55,7 @@ class AdvancedAdminTests(unittest.TestCase):
         self.assertIn("داشبورد مدیریتی گروه",self.bot.sent[-1][1])
     @patch("advanced_admin_service.is_group_admin",return_value=True)
     def test_security_setting_change_is_audited(self,_admin):
+        database.set_group_settings("-100", {"welcome_enabled": True})
         m=dict(self.msg,text="تنظیم امنیت خوشامد خاموش")
         self.assertTrue(handle_advanced_group_message(self.bot,m))
         with database.connect() as db:
