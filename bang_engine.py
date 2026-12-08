@@ -315,7 +315,7 @@ def _daily_text(user_id):
               "🎁 پاداش تکمیل همه مأموریت‌ها: ۳۰ XP",
               ("پاداش امروز دریافت شده است." if claimed else
                ("همه مأموریت‌ها تکمیل شده‌اند؛ با «دریافت پاداش بنگ» جایزه را بگیر." if completed == len(tasks) else "پس از تکمیل مأموریت‌ها، پاداش فعال می‌شود."))]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _claim_daily(user_id):
@@ -337,6 +337,25 @@ def _claim_daily(user_id):
         return True
 
 
+def _achievement_text(user_id):
+    labels = {
+        "first_match": "اولین مسابقه",
+        "first_win": "اولین پیروزی",
+        "shield_10": "استاد سپر",
+        "charge_10": "مدیریت انرژی",
+        "pulse_10": "فرمانروای پالس",
+    }
+    with _db() as con:
+        rows = con.execute("SELECT achievement_key,unlocked_at FROM mg_bang_achievements WHERE user_id=? ORDER BY unlocked_at DESC",
+                           (str(user_id),)).fetchall()
+    lines = ["🏅 <b>دستاوردهای BANG</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    if not rows:
+        lines.append("هنوز دستاوردی باز نشده است؛ اولین مسابقه‌ات را کامل کن.")
+    else:
+        lines.extend("🏆 " + html.escape(labels.get(r["achievement_key"], r["achievement_key"])) for r in rows)
+    return "\\n".join(lines)
+
+
 def _clan_text(user_id):
     with _db() as con:
         row = con.execute("""SELECT c.clan_id,c.name,c.owner_id,COUNT(m.user_id) AS members
@@ -353,7 +372,7 @@ def _clan_text(user_id):
     lines = ["👥 <b>کلن‌های BANG</b>", current, "━━━━━━━━━━━━━━━━━━━━"]
     lines.extend(f"{i}. {html.escape(x['name'])} — {x['members']} عضو | شناسه {x['clan_id']}"
                  for i, x in enumerate(top, 1))
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _create_clan(user_id, name):
@@ -428,6 +447,9 @@ def handle_message(bot, message):
     if text in {"دریافت پاداش بنگ", "جایزه روزانه بنگ"}:
         ok = _claim_daily(uid)
         _send(bot, chat.get("id"), "🎁 ۳۰ XP به پروفایل اضافه شد." if ok else "هنوز همه مأموریت‌ها کامل نشده‌اند یا پاداش امروز را قبلاً گرفته‌ای.")
+        return True
+    if text in {"دستاورد بنگ", "افتخارات بنگ"}:
+        _send(bot, chat.get("id"), _achievement_text(uid))
         return True
     if text in {"کلن بنگ", "کلن‌های بنگ"}:
         _send(bot, chat.get("id"), _clan_text(uid))
