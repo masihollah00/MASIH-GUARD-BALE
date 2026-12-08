@@ -1946,6 +1946,8 @@ def handle_message(bot, message):
                     # The Mafia engine enforces group-admin permissions, private
                     # role delivery, room capacity and phase transitions itself.
                     handle_mafia_message(bot, synthetic)
+                elif engine == "bang":
+                    handle_bang_message(bot, synthetic)
                 else:
                     from extended_games import start_game as start_extended_game
                     start_extended_game(bot, synthetic)
