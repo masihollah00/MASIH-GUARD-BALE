@@ -70,6 +70,17 @@ def _parse_flood_command(text):
 
 
 
+
+def _parse_ad_term_command(text):
+    value = str(text or "").strip()
+    if value in ("فهرست کلمات تبلیغاتی", "کلمات تبلیغاتی", "لیست واژه‌های تبلیغاتی"):
+        return ("list", None)
+    for prefix, action in (("افزودن کلمه تبلیغاتی ", "add"), ("ممنوع کردن عبارت تبلیغاتی ", "add"),
+                           ("حذف کلمه تبلیغاتی ", "remove")):
+        if value.startswith(prefix):
+            return (action, value[len(prefix):].strip())
+    return None
+
 def _parse_duplicate_command(text):
     value = normalize(text)
     if value in ("وضعیت ضدتکرار", "تنظیمات ضدتکرار", "وضعیت پیام تکراری"):
@@ -147,14 +158,52 @@ def handle_group_control_message(bot, message):
     command = _parse_filter_command(raw)
     flood_command = _parse_flood_command(raw)
     duplicate_command = _parse_duplicate_command(raw)
+    ad_term_command = _parse_ad_term_command(raw)
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and duplicate_command is None and domain_command is None: return False
+    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
         _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
+        return True
+    if ad_term_command is not None:
+        action, term = ad_term_command
+        settings = get_group_settings(chat_id)
+        terms = list(settings.get("moderation_ad_terms") or [])
+        if action == "list":
+            if not terms:
+                _send(bot, chat_id, "📋 هنوز واژه تبلیغاتی سفارشی ثبت نشده است.")
+            else:
+                _send(bot, chat_id, "📋 <b>واژه‌های تبلیغاتی سفارشی</b>\\n" +
+                      "\\n".join(f"• <code>{html.escape(item)}</code>" for item in terms))
+            return True
+        term = str(term or "").strip()
+        if len(term) < 2 or len(term) > 40 or any(ord(ch) < 32 for ch in term):
+            _send(bot, chat_id, "⚠️ عبارت باید بین ۲ تا ۴۰ نویسه باشد.")
+            return True
+        key = normalize(term)
+        existing = {normalize(item): item for item in terms}
+        if action == "add":
+            if key in existing:
+                _send(bot, chat_id, "ℹ️ این عبارت از قبل ثبت شده است.")
+                return True
+            if len(terms) >= 30:
+                _send(bot, chat_id, "⚠️ هر گروه حداکثر ۳۰ عبارت تبلیغاتی سفارشی می‌تواند داشته باشد.")
+                return True
+            terms.append(term)
+            result = "به فهرست تبلیغات ممنوع افزوده شد."
+        else:
+            if key not in existing:
+                _send(bot, chat_id, "ℹ️ این عبارت در فهرست ثبت نشده است.")
+                return True
+            terms = [item for item in terms if normalize(item) != key]
+            result = "از فهرست تبلیغات ممنوع حذف شد."
+        settings["moderation_ad_terms"] = terms
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_ad_term_changed", f"chat_id={chat_id}; action={action}; term={term[:40]}")
+        _send(bot, chat_id, f"✅ عبارت «{html.escape(term)}» {result}")
         return True
     if domain_command is not None:
         action, raw_domain = domain_command
