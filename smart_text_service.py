@@ -42,18 +42,18 @@ def intent_of(value):
         return "greeting"
     if any(x in compact for x in ("ممنون", "مرسی", "سپاس", "تشکر", "دمت گرم")):
         return "thanks"
+    if any(x in compact for x in ("اشتراک", "تمدید", "اعتبار", "دوره رایگان")):
+        return "subscription"
     if any(x in compact for x in ("خوبی", "چه خبر", "چگونه ای", "چگونه هستی", "حالت چطوره")):
         return "wellbeing"
     if any(x in compact for x in ("فعالی", "آنلاینی", "جواب میدی", "بررسی ربات", "ربات کار میکنی")):
         return "status"
-    if any(x in compact for x in ("راهنما", "دستور", "فرمان", "چگونه استفاده", "کمک")) or "چگونه" in compact:
+    if any(x in compact for x in ("راهنما", "دستور", "فرمان", "چگونه استفاده", "کمک", "راه بنداز", "راه اندازی")) or "چگونه" in compact:
         return "help"
     if any(x in compact for x in ("قابلیت", "امکانات", "چه کار", "معرفی ربات")):
         return "features"
     if any(x in compact for x in ("هوش مصنوعی", "دستیار", "هوش")):
         return "ai"
-    if any(x in compact for x in ("اشتراک", "تمدید", "اعتبار", "دوره رایگان")):
-        return "subscription"
     if any(x in compact for x in ("سازنده", "خالق", "مالک ربات")):
         return "creator"
     if any(x in compact for x in ("قفل", "لینک", "ضد لینک", "فیلتر گروه")):
