@@ -1314,9 +1314,16 @@ def handle_panel_callback(bot, callback):
                 else:
                     show("درخواست تغییر فیلتر معتبر نیست.")
                     return True
+                previous_flags = dict(settings.get("moderation_filters") or {})
+                previous_value = bool(previous_flags.get(key, True)) if action == "toggle" else None
                 settings["moderation_filters"] = dict(flags)
                 set_group_settings(chat_id, settings)
-                log_action(uid, "panel_moderation_toggle", f"chat_id={chat_id}; {action}:{key}")
+                if action == "toggle" and previous_value != bool(flags.get(key, True)):
+                    log_action(uid, "group_setting_changed",
+                               f"chat_id={chat_id}; key=moderation_filters.{key}; old={int(previous_value)}; new={int(bool(flags.get(key, True)))}")
+                elif action == "all":
+                    log_action(uid, "group_setting_changed",
+                               f"chat_id={chat_id}; key=moderation_filters.all; old=bulk; new={key}")
             rows = []
             for key, meta in RULES.items():
                 state = flags.get(key, True)
