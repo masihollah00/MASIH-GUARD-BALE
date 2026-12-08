@@ -101,6 +101,7 @@ class BangEngineTests(unittest.TestCase):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
         saved = bang_engine._get(rid)
         saved["data"]["players"][1]["hp"] = 25
+        saved["data"]["players"][2]["hp"] = 0
         bang_engine._save(saved)
         bang_engine.handle_callback(self.bot, self.callback(f"bang:target:{rid}:11", 10))
         finished = bang_engine._get(rid)
@@ -108,7 +109,7 @@ class BangEngineTests(unittest.TestCase):
         self.assertEqual(finished["data"]["winner_id"], "10")
         with bang_engine._db() as con:
             rows = con.execute("SELECT user_id,played,wins,losses,xp FROM mg_bang_profiles ORDER BY user_id").fetchall()
-        self.assertEqual(len(rows), 2)
+        self.assertEqual(len(rows), 3)
         self.assertEqual(rows[0]["wins"], 1)
         self.assertEqual(rows[1]["losses"], 1)
 
