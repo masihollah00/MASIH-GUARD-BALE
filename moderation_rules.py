@@ -100,6 +100,8 @@ def enabled_flags(settings):
     saved = saved if isinstance(saved, dict) else {}
     result = dict(DEFAULTS)
     result.update({k: bool(v) for k,v in saved.items() if k in RULES})
+    # Profanity protection is mandatory and cannot be disabled by group presets.
+    result["profanity"] = True
     # Backward compatibility with the earlier anti-link setting.
     old = settings.get("locks") if isinstance(settings, dict) else {}
     if isinstance(old, dict) and "link" in old and "link" not in saved:
