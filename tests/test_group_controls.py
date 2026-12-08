@@ -166,5 +166,29 @@ class GroupFloodControlTests(unittest.TestCase):
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
         self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
 
+
+    def test_slowmode_admin_can_configure_status_and_disable(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            self.message["text"] = "تنظیم حالت آهسته ۱۵"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_slowmode_seconds"], 15)
+            self.message["text"] = "وضعیت حالت آهسته"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("۱۵", self.bot.sent[-1][1])
+            self.message["text"] = "خاموشی حالت آهسته"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_slowmode_seconds"], 0)
+
+    def test_slowmode_rejects_out_of_range_and_non_admin(self):
+        with patch.object(group_controls, "is_group_admin", return_value=True):
+            self.message["text"] = "تنظیم حالت آهسته ۲"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("۳ تا ۳۰۰", self.bot.sent[-1][1])
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "تنظیم حالت آهسته ۱۵"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
+
 if __name__ == "__main__":
     unittest.main()
