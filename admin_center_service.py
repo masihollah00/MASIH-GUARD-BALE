@@ -184,6 +184,21 @@ def _bot_permissions_text(bot, chat_id):
     return "\n".join(lines)
 
 
+def _group_health_report(bot, chat_id, title):
+    """Combine live bot permissions with locally recorded group activity."""
+    permissions = _bot_permissions_text(bot, chat_id)
+    summary = _group_summary(chat_id, title)
+    lines = ["🩺 <b>ارزیابی سلامت گروه | MASIH GUARD</b>",
+             "━━━━━━━━━━━━━━━━━━", permissions, "", summary]
+    # Explicitly distinguish an API permission problem from missing analytics data.
+    if "⚠️" in permissions or "❌" in permissions:
+        lines.extend(["", "🛠️ <b>اقدام پیشنهادی</b>",
+                      "مجوزهای علامت‌خورده را در تنظیمات مدیران گروه بررسی کنید؛ پس از تغییر دسترسی، دوباره این گزارش را بگیرید."])
+    else:
+        lines.extend(["", "✅ مجوزهای گزارش‌شده توسط بله موردی برای هشدار نشان نمی‌دهند."])
+    return "\\n".join(lines)
+
+
 def _groups_text():
     with connect() as db:
         rows = db.execute(
@@ -287,12 +302,15 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         return True
     if chat.get("type") not in GROUP_TYPES:
         return False
-    if normalized == "بررسی مجوزهای ربات":
+    if normalized in {"بررسی مجوزهای ربات", "سلامت گروه", "گزارش سلامت گروه"}:
         if uid is None or is_group_admin(bot, chat_id, uid) is not True:
             _send(bot, chat_id, "⛔ این گزارش فقط برای مدیر تأییدشده همین گروه در دسترس است.")
             return True
-        _send(bot, chat_id, _bot_permissions_text(bot, chat_id), parse_mode="HTML")
-        log_action(uid, "bot_group_permissions_checked", f"chat_id={chat_id}; command={normalized}")
+        report = (_group_health_report(bot, chat_id, chat.get("title"))
+                  if normalized != "بررسی مجوزهای ربات"
+                  else _bot_permissions_text(bot, chat_id))
+        _send(bot, chat_id, report, parse_mode="HTML")
+        log_action(uid, "group_health_reported", f"chat_id={chat_id}; command={normalized}")
         return True
     commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
     if normalized not in commands:
