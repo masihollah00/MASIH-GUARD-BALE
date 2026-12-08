@@ -1332,9 +1332,9 @@ def handle_panel_callback(bot, callback):
                     action_text = "خاموش" if key == "off" else "روشن"
                     detail = f"تمام {len(RULES)} محافظ گروه {action_text} شوند؟"
                 show(
-                    "<b>⚠️ تأیید تغییر امنیتی</b>\\n"
+                    "<b>⚠️ تأیید تغییر امنیتی</b>\n"
                     + detail
-                    + "\\nاین تغییر فقط روی همین گروه اعمال می‌شود.\\n"
+                    + "\nاین تغییر فقط روی همین گروه اعمال می‌شود.\n"
                     "برای اجرا، تأیید را انتخاب کن.",
                     {"inline_keyboard": [
                         [{"text": "✅ بله، تأیید تغییر", "callback_data": "mg:confirm_filter"}],
@@ -1345,6 +1345,9 @@ def handle_panel_callback(bot, callback):
                 return True
             if filter_action and filter_confirmation:
                 action, key = filter_action
+                previous_flags = dict(flags)
+                previous_value = bool(flags.get(key, True)) if action == "toggle" else None
+                previous_enabled_count = sum(1 for value in flags.values() if value)
                 if action == "toggle" and key in RULES:
                     flags[key] = not flags.get(key, True)
                 elif action == "all" and key in ("on", "off"):
@@ -1352,8 +1355,6 @@ def handle_panel_callback(bot, callback):
                 else:
                     show("درخواست تغییر فیلتر معتبر نیست.")
                     return True
-                previous_flags = dict(settings.get("moderation_filters") or {})
-                previous_value = bool(flags.get(key, True)) if action == "toggle" else None
                 settings["moderation_filters"] = dict(flags)
                 _save_panel_session(chat_id, message_id, pending_filter_action=None)
                 set_group_settings(chat_id, settings)
@@ -1362,7 +1363,7 @@ def handle_panel_callback(bot, callback):
                                f"chat_id={chat_id}; key=moderation_filters.{key}; old={int(previous_value)}; new={int(bool(flags.get(key, True)))}")
                 elif action == "all":
                     log_action(uid, "group_setting_changed",
-                               f"chat_id={chat_id}; key=moderation_filters.all; old=bulk; new={key}")
+                               f"chat_id={chat_id}; key=moderation_filters.all; old_enabled={previous_enabled_count}; new={key}")
             rows = []
             for key, meta in RULES.items():
                 state = flags.get(key, True)
