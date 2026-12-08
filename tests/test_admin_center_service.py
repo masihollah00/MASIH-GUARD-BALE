@@ -118,6 +118,37 @@ class AdminCenterTests(unittest.TestCase):
         self.assertTrue(handle_admin_center_message(self.bot, message))
         self.assertIn("گزارش مجوزهای MASIH GUARD", self.bot.sent[0][1])
 
+    @patch("admin_center_service.is_group_admin", return_value=True)
+    def test_group_health_report_combines_permissions_and_real_activity(self, _admin):
+        with database.connect() as db:
+            db.execute("""CREATE TABLE mg_group_members(
+                chat_id TEXT NOT NULL,user_id TEXT NOT NULL,first_name TEXT DEFAULT '',
+                username TEXT DEFAULT '',last_seen TEXT NOT NULL,message_count INTEGER DEFAULT 0,
+                PRIMARY KEY(chat_id,user_id))""")
+            db.execute(
+                "INSERT INTO mg_group_members(chat_id,user_id,first_name,last_seen,message_count) VALUES(?,?,?,?,?)",
+                ("-100", "7", "Member", "2026-12-07T00:00:00+00:00", 30),
+            )
+        message = {
+            "chat": {"id": -100, "type": "supergroup", "title": "Test"},
+            "from": {"id": 7}, "text": "سلامت گروه",
+        }
+        self.assertTrue(handle_admin_center_message(self.bot, message))
+        report = self.bot.sent[-1][1]
+        self.assertIn("ارزیابی سلامت گروه", report)
+        self.assertIn("گزارش مجوزهای MASIH GUARD", report)
+        self.assertIn("خلاصه مدیریتی گروه", report)
+        self.assertIn("اعضای مشاهده‌شده", report)
+
+    @patch("admin_center_service.is_group_admin", return_value=False)
+    def test_non_admin_cannot_request_group_health_report(self, _admin):
+        message = {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 7}, "text": "سلامت گروه",
+        }
+        self.assertTrue(handle_admin_center_message(self.bot, message))
+        self.assertIn("فقط مدیر", self.bot.sent[-1][1])
+
     @patch("admin_center_service.OWNER_USERNAME", "masih_hack")
     def test_owner_can_open_multi_group_center(self):
         with database.connect() as db:
