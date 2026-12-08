@@ -71,6 +71,22 @@ def _parse_flood_command(text):
 
 
 
+
+def _parse_slowmode_command(text):
+    value = normalize(text)
+    if value in ("وضعیت حالت آهسته", "تنظیمات حالت آهسته"):
+        return ("status", None)
+    if value in ("خاموشی حالت آهسته", "خاموش کردن حالت آهسته", "حالت آهسته خاموش", "بازنشانی حالت آهسته"):
+        return ("set", 0)
+    match = re.fullmatch(r"تنظیم حالت آهسته\\s+(\\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?", value)
+    if not match:
+        return None
+    seconds = int(match.group(1))
+    if not 3 <= seconds <= 300:
+        return ("invalid", seconds)
+    return ("set", seconds)
+
+
 def _parse_ad_term_command(text):
     value = str(text or "").strip()
     if value in ("فهرست کلمات تبلیغاتی", "کلمات تبلیغاتی", "لیست واژه‌های تبلیغاتی"):
@@ -159,16 +175,42 @@ def handle_group_control_message(bot, message):
     flood_command = _parse_flood_command(raw)
     duplicate_command = _parse_duplicate_command(raw)
     ad_term_command = _parse_ad_term_command(raw)
+    slowmode_command = _parse_slowmode_command(raw)
     ad_report = raw in ("گزارش تبلیغات", "گزارش تبلیغاتی", "آمار تبلیغات")
     ad_exemption_action = raw if raw in ("استثنا تبلیغات", "حذف استثنا تبلیغات", "فهرست استثنا تبلیغات") else None
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and domain_command is None: return False
+    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
         _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
+        return True
+
+    if slowmode_command is not None:
+        action, seconds = slowmode_command
+        settings = get_group_settings(chat_id)
+        if action == "invalid":
+            _send(bot, chat_id, "⚠️ فاصله حالت آهسته باید بین ۳ تا ۳۰۰ ثانیه باشد.")
+            return True
+        if action == "status":
+            current = int(settings.get("moderation_slowmode_seconds", 0) or 0)
+            shown = str(current).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+            _send(bot, chat_id,
+                  "『 <b>MASIH GUARD</b> 』\\n⏱ <b>وضعیت حالت آهسته</b>\\n"
+                  f"وضعیت: <b>{'خاموش' if current == 0 else 'فعال'}</b>\\n"
+                  f"فاصله مجاز بین پیام‌ها: <b>{shown}</b> ثانیه\\n"
+                  "تنظیم: <code>تنظیم حالت آهسته ۱۰</code> | خاموش: <code>خاموشی حالت آهسته</code>")
+            return True
+        settings["moderation_slowmode_seconds"] = seconds
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_slowmode_changed", f"chat_id={chat_id}; seconds={seconds}")
+        if seconds == 0:
+            _send(bot, chat_id, "✅ حالت آهسته این گروه خاموش شد.")
+        else:
+            shown = str(seconds).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+            _send(bot, chat_id, f"✅ حالت آهسته فعال شد؛ هر عضو پس از هر پیام باید <b>{shown}</b> ثانیه صبر کند. مدیران گروه مستثنا هستند.")
         return True
     if ad_exemption_action is not None:
         settings = get_group_settings(chat_id)
