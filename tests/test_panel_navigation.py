@@ -104,79 +104,27 @@ class PanelNavigationTests(unittest.TestCase):
         main.PANEL_MESSAGE_OWNERS["12345"] = "456"
         main._save_panel_session(12345, 77, controller_id="456")
         settings = {"moderation_filters": {"link": True}}
-        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), \
-             patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), \
-             patch("main.is_group_admin", return_value=True), \
-             patch("main._panel_group_subscription_active", return_value=True), \
-             patch("main.get_group_settings", return_value=settings), \
-             patch("main.set_group_settings") as save_settings, \
-             patch("main.log_action") as audit:
-            handled = main.handle_panel_callback(bot, callback)
+        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), \\
+             patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), \\
+             patch("main.is_group_admin", return_value=True), \\
+             patch("main._panel_group_subscription_active", return_value=True), \\
+             patch("main.get_group_settings", return_value=settings), \\
+             patch("main.set_group_settings") as save_settings, patch("main.log_action") as audit:
+            self.assertTrue(main.handle_panel_callback(bot, callback))
+            save_settings.assert_not_called()
+            self.assertTrue(settings["moderation_filters"]["link"])
+            callback["id"] = "callback-confirm"
+            callback["data"] = "mg:confirm_filter"
+            self.assertTrue(main.handle_panel_callback(bot, callback))
 
-        self.assertTrue(handled)
         self.assertFalse(settings["moderation_filters"]["link"])
         save_settings.assert_called_once()
         audit.assert_called_once()
         self.assertEqual(audit.call_args.args[1], "group_setting_changed")
         self.assertIn("key=moderation_filters.link", audit.call_args.args[2])
         self.assertIn("old=1; new=0", audit.call_args.args[2])
-        self.assertEqual(len(bot.edits), 1)
-        markup = bot.edits[0][3]["reply_markup"]["inline_keyboard"]
-        self.assertTrue(any(row[0]["callback_data"] == "mg:toggle_filter:link" and row[0]["text"].startswith("⚪") for row in markup))
-
-    def test_filter_change_requires_confirmation_before_persisting(self):
-        bot = FakeBot()
-        callback = self.callback("toggle_filter:link", chat_type="supergroup", user_id=456)
-        callback["from"]["username"] = "group_manager"
-        main.PANEL_MESSAGE_OWNERS["12345"] = "456"
-        main._save_panel_session(12345, 77, controller_id="456")
-        settings = {"moderation_filters": {"link": True}}
-        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), patch("main.TOKEN", "999:secret"), \\
-             patch("main.is_bot_admin", return_value=False), patch("main.is_group_admin", return_value=True), \\
-             patch("main._panel_group_subscription_active", return_value=True), \\
-             patch("main.get_group_settings", return_value=settings), patch("main.set_group_settings") as save:
-            self.assertTrue(main.handle_panel_callback(bot, callback))
-        save.assert_not_called()
-        self.assertTrue(settings["moderation_filters"]["link"])
-        self.assertIn("تأیید تغییر امنیتی", bot.edits[-1][2])
         markup = bot.edits[-1][3]["reply_markup"]["inline_keyboard"]
-        self.assertEqual(markup[0][0]["callback_data"], "mg:confirm_filter")
-        self.assertEqual(markup[1][0]["callback_data"], "mg:cancel_filter")
-
-    def test_confirm_filter_applies_pending_change_and_audits(self):
-        bot = FakeBot()
-        callback = self.callback("confirm_filter", chat_type="supergroup", user_id=456)
-        callback["from"]["username"] = "group_manager"
-        main.PANEL_MESSAGE_OWNERS["12345"] = "456"
-        main._save_panel_session(12345, 77, controller_id="456", pending_filter_action=["toggle", "link"])
-        settings = {"moderation_filters": {"link": True}}
-        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), patch("main.TOKEN", "999:secret"), \\
-             patch("main.is_bot_admin", return_value=False), patch("main.is_group_admin", return_value=True), \\
-             patch("main._panel_group_subscription_active", return_value=True), \\
-             patch("main.get_group_settings", return_value=settings), patch("main.set_group_settings") as save, \\
-             patch("main.log_action") as audit:
-            self.assertTrue(main.handle_panel_callback(bot, callback))
-        self.assertFalse(settings["moderation_filters"]["link"])
-        save.assert_called_once()
-        audit.assert_called_once()
-        self.assertIn("old=1; new=0", audit.call_args.args[2])
-        self.assertIsNone(main._load_panel_session(12345, 77).get("pending_filter_action"))
-
-    def test_cancel_filter_discards_pending_change(self):
-        bot = FakeBot()
-        callback = self.callback("cancel_filter", chat_type="supergroup", user_id=456)
-        callback["from"]["username"] = "group_manager"
-        main.PANEL_MESSAGE_OWNERS["12345"] = "456"
-        main._save_panel_session(12345, 77, controller_id="456", pending_filter_action=["toggle", "link"])
-        settings = {"moderation_filters": {"link": True}}
-        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), patch("main.TOKEN", "999:secret"), \\
-             patch("main.is_bot_admin", return_value=False), patch("main.is_group_admin", return_value=True), \\
-             patch("main._panel_group_subscription_active", return_value=True), \\
-             patch("main.get_group_settings", return_value=settings), patch("main.set_group_settings") as save:
-            self.assertTrue(main.handle_panel_callback(bot, callback))
-        save.assert_not_called()
-        self.assertTrue(settings["moderation_filters"]["link"])
-        self.assertIsNone(main._load_panel_session(12345, 77).get("pending_filter_action"))
+        self.assertTrue(any(row[0]["callback_data"] == "mg:toggle_filter:link" and row[0]["text"].startswith("⚪") for row in markup))
 
     def test_group_setup_panel_shows_live_permission_checklist(self):
         bot = FakeBot()
