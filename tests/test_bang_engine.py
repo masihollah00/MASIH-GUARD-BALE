@@ -44,6 +44,21 @@ class BangEngineTests(unittest.TestCase):
                 "from": {"id": uid, "first_name": name},
                 "message": {"chat": {"id": -123, "type": "supergroup"}}}
 
+    def test_tournament_history_uses_real_line_breaks_and_escapes_champion(self):
+        with bang_engine._db() as con:
+            con.execute(
+                "INSERT INTO mg_bang_tournaments "
+                "(tournament_id,chat_id,host_id,status,data_json,created_at,updated_at) "
+                "VALUES(?,?,?,?,?,?,?)",
+                ("BANG-CUP-01", "-123", "10", "finished",
+                 __import__("json").dumps({"champion": {"name": "<قهرمان>"}}),
+                 1, 2),
+            )
+        rendered = bang_engine._tournament_history_text(-123)
+        self.assertIn("\n", rendered)
+        self.assertNotIn(r"\n", rendered)
+        self.assertIn("&lt;قهرمان&gt;", rendered)
+        self.assertIn("پایان‌یافته", rendered)
     def test_plain_bang_is_instant_text_only_and_uses_four_random_group_members(self):
         for uid in (10, 11, 12, 13):
             bang_engine.observe_group_user({
