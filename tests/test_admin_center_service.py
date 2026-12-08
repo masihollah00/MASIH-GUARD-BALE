@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import database
 from admin_center_service import (
-    _backup, _restore, _audit_text, _settings_history_text, _groups_text, _bot_permissions_text, _group_security_assessment, _group_incidents_text,
+    _backup, _restore, _audit_text, _settings_history_text, _groups_text, _bot_permissions_text, _group_security_assessment, _group_incidents_text, _group_moderation_report,
     handle_admin_center_message,
 )
 
@@ -124,6 +124,38 @@ class AdminCenterTests(unittest.TestCase):
         self.assertIn("همه محافظ‌های مهم", report)
         self.assertNotIn("تخلف شناسایی شد", report)
 
+    def test_moderation_report_aggregates_only_the_requested_group(self):
+        with database.connect() as db:
+            db.execute("""CREATE TABLE mg_moderation_events(
+                id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
+                user_id TEXT NOT NULL, rule TEXT NOT NULL, removed INTEGER NOT NULL,
+                created_at TEXT NOT NULL)""")
+            now = __import__('datetime').datetime.now(__import__('datetime').timezone.utc).isoformat()
+            db.executemany(
+                "INSERT INTO mg_moderation_events(chat_id,user_id,rule,removed,created_at) VALUES(?,?,?,?,?)",
+                [('-100','7','link',1,now),('-100','7','phishing',0,now),('-200','8','scam',1,now)],
+            )
+        report = _group_moderation_report('-100')
+        self.assertIn('رویدادهای شناسایی‌شده: <b>2</b>', report)
+        self.assertIn('اعضای یکتای درگیر: <b>1</b>', report)
+        self.assertIn('پیام‌های حذف‌شده: <b>1</b>', report)
+        self.assertIn('لینک', report)
+        self.assertNotIn('کلاهبرداری', report)
+        self.assertNotIn('متن پیام', report)
+
+    @patch('admin_center_service.is_group_admin', return_value=True)
+    def test_group_admin_can_request_moderation_report(self, _admin):
+        message = {'chat': {'id': -100, 'type': 'supergroup'},
+                   'from': {'id': 7}, 'text': 'گزارش عملکرد محافظ‌ها'}
+        self.assertTrue(handle_admin_center_message(self.bot, message))
+        self.assertIn('گزارش عملکرد محافظ‌ها', self.bot.sent[-1][1])
+
+    @patch('admin_center_service.is_group_admin', return_value=False)
+    def test_non_admin_cannot_request_moderation_report(self, _admin):
+        message = {'chat': {'id': -100, 'type': 'supergroup'},
+                   'from': {'id': 7}, 'text': 'گزارش عملکرد محافظ‌ها'}
+        self.assertTrue(handle_admin_center_message(self.bot, message))
+        self.assertIn('مدیر تأییدشده', self.bot.sent[-1][1])
     def test_group_incident_report_is_scoped_to_the_current_group(self):
         database.log_action(
             "system", "system_incident",
