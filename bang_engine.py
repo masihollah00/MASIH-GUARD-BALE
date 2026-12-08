@@ -69,6 +69,17 @@ def init_bang_db():
             status TEXT NOT NULL, data_json TEXT NOT NULL,
             created_at REAL NOT NULL, updated_at REAL NOT NULL)""")
         con.execute("CREATE INDEX IF NOT EXISTS idx_bang_tournaments_chat ON mg_bang_tournaments(chat_id,status)")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_clan_seasons(
+            clan_id INTEGER NOT NULL, season_type TEXT NOT NULL, season_key TEXT NOT NULL,
+            clan_name TEXT NOT NULL, played INTEGER NOT NULL DEFAULT 0,
+            wins INTEGER NOT NULL DEFAULT 0, points INTEGER NOT NULL DEFAULT 0,
+            xp INTEGER NOT NULL DEFAULT 0, updated_at REAL NOT NULL,
+            PRIMARY KEY(clan_id,season_type,season_key))""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_clan_season_awards(
+            season_type TEXT NOT NULL, season_key TEXT NOT NULL, clan_id INTEGER NOT NULL,
+            award_key TEXT NOT NULL, awarded_at REAL NOT NULL,
+            PRIMARY KEY(season_type,season_key))""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_bang_clan_seasons_rank ON mg_bang_clan_seasons(season_type,season_key,points DESC,wins DESC,xp DESC)")
 
 
 def _save(room):
@@ -151,6 +162,123 @@ def _profile(user_id, name, played=0, wins=0, losses=0, xp=0):
             (str(user_id), str(name)[:48], played, wins, losses, xp, time.time()))
 
 
+
+def _clan_season_keys(timestamp=None):
+    stamp = time.time() if timestamp is None else float(timestamp)
+    return {"weekly": time.strftime("%G-W%V", time.gmtime(stamp)),
+            "monthly": time.strftime("%Y-%m", time.gmtime(stamp))}
+
+
+def _record_clan_season(con, players, winner_id, now):
+    ids = [str(p.get("id", "")) for p in players if str(p.get("id", ""))]
+    if len(ids) < 2:
+        return
+    placeholders = ",".join("?" for _ in ids)
+    rows = con.execute(
+        f"""SELECT m.user_id,m.clan_id,c.name FROM mg_bang_clan_members m
+            JOIN mg_bang_clans c ON c.clan_id=m.clan_id
+            WHERE m.user_id IN ({placeholders})""", ids).fetchall()
+    grouped = {}
+    for row in rows:
+        grouped.setdefault(int(row["clan_id"]), {"name": row["name"], "users": []})["users"].append(str(row["user_id"]))
+    if len(grouped) < 2:
+        return
+    keys = _clan_season_keys(now)
+    for clan_id, clan in grouped.items():
+        won = str(winner_id or "") in clan["users"]
+        points, bonus_xp = 1 + (3 if won else 0), 25 + (75 if won else 0)
+        for season_type, season_key in keys.items():
+            con.execute("""INSERT INTO mg_bang_clan_seasons
+                (clan_id,season_type,season_key,clan_name,played,wins,points,xp,updated_at)
+                VALUES(?,?,?,?,1,?,?,?,?)
+                ON CONFLICT(clan_id,season_type,season_key) DO UPDATE SET
+                clan_name=excluded.clan_name,played=played+1,wins=wins+excluded.wins,
+                points=points+excluded.points,xp=xp+excluded.xp,updated_at=excluded.updated_at""",
+                (clan_id, season_type, season_key, clan["name"], int(won), points, bonus_xp, now))
+        for user_id in clan["users"]:
+            con.execute("UPDATE mg_bang_profiles SET xp=xp+?,updated_at=? WHERE user_id=?",
+                        (bonus_xp, now, user_id))
+            con.execute("INSERT OR IGNORE INTO mg_bang_achievements(user_id,achievement_key,unlocked_at) VALUES(?,?,?)",
+                        (user_id, "clan_match", now))
+            if won:
+                con.execute("INSERT OR IGNORE INTO mg_bang_achievements(user_id,achievement_key,unlocked_at) VALUES(?,?,?)",
+                            (user_id, "clan_win", now))
+
+
+def _finalize_clan_seasons():
+    current = _clan_season_keys()
+    with _db() as con:
+        for season_type, current_key in current.items():
+            old = con.execute("SELECT DISTINCT season_key FROM mg_bang_clan_seasons WHERE season_type=? AND season_key<>?",
+                              (season_type, current_key)).fetchall()
+            for item in old:
+                season_key = item["season_key"]
+                exists = con.execute("SELECT 1 FROM mg_bang_clan_season_awards WHERE season_type=? AND season_key=?",
+                                     (season_type, season_key)).fetchone()
+                if exists:
+                    continue
+                champion = con.execute("""SELECT clan_id FROM mg_bang_clan_seasons
+                    WHERE season_type=? AND season_key=?
+                    ORDER BY points DESC,wins DESC,xp DESC,clan_id ASC LIMIT 1""",
+                    (season_type, season_key)).fetchone()
+                if not champion:
+                    continue
+                clan_id = int(champion["clan_id"])
+                badge_key = f"clan_champion_{season_type}_{season_key}"
+                members = con.execute("SELECT user_id FROM mg_bang_clan_members WHERE clan_id=?",
+                                       (clan_id,)).fetchall()
+                for member in members:
+                    con.execute("INSERT OR IGNORE INTO mg_bang_achievements(user_id,achievement_key,unlocked_at) VALUES(?,?,?)",
+                                (str(member["user_id"]), badge_key, time.time()))
+                con.execute("""INSERT OR IGNORE INTO mg_bang_clan_season_awards
+                    (season_type,season_key,clan_id,award_key,awarded_at) VALUES(?,?,?,?,?)""",
+                    (season_type, season_key, clan_id, badge_key, time.time()))
+
+
+def _clan_season_leaderboard_text():
+    _finalize_clan_seasons()
+    keys = _clan_season_keys()
+    lines = ["🏆 <b>لیگ تیمی سراسری BANG</b>", "━━━━━━━━━━━━━━━━━━━━",
+             "امتیاز کلن‌ها از مسابقات بین‌کلنی در تمام گروه‌ها جمع می‌شود."]
+    labels = {"weekly": "فصل هفتگی", "monthly": "فصل ماهانه"}
+    with _db() as con:
+        for season_type in ("weekly", "monthly"):
+            season_key = keys[season_type]
+            rows = con.execute("""SELECT clan_name,played,wins,points,xp FROM mg_bang_clan_seasons
+                WHERE season_type=? AND season_key=?
+                ORDER BY points DESC,wins DESC,xp DESC,clan_id ASC LIMIT 10""",
+                (season_type, season_key)).fetchall()
+            lines.extend(["", f"📅 <b>{labels[season_type]} | {season_key}</b>"])
+            if not rows:
+                lines.append("هنوز نتیجه بین‌کلنی برای این فصل ثبت نشده است.")
+            for index, row in enumerate(rows, 1):
+                medal = "🥇" if index == 1 else "🥈" if index == 2 else "🥉" if index == 3 else f"{index}."
+                lines.append(f"{medal} <b>{html.escape(row['clan_name'])}</b> — {row['points']} امتیاز | {row['wins']} برد | {row['played']} مسابقه | {row['xp']} XP تیمی")
+    lines += ["", "🎖️ قهرمان هر فصل پس از پایان فصل نشان افتخار می‌گیرد.",
+              "🎁 پاداش هر مسابقه بین‌کلنی: ۲۵ XP حضور و ۷۵ XP اضافه برای اعضای کلن برنده."]
+    return "\\n".join(lines)
+
+
+def _tournament_history_text(chat_id):
+    with _db() as con:
+        rows = con.execute("""SELECT tournament_id,status,data_json FROM mg_bang_tournaments
+            WHERE chat_id=? ORDER BY updated_at DESC LIMIT 8""", (str(chat_id),)).fetchall()
+    lines = ["📚 <b>تاریخچه تورنمنت‌های BANG</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    if not rows:
+        lines.append("هنوز تورنمنتی در این گروه ثبت نشده است.")
+    for row in rows:
+        try:
+            data = json.loads(row["data_json"])
+        except (TypeError, ValueError):
+            data = {}
+        champion = data.get("champion") or {}
+        status = {"registration": "ثبت‌نام", "running": "درحال‌برگزاری",
+                  "finished": "پایان‌یافته", "cancelled": "لغوشده"}.get(row["status"], row["status"])
+        suffix = f" | قهرمان: {html.escape(str(champion.get('name', '—')))}" if champion else ""
+        lines.append(f"• <code>{html.escape(row['tournament_id'])}</code> — {status}{suffix}")
+    return "\\n".join(lines)
+
+
 def _finish(room, winner_id=None):
     """Finish a room exactly once, even if a callback is delivered twice."""
     winner = str(winner_id) if winner_id is not None else ""
@@ -185,6 +313,7 @@ def _finish(room, winner_id=None):
                 (str(p["id"]), str(p.get("name", "بازیکن"))[:48], 1,
                  int(won), int(not won), 100 if won else 25, now),
             )
+        _record_clan_season(con, room["data"].get("players", []), winner, now)
     room["state"] = "finished"
     room["data"]["winner_id"] = winner
     _save(room)
@@ -373,10 +502,18 @@ def _achievement_text(user_id):
         "shield_10": "استاد سپر",
         "charge_10": "مدیریت انرژی",
         "pulse_10": "فرمانروای پالس",
+        "clan_match": "عضو لیگ تیمی",
+        "clan_win": "پیروزی تیمی",
     }
     with _db() as con:
         rows = con.execute("SELECT achievement_key,unlocked_at FROM mg_bang_achievements WHERE user_id=? ORDER BY unlocked_at DESC",
                            (str(user_id),)).fetchall()
+    for row in rows:
+        key = str(row["achievement_key"])
+        if key.startswith("clan_champion_weekly_"):
+            labels[key] = "قهرمان فصل هفتگی " + key[len("clan_champion_weekly_"):]
+        elif key.startswith("clan_champion_monthly_"):
+            labels[key] = "قهرمان فصل ماهانه " + key[len("clan_champion_monthly_"):]
     lines = ["🏅 <b>دستاوردهای BANG</b>", "━━━━━━━━━━━━━━━━━━━━"]
     if not rows:
         lines.append("هنوز دستاوردی باز نشده است؛ اولین مسابقه‌ات را کامل کن.")
@@ -794,6 +931,12 @@ def handle_message(bot, message):
         return True
     if text in {"لیگ بنگ", "فصل بنگ", "رتبه فصل بنگ"}:
         _send(bot, chat.get("id"), _season_leaderboard_text())
+        return True
+    if text in {"لیگ تیمی بنگ", "رتبه کلن‌های بنگ", "فصل تیمی بنگ"}:
+        _send(bot, chat.get("id"), _clan_season_leaderboard_text())
+        return True
+    if text in {"تاریخچه تورنمنت بنگ", "تورنمنت‌های قبلی بنگ"}:
+        _send(bot, chat.get("id"), _tournament_history_text(chat.get("id")))
         return True
     if text in {"رتبه بنگ", "رنک بنگ", "جدول بنگ"}:
         _send(bot, chat.get("id"), _leaderboard_text())
