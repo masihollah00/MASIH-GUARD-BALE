@@ -337,17 +337,23 @@ def _level_snapshot(chat_id, user_id):
             "SELECT user_id,first_name,username,message_count FROM mg_group_members WHERE chat_id=? AND user_id=?",
             (str(chat_id), str(user_id)),
         ).fetchone()
+        count = int(row["message_count"] or 0) if row else 0
+        last_seen = str(row["last_seen"] or "") if row else ""
         ahead = db.execute(
-            "SELECT COUNT(*) AS n FROM mg_group_members WHERE chat_id=? AND message_count>COALESCE((SELECT message_count FROM mg_group_members WHERE chat_id=? AND user_id=?),0)",
-            (str(chat_id), str(chat_id), str(user_id)),
+            "SELECT COUNT(*) AS n FROM mg_group_members WHERE chat_id=? AND "
+            "(message_count>? OR (message_count=? AND "
+            "(last_seen>? OR (last_seen=? AND user_id<?))))",
+            (str(chat_id), count, count, last_seen, last_seen, str(user_id)),
         ).fetchone()
         total = db.execute("SELECT COUNT(*) AS n FROM mg_group_members WHERE chat_id=?", (str(chat_id),)).fetchone()
-    count = int(row["message_count"] or 0) if row else 0
     return {
         "count": count, "level": count // 30, "progress": count % 30,
         "rank": int(ahead["n"] or 0) + 1,
         "members": int(total["n"] or 0),
         "name": str(row["first_name"] or row["username"] or "عضو") if row else "عضو",
+        "username": str(row["username"] or "") if row else "",
+        "last_seen": last_seen,
+        "registered": bool(row),
     }
 
 
@@ -356,8 +362,10 @@ def _level_text(chat_id, user_id):
     remaining = 30 - info["progress"] if info["progress"] else 30
     return (
         "🏅 <b>پروفایل فعالیت شما</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"👤 عضو: <b>{html.escape(info['name'])}</b>\n"
-        f"⭐ لِول: <b>{info['level']}</b>\n"
+        f"👤 عضو: <b>{html.escape(info['name'])}</b>\\n"
+        + (f"🔖 شناسه کاربری: <code>{html.escape(str(user_id))}</code>\\n" if info.get("registered") else "")
+        + (f"🔗 نام کاربری: @{html.escape(info['username'])}\\n" if info.get("username") else "")
+        + f"⭐ سطح فعالیت: <b>{info['level']}</b>\\n"
         f"💬 پیام‌های معتبر: <b>{info['count']}</b>\n"
         f"📈 پیشرفت لِول بعدی: <b>{info['progress']}/۳۰</b>\n"
         f"🎯 پیام تا لِول بعد: <b>{remaining}</b>\n"
@@ -394,7 +402,13 @@ def handle_group_tools_message(bot, message):
     raw_text=str(message.get("text") or "").strip()
     text=raw_text.casefold().replace("ي","ی").replace("ك","ک")
     # Level/profile queries are available to all members; management actions remain admin-only.
-    level_commands = {"لول", "سطح", "لول من", "سطح من", "رتبه من", "جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی لول", "رتبه‌بندی لول"}
+    leaderboard_commands = {
+        "جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی فعالیت",
+        "رتبه بندی لول", "رتبه‌بندی لول", "رتبه‌بندی", "رتبه بندی",
+        "برترین اعضا", "جدول سطح", "رتبه گروه",
+    }
+    profile_commands = {"لول", "سطح", "لول من", "سطح من", "رتبه من", "پروفایل", "پروفایل من", "آمار فعالیت من"}
+    level_commands = leaderboard_commands | profile_commands
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
     # Read-only group statistics are available to every member by the short command.
@@ -409,10 +423,14 @@ def handle_group_tools_message(bot, message):
             _send(bot, chat.get("id"), _tag(bot, chat.get("id"), tag_commands[text]))
         return True
     if text in level_commands:
-        if text in {"جدول لول", "جدول فعالیت", "رتبه‌بندی فعالیت", "رتبه بندی لول", "رتبه‌بندی لول"}:
+        if text in leaderboard_commands:
             _send(bot, chat.get("id"), _level_leaderboard(chat.get("id")))
-        elif uid is not None:
-            _send(bot, chat.get("id"), _level_text(chat.get("id"), uid))
+        else:
+            reply = message.get("reply_to_message") or {}
+            target = reply.get("from") or reply.get("from_user") or {}
+            target_id = target.get("id") if target.get("id") is not None else uid
+            if target_id is not None:
+                _send(bot, chat.get("id"), _level_text(chat.get("id"), target_id))
         return True
     # Bare «پنل» belongs to the main bot panel; group tools open only via explicit group-panel commands.
     actions={"پنل گروه","پنل مدیریت گروه","/gpanel","آمار","امار","آمار گروه","آمار گپ","/gstats","پین","سنجاق","/pin","برداشتن پین","حذف پین","/unpin","خوشامد پیش‌فرض","خوشامد پیشفرض","پیش‌نمایش خوشامد"}
