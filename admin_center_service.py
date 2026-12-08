@@ -255,6 +255,41 @@ def _group_security_assessment(chat_id):
     return level, "\n".join(lines)
 
 
+def _group_incidents_text(chat_id):
+    """Show only recorded system incidents explicitly associated with this group."""
+    with connect() as db:
+        rows = db.execute(
+            "SELECT detail,created_at FROM audit_logs "
+            "WHERE action='system_incident' AND detail LIKE ? "
+            "ORDER BY id DESC LIMIT 15",
+            (f"%chat_id={str(chat_id)};%",),
+        ).fetchall()
+    if not rows:
+        return (
+            "🧾 <b>رخدادهای فنی گروه</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+            "رخداد فنی ثبت‌شده‌ای برای این گروه پیدا نشد."
+        )
+    lines = [
+        "🧾 <b>رخدادهای فنی ثبت‌شده گروه</b>",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+    for row in rows:
+        fields = {}
+        for part in str(row["detail"] or "").split("; "):
+            if "=" in part:
+                key, value = part.split("=", 1)
+                fields[key] = value
+        stamp = str(row["created_at"] or "").replace("T", " ")[:16]
+        lines.append(
+            f"• شناسه: <code>{html.escape(fields.get('reference', 'نامشخص'))}</code>\\n"
+            f"بخش: {html.escape(fields.get('component', 'نامشخص'))} | "
+            f"نوع: {html.escape(fields.get('type', 'خطا'))}\\n"
+            f"زمان: {html.escape(stamp)}"
+        )
+    lines.append("\\nجزئیات فنی کامل فقط در گزارش اجرای هاست قابل بررسی است.")
+    return "\\n".join(lines)
+
+
 def _group_health_report(bot, chat_id, title):
     """Combine live bot permissions, configured protections and recorded activity."""
     permissions = _bot_permissions_text(bot, chat_id)
@@ -393,7 +428,7 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         _send(bot, chat_id, report, parse_mode="HTML")
         log_action(uid, "group_health_reported", f"chat_id={chat_id}; command={normalized}")
         return True
-    commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تاریخچه تنظیمات گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
+    commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تاریخچه تنظیمات گروه", "رخدادهای امنیتی گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
     if normalized not in commands:
         return False
     if uid is None or is_group_admin(bot, chat_id, uid) is not True:
@@ -420,6 +455,9 @@ def handle_admin_center_message(bot, message, ai_callback=None):
     elif normalized == "تاریخچه تنظیمات گروه":
         _send(bot, chat_id, _settings_history_text(chat_id))
         log_action(uid, "group_settings_history_viewed", detail)
+    elif normalized == "رخدادهای امنیتی گروه":
+        _send(bot, chat_id, _group_incidents_text(chat_id), parse_mode="HTML")
+        log_action(uid, "group_incidents_viewed", detail)
     elif normalized == "تحلیل هوشمند گروه":
         prompt = _group_ai_context(chat_id, chat.get("title"))
         if callable(ai_callback):
