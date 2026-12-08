@@ -461,6 +461,8 @@ def moderate_group_content(bot, message):
 
     deleted = _remove_message(bot, chat.get("id"), message)
     _record_moderation_event(chat.get("id"), sender_id, reason, deleted)
+    strike_count = None
+    auto_restriction_applied = False
     if settings.get("mg_auto_moderation_strikes", False):
         try:
             strike_count = _record_auto_violation(chat.get("id"), sender_id, _message_id(message), reason)
@@ -470,6 +472,7 @@ def moderate_group_content(bot, message):
                         "can_send_messages": False, "can_send_media_messages": False,
                         "can_send_other_messages": False, "can_add_web_page_previews": False,
                     }, until_date=int(time.time()) + 600)
+                    auto_restriction_applied = True
                     _LOGGER.info("Automatic moderation restriction applied (chat_id=%s,user_id=%s,count=%s)", chat.get("id"), sender_id, strike_count)
                 except Exception:
                     _LOGGER.exception("Automatic moderation restriction failed (chat_id=%s,user_id=%s)", chat.get("id"), sender_id)
@@ -480,6 +483,12 @@ def moderate_group_content(bot, message):
     if now - _MOD_NOTICE.get(notice_key, 0) >= 8:
         try:
             outcome = "پیام متخلف با موفقیت حذف شد." if deleted else "پیام شناسایی شد، اما حذف نشد؛ مجوز حذف پیام ربات را بررسی کنید."
+            if strike_count is not None:
+                outcome += f" پرونده ۲۴ ساعته: تخلف شماره {strike_count}."
+                if auto_restriction_applied:
+                    outcome += " محدودیت سکوت ۱۰ دقیقه‌ای نیز اعمال شد."
+                elif strike_count >= 3 and strike_count % 3 == 0:
+                    outcome += " اعمال محدودیت سکوت ناموفق بود؛ دسترسی مدیریتی ربات را بررسی کنید."
             _security_notice(bot, chat, "شناسایی تخلف امنیتی", member=sender, reason=label(reason), action="پاکسازی پیام متخلف" if deleted else "تلاش برای پاکسازی پیام", outcome=outcome, reference=_message_id(message))
             _MOD_NOTICE[notice_key] = now
         except Exception:
