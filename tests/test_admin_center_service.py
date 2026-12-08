@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import database
 from admin_center_service import (
-    _backup, _restore, _audit_text, _settings_history_text, _groups_text, _bot_permissions_text, _group_security_assessment,
+    _backup, _restore, _audit_text, _settings_history_text, _groups_text, _bot_permissions_text, _group_security_assessment, _group_incidents_text,
     handle_admin_center_message,
 )
 
@@ -123,6 +123,43 @@ class AdminCenterTests(unittest.TestCase):
         self.assertEqual(level, "مناسب بر اساس تنظیمات ذخیره‌شده")
         self.assertIn("همه محافظ‌های مهم", report)
         self.assertNotIn("تخلف شناسایی شد", report)
+
+    def test_group_incident_report_is_scoped_to_the_current_group(self):
+        database.log_action(
+            "system", "system_incident",
+            "reference=ABC123; component=moderation; chat_id=-100; type=RuntimeError",
+        )
+        database.log_action(
+            "system", "system_incident",
+            "reference=XYZ789; component=payments; chat_id=-200; type=ValueError",
+        )
+        report = _group_incidents_text("-100")
+        self.assertIn("ABC123", report)
+        self.assertIn("moderation", report)
+        self.assertNotIn("XYZ789", report)
+        self.assertNotIn("payments", report)
+
+    @patch("admin_center_service.is_group_admin", return_value=True)
+    def test_group_admin_can_request_group_incident_report(self, _admin):
+        database.log_action(
+            "system", "system_incident",
+            "reference=ABC123; component=moderation; chat_id=-100; type=RuntimeError",
+        )
+        message = {
+            "chat": {"id": -100, "type": "supergroup", "title": "Test"},
+            "from": {"id": 7}, "text": "رخدادهای امنیتی گروه",
+        }
+        self.assertTrue(handle_admin_center_message(self.bot, message))
+        self.assertIn("ABC123", self.bot.sent[-1][1])
+
+    @patch("admin_center_service.is_group_admin", return_value=False)
+    def test_non_admin_cannot_request_group_incident_report(self, _admin):
+        message = {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 7}, "text": "رخدادهای امنیتی گروه",
+        }
+        self.assertTrue(handle_admin_center_message(self.bot, message))
+        self.assertIn("مدیر تأییدشده", self.bot.sent[-1][1])
 
     def test_bot_permissions_report_uses_explicit_bale_fields(self):
         report = _bot_permissions_text(self.bot, "-100")
