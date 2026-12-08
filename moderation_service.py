@@ -440,10 +440,21 @@ def moderate_group_content(bot, message):
         _DUPLICATES[cache_key] = (key_text, now)
 
     if reason is None and flags.get("flood"):
-        recent = [stamp for stamp in _FLOOD.get(cache_key, []) if now - stamp <= (5 if emergency_active else 6)]
+        try:
+            flood_window = max(5, min(30, int(settings.get("moderation_flood_window_seconds", 6))))
+            flood_limit = max(3, min(20, int(settings.get("moderation_flood_limit", 8))))
+        except (TypeError, ValueError):
+            flood_window, flood_limit = 6, 8
+        if strict_mode:
+            flood_window = min(flood_window, 6)
+            flood_limit = min(flood_limit, 6)
+        if emergency_active:
+            flood_window = min(flood_window, 5)
+            flood_limit = min(flood_limit, 5)
+        recent = [stamp for stamp in _FLOOD.get(cache_key, []) if now - stamp <= flood_window]
         recent.append(now)
         _FLOOD[cache_key] = recent
-        if len(recent) > (5 if emergency_active else (6 if strict_mode else 8)):
+        if len(recent) > flood_limit:
             reason = "flood"
 
     if reason is None and flags.get("commands") and raw_text.startswith("/"):
