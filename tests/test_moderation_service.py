@@ -253,6 +253,20 @@ class ModerationTests(unittest.TestCase):
             ))
         self.assertIn("فقط برای مدیران تأییدشده", self.bot.sent[-1][1])
 
+    def test_configured_flood_threshold_is_applied(self):
+        settings = {"moderation_flood_limit": 3, "moderation_flood_window_seconds": 10}
+        with patch("database.get_group_settings", return_value=settings), \
+             patch("moderation_service._admin", return_value=False), \
+             patch("moderation_service.time.monotonic", side_effect=[1, 2, 3, 4, 4.1]), \
+             patch("moderation_service._remove_message", return_value=True), \
+             patch("moderation_service._record_moderation_event"), \
+             patch("moderation_service._security_notice"):
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(90, 900, "پیام اول")))
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(90, 901, "پیام دوم")))
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(90, 902, "پیام سوم")))
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, self.msg(90, 903, "پیام چهارم")))
+        self.assertIn((-800, 903), self.bot.deleted)
+
     def test_auto_strikes_count_unique_messages_in_24_hours(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch("database.DB_PATH", Path(folder) / "auto-strikes.sqlite3"):
