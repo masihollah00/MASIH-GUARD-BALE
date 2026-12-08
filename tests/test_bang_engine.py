@@ -9,9 +9,13 @@ class FakeBot:
     def __init__(self):
         self.sent = []
         self.answers = []
+        self.edits = []
     def send_message(self, chat_id, text, **kwargs):
         self.sent.append((chat_id, text, kwargs))
         return {"message_id": len(self.sent)}
+    def edit_message_text(self, chat_id, message_id, text, **kwargs):
+        self.edits.append((chat_id, message_id, text, kwargs))
+        return {"message_id": message_id}
     def answer_callback(self, callback_id, text=""):
         self.answers.append((callback_id, text))
 
@@ -113,6 +117,17 @@ class BangEngineTests(unittest.TestCase):
         self.assertEqual(saved["data"]["players"][1]["shield"], 0)
         self.assertEqual(saved["data"]["players"][1]["energy"], 3)
 
+
+    def test_lobby_updates_reuse_the_original_message(self):
+        bang_engine.create_room(self.bot, self.msg)
+        room = bang_engine._active(-123)
+        rid = room["room_id"]
+        self.assertEqual(len(self.bot.sent), 1)
+        self.assertTrue(room["data"].get("message_id"))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        self.assertEqual(len(self.bot.sent), 1)
+        self.assertEqual(len(self.bot.edits), 1)
+        self.assertEqual(self.bot.edits[0][1], room["data"]["message_id"])
 
     def test_bang_guide_and_leaderboard_commands(self):
         guide = dict(self.msg, text="راهنمای بنگ")
