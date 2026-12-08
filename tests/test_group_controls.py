@@ -115,7 +115,8 @@ class GroupFloodControlTests(unittest.TestCase):
         self.assertIn("۳۰", self.bot.sent[-1][1])
 
     def test_duplicate_window_rejects_out_of_range_and_requires_admin(self):
-        with patch.object(group_controls, "is_group_admin", return_value=True):
+        with patch.object(group_controls, "is_group_admin", return_value=True), \\
+             patch.object(group_controls, "get_group_settings", return_value={}):
             self.message["text"] = "تنظیم ضدتکرار ۳"
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
         self.assertIn("۵ تا ۱۲۰", self.bot.sent[-1][1])
