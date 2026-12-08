@@ -109,5 +109,13 @@ class MediaQueueTests(unittest.TestCase):
             count=db.execute("SELECT COUNT(*) FROM mg_media_queue WHERE chat_id=?",("-3003",)).fetchone()[0]
         self.assertEqual(count,0)
 
+
+    def test_queue_buttons_do_not_claim_voice_chat_or_real_player_playback(self):
+        keyboard = media_service._keyboard()["inline_keyboard"]
+        labels = [button["text"] for row in keyboard for button in row]
+        self.assertIn("📤 ارسال فایل بعدی", labels)
+        self.assertNotIn("▶️ پخش / ادامه", labels)
+
+
 if __name__=="__main__":
     unittest.main()
