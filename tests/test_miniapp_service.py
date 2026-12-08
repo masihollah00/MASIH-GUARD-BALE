@@ -5,6 +5,7 @@ from pathlib import Path
 from miniapp_service import (
     parse_game_launch, ADVANCED_GAME_COMMANDS, MAFIA_GAME_COMMANDS,
     MINES_GAME_COMMANDS, BOARD_GAME_COMMANDS, BATTLESHIP_GAME_COMMANDS, CHESS_GAME_COMMANDS,
+    BANG_GAME_COMMANDS,
 )
 
 
@@ -19,6 +20,9 @@ class MiniAppServiceTests(unittest.TestCase):
                          ("battleship", "نبرد دریایی", "battleship"))
         self.assertEqual(len(ADVANCED_GAME_COMMANDS), 4)
         self.assertEqual(MAFIA_GAME_COMMANDS, {"mafia": "/mafia"})
+        self.assertEqual(BANG_GAME_COMMANDS, {"bang": "بنگ"})
+        self.assertEqual(parse_game_launch(json.dumps({"action": "launch_game", "game": "bang"})),
+                         ("bang", "بنگ", "bang"))
         self.assertEqual(MINES_GAME_COMMANDS, {"mines": "میدان مین"})
         for game_id in BOARD_GAME_COMMANDS:
             self.assertEqual(parse_game_launch(json.dumps({"action": "launch_game", "game": game_id})),
@@ -54,7 +58,7 @@ class MiniAppServiceTests(unittest.TestCase):
         html = page.read_text(encoding="utf-8")
         self.assertIn("https://tapi.bale.ai/miniapp.js?3", html)
         self.assertIn("sendData", html)
-        for game_id in list(BOARD_GAME_COMMANDS) + list(BATTLESHIP_GAME_COMMANDS) + list(CHESS_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS) + list(MINES_GAME_COMMANDS):
+        for game_id in list(BOARD_GAME_COMMANDS) + list(BATTLESHIP_GAME_COMMANDS) + list(CHESS_GAME_COMMANDS) + list(ADVANCED_GAME_COMMANDS) + list(MAFIA_GAME_COMMANDS) + list(MINES_GAME_COMMANDS) + list(BANG_GAME_COMMANDS):
             self.assertIn('id:"' + game_id + '"', html)
         # Mini App navigation and primary actions must be wired to handlers.
         for marker in (
