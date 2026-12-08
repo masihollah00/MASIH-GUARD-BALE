@@ -202,6 +202,15 @@ def create_room(bot, message):
     return True
 
 
+def _leaderboard_text():
+    with _db() as con:
+        rows = con.execute("SELECT display_name,wins,played,xp FROM mg_bang_profiles ORDER BY wins DESC,xp DESC,played ASC LIMIT 10").fetchall()
+    lines = ["🏆 <b>رتبه‌بندی BANG</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    lines.extend(f"{i}. {html.escape(row['display_name'])} — {row['wins']} برد / {row['played']} مسابقه | XP {row['xp']}"
+                 for i, row in enumerate(rows, 1))
+    return "\\n".join(lines) if rows else "هنوز رتبه‌ای ثبت نشده است."
+
+
 def handle_message(bot, message):
     chat = message.get("chat") or {}
     text = (message.get("text") or "").strip().casefold()
@@ -209,6 +218,19 @@ def handle_message(bot, message):
         return False
     if text in {"بنگ", "شروع بنگ", "bang", "/bang"} or text.startswith("/bang@"):
         return create_room(bot, message)
+    if text in {"راهنمای بنگ", "راهنما بنگ"}:
+        _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\\n۱) با «بنگ» اتاق بساز.\\n۲) بازیکنان با دکمه ورود عضو شوند.\\n۳) میزبان مسابقه را آغاز کند.\\n۴) در نوبت خود سپر بساز، انرژی شارژ کن یا پالس مجازی را به یکی از رقبا بفرست.\\n۵) آخرین بازیکن باقی‌مانده برنده است.\\n\\nتمام امتیازها و تجهیزات مجازی‌اند.")
+        return True
+    if text in {"رتبه بنگ", "رنک بنگ", "جدول بنگ"}:
+        _send(bot, chat.get("id"), _leaderboard_text())
+        return True
+    if text in {"وضعیت بنگ", "اتاق بنگ"}:
+        room = _active(chat.get("id"))
+        if not room:
+            _send(bot, chat.get("id"), "در این گروه اتاق BANG فعالی وجود ندارد.")
+        else:
+            _send(bot, chat.get("id"), _room_text(room), _keyboard(room))
+        return True
     if text in {"آمار بنگ", "پروفایل بنگ"}:
         uid = str((message.get("from") or {}).get("id", ""))
         with _db() as con:
@@ -251,11 +273,7 @@ def handle_callback(bot, callback):
         _answer(bot, callback, "اتاق BANG آماده شد")
         return True
     if action == "leaderboard":
-        with _db() as con:
-            rows = con.execute("SELECT display_name,wins,played,xp FROM mg_bang_profiles ORDER BY wins DESC,xp DESC LIMIT 10").fetchall()
-        body = ["🏆 <b>رتبه‌بندی BANG</b>"]
-        body += [f"{i}. {html.escape(r['display_name'])} — {r['wins']} برد / {r['played']} مسابقه" for i, r in enumerate(rows, 1)]
-        _send(bot, (callback.get("message") or {}).get("chat", {}).get("id"), "\n".join(body))
+        _send(bot, (callback.get("message") or {}).get("chat", {}).get("id"), _leaderboard_text())
         _answer(bot, callback, "رتبه‌بندی آماده شد")
         return True
     if len(parts) < 3:
