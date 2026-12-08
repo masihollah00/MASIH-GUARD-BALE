@@ -76,7 +76,7 @@ def _parse_duplicate_command(text):
         return ("status", None)
     if value in ("بازنشانی ضدتکرار", "ضدتکرار پیشفرض", "ضدتکرار پیش فرض"):
         return ("set", 20)
-    match = re.fullmatch(r"تنظیم ضدتکرار\\s+(\\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?", value)
+    match = re.fullmatch(r"تنظیم ضدتکرار\s+(\d+)(?:\s*(?:ثانیه|ثانیه‌ای))?", value)
     if not match:
         return None
     seconds = int(match.group(1))
