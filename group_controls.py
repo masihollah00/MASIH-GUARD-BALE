@@ -1,7 +1,7 @@
 """Natural-language moderation controls for MASIH GUARD BALE."""
 import html
 import re
-from database import get_group_settings, set_group_settings
+from database import get_group_settings, set_group_settings, log_action
 from moderation_service import is_group_admin
 from moderation_rules import RULES, DEFAULTS, enabled_flags, normalize
 
@@ -54,10 +54,19 @@ def _parse_filter_command(text):
 def _read_flags(chat_id):
     return enabled_flags(get_group_settings(chat_id))
 
-def _save_flags(chat_id, flags):
+def _save_flags(chat_id, flags, actor_id=None):
     settings = get_group_settings(chat_id)
+    previous = settings.get("moderation_filters") or {}
+    changed = []
+    for key, value in flags.items():
+        old_value = bool(previous.get(key, DEFAULTS.get(key, True)))
+        if old_value != bool(value):
+            changed.append((key, old_value, bool(value)))
     settings["moderation_filters"] = dict(flags)
     set_group_settings(chat_id, settings)
+    for key, old_value, new_value in changed:
+        log_action(actor_id or "unknown", "group_setting_changed",
+                   f"chat_id={chat_id}; key=moderation_filters.{key}; old={int(old_value)}; new={int(new_value)}")
 
 def _status(flags):
     lines = ["🛡️ <b>مرکز حفاظت گروه | مسیح گارد</b>","━━━━━━━━━━━━━━━━━━"]
@@ -100,7 +109,7 @@ def handle_group_control_message(bot, message):
         return True
     if action in ("all_on","all_off"):
         flags={name:(action=="all_on") for name in RULES}
-        _save_flags(chat_id,flags)
+        _save_flags(chat_id,flags,user_id)
         _send(bot,chat_id,f"✅ وضعیت تمام {len(RULES)} فیلتر حفاظتی با موفقیت به‌روزرسانی شد. "+("همه فیلترها اکنون فعال‌اند." if action=="all_on" else "همه فیلترها اکنون غیرفعال‌اند."))
         return True
     flags[key]=(action=="on")
