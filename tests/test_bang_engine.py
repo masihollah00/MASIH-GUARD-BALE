@@ -124,6 +124,31 @@ class BangEngineTests(unittest.TestCase):
         self.assertTrue(bang_engine.handle_message(self.bot, dict(self.msg, text="آمار شلیک من")))
         self.assertIn("پرونده آماری", self.bot.sent[-1][1])
 
+    def test_quick_bang_achievements_and_streaks_are_derived_from_events(self):
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({"chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"}})
+        # Player 10 receives three consecutive wins, then a loss.
+        samples = [
+            [("11", "بازیکن11"), ("12", "بازیکن12"), ("13", "بازیکن13"), ("10", "بازیکن10")],
+            [("11", "بازیکن11"), ("12", "بازیکن12"), ("13", "بازیکن13"), ("10", "بازیکن10")],
+            [("11", "بازیکن11"), ("12", "بازیکن12"), ("13", "بازیکن13"), ("10", "بازیکن10")],
+            [("10", "بازیکن10"), ("11", "بازیکن11"), ("12", "بازیکن12"), ("13", "بازیکن13")],
+        ]
+        for idx, selected in enumerate(samples):
+            if idx:
+                with bang_engine._db() as con:
+                    con.execute("DELETE FROM mg_bang_quick_cooldowns WHERE user_id='10'")
+            with patch.object(bang_engine.random, "sample", return_value=selected):
+                bang_engine.handle_message(self.bot, self.msg)
+        record = bang_engine._quick_bang_player_record(-123, 10)
+        self.assertEqual(record["played"], 4)
+        self.assertEqual(record["best_win_streak"], 3)
+        self.assertEqual(record["current_streak"], 0)
+        self.assertIn("شروع مسیر", [badge[1] for badge in record["badges"]])
+        self.assertTrue(bang_engine.handle_message(self.bot, dict(self.msg, text="افتخارات شلیک من")))
+        self.assertIn("بهترین زنجیره برد", self.bot.sent[-1][1])
+
     def test_quick_bang_cooldown_is_five_minutes_per_user(self):
         msg = dict(self.msg)
         msg["reply_to_message"] = {"from": {"id": 11, "first_name": "هدف"}}
