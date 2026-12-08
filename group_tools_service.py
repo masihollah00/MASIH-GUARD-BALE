@@ -548,6 +548,66 @@ def _tag(bot, chat_id, mode):
         + (f"\n➡️ برای ادامه تگ {remaining} عضو بعدی، همین گزینه را پس از ۶۰ ثانیه دوباره بزن." if remaining else "")
     )
 
+INACTIVITY_ALLOWED_DAYS = (7, 14, 30, 60, 90)
+
+
+def _inactivity_report(chat_id, days=7):
+    """Report observed members whose last recorded message is older than days."""
+    _ensure()
+    days = int(days)
+    if days not in INACTIVITY_ALLOWED_DAYS:
+        raise ValueError("Unsupported inactivity window")
+    now = datetime.now(timezone.utc)
+    cutoff = (now - timedelta(days=days)).isoformat()
+    with connect() as db:
+        rows = db.execute(
+            """SELECT user_id,first_name,username,last_seen
+               FROM mg_group_members
+               WHERE chat_id=? AND last_seen<?
+               ORDER BY last_seen ASC,user_id ASC LIMIT 30""",
+            (str(chat_id), cutoff),
+        ).fetchall()
+        total = db.execute(
+            "SELECT COUNT(*) AS n FROM mg_group_members WHERE chat_id=? AND last_seen<?",
+            (str(chat_id), cutoff),
+        ).fetchone()
+    lines = [
+        f"⏳ <b>گزارش کم‌فعالیتی اعضا | {days} روز</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"👥 اعضای دارای آخرین پیام قدیمی‌تر از بازه: <b>{int(total['n'] or 0)}</b>",
+        "این گزارش فقط بر اساس پیام‌هایی است که ربات از زمان فعال‌بودن خود ثبت کرده است.",
+        "",
+    ]
+    if not rows:
+        lines.append("✅ موردی در داده‌های ثبت‌شده پیدا نشد.")
+    else:
+        for index, row in enumerate(rows, 1):
+            name = html.escape(str(row["first_name"] or row["username"] or "عضو")[:48])
+            uid = html.escape(str(row["user_id"]), quote=True)
+            try:
+                seen = datetime.fromisoformat(str(row["last_seen"])).astimezone(TIMEZONE)
+                seen_text = seen.strftime("%Y/%m/%d %H:%M")
+            except (TypeError, ValueError, OverflowError):
+                seen_text = "نامشخص"
+            lines.append(f'{index}. <a href="tg://user?id={uid}">{name}</a> — آخرین پیام ثبت‌شده: <b>{html.escape(seen_text)}</b>')
+        if int(total["n"] or 0) > len(rows):
+            lines.append(f"… و {int(total['n']) - len(rows)} عضو دیگر؛ برای جلوگیری از طولانی‌شدن گزارش فقط ۳۰ مورد نمایش داده شد.")
+    lines.extend(["", "🔒 این فهرست به معنی اطلاع از آنلاین‌بودن یا عضویت فعلی افراد نیست."])
+    return "\\n".join(lines)
+
+
+def _inactivity_setting_text(chat_id):
+    settings = get_group_settings(chat_id)
+    enabled = bool(settings.get("mg_inactivity_alert_enabled", False))
+    days = int(settings.get("mg_inactivity_days", 7) or 7)
+    return (
+        "⚙️ <b>وضعیت هشدار کم‌فعالیتی</b>\\n"
+        f"وضعیت: <b>{'روشن' if enabled else 'خاموش'}</b>\\n"
+        f"بازه بررسی: <b>{days} روز</b>\\n"
+        "گزارش با فرمان «گزارش کم‌فعال‌ها» و فقط به درخواست مدیر ساخته می‌شود."
+    )
+
+
 def _activity_leaderboard(chat_id, days):
     """Rank members by real message events in a rolling activity window."""
     days = int(days)
@@ -670,6 +730,10 @@ def handle_group_tools_message(bot, message):
     mission_commands = {"ماموریت", "ماموریت روزانه", "ماموریت‌های روزانه", "ماموریت های روزانه", "جوایز من", "امتیاز من"}
     redeem_commands = {"خرید اشتراک با امتیاز", "اشتراک رایگان", "تمدید اشتراک با امتیاز"}
     mission_rank_commands = {"رتبه‌بندی مأموریت", "رتبه بندی مأموریت", "جدول امتیاز مأموریت", "برترین مأموریت‌ها", "برترین ماموریت‌ها"}
+    inactivity_report_commands = {"گزارش کم‌فعال‌ها", "گزارش کم فعال‌ها", "گزارش اعضای کم‌فعال", "گزارش اعضای کم فعال"}
+    inactivity_enable_commands = {"تنظیم هشدار فعالیت", "روشن کردن هشدار فعالیت", "فعال‌سازی هشدار فعالیت"}
+    inactivity_disable_commands = {"خاموشی هشدار فعالیت", "خاموش کردن هشدار فعالیت", "غیرفعال‌سازی هشدار فعالیت"}
+    inactivity_status_commands = {"وضعیت هشدار فعالیت", "تنظیمات هشدار فعالیت"}
     activity_rank_commands = {
         "رتبه روزانه فعالیت": 1, "رتبه‌بندی روزانه فعالیت": 1, "رتبه بندی روزانه فعالیت": 1,
         "رتبه هفتگی فعالیت": 7, "رتبه‌بندی هفتگی فعالیت": 7, "رتبه بندی هفتگی فعالیت": 7,
@@ -688,6 +752,56 @@ def handle_group_tools_message(bot, message):
             _send(bot, chat.get("id"), "⛔ اجرای تگ گروهی فقط برای مدیر تأییدشده همین گروه مجاز است.")
         else:
             _send(bot, chat.get("id"), _tag(bot, chat.get("id"), tag_commands[text]))
+        return True
+    if text in inactivity_status_commands:
+        if uid is None or not _admin(bot, chat.get("id"), uid):
+            _send(bot, chat.get("id"), "⛔ مشاهده تنظیمات هشدار فقط برای مدیران گروه مجاز است.")
+        else:
+            _send(bot, chat.get("id"), _inactivity_setting_text(chat.get("id")))
+        return True
+    if text in inactivity_enable_commands or text in inactivity_disable_commands:
+        if uid is None or not _admin(bot, chat.get("id"), uid):
+            _send(bot, chat.get("id"), "⛔ تغییر تنظیم هشدار فقط برای مدیران گروه مجاز است.")
+        else:
+            settings = get_group_settings(chat.get("id"))
+            if text in inactivity_enable_commands:
+                settings["mg_inactivity_alert_enabled"] = True
+                settings.setdefault("mg_inactivity_days", 7)
+                set_group_settings(chat.get("id"), settings)
+                _send(bot, chat.get("id"), "✅ هشدار کم‌فعالیتی روشن شد. گزارش‌گیری با فرمان مدیر «گزارش کم‌فعال‌ها» انجام می‌شود.\\nبرای تعیین بازه از «تنظیم هشدار فعالیت ۱۴» استفاده کن.")
+            else:
+                settings["mg_inactivity_alert_enabled"] = False
+                set_group_settings(chat.get("id"), settings)
+                _send(bot, chat.get("id"), "🔕 هشدار کم‌فعالیتی خاموش شد.")
+        return True
+    if text.startswith("تنظیم هشدار فعالیت "):
+        if uid is None or not _admin(bot, chat.get("id"), uid):
+            _send(bot, chat.get("id"), "⛔ تغییر تنظیم هشدار فقط برای مدیران گروه مجاز است.")
+        else:
+            raw_days = text.rsplit(" ", 1)[-1]
+            digit_map = str.maketrans("۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩", "01234567890123456789")
+            try:
+                days = int(raw_days.translate(digit_map))
+            except ValueError:
+                days = 0
+            if days not in INACTIVITY_ALLOWED_DAYS:
+                _send(bot, chat.get("id"), "⚠️ بازه مجاز: ۷، ۱۴، ۳۰، ۶۰ یا ۹۰ روز.")
+            else:
+                settings = get_group_settings(chat.get("id"))
+                settings["mg_inactivity_days"] = days
+                set_group_settings(chat.get("id"), settings)
+                _send(bot, chat.get("id"), f"✅ بازه بررسی کم‌فعالیتی روی <b>{days}</b> روز تنظیم شد.")
+        return True
+    if text in inactivity_report_commands:
+        if uid is None or not _admin(bot, chat.get("id"), uid):
+            _send(bot, chat.get("id"), "⛔ گزارش کم‌فعال‌ها فقط برای مدیران گروه مجاز است.")
+        else:
+            settings = get_group_settings(chat.get("id"))
+            if not settings.get("mg_inactivity_alert_enabled", False):
+                _send(bot, chat.get("id"), "🔕 هشدار کم‌فعالیتی خاموش است؛ ابتدا «تنظیم هشدار فعالیت» را بفرست.")
+            else:
+                days = int(settings.get("mg_inactivity_days", 7) or 7)
+                _send(bot, chat.get("id"), _inactivity_report(chat.get("id"), days))
         return True
     if text in activity_rank_commands:
         _send(bot, chat.get("id"), _activity_leaderboard(chat.get("id"), activity_rank_commands[text]))
