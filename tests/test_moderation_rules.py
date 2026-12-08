@@ -19,6 +19,33 @@ class ModerationRuleTests(unittest.TestCase):
         self.assertEqual(detect_violation(self.message("این محتوای پورن است"), flags), "adult")
         self.assertEqual(detect_violation(self.message("تو احمقی"), flags), "profanity")
 
+
+    def test_profanity_filter_catches_punctuation_spacing_and_zero_width_evasion(self):
+        flags = enabled_flags({})
+        samples = (
+            "این حرف کونی بود",
+            "این حرف ک.ونی بود",
+            "این حرف ک و ن ی بود",
+            "این حرف ک_و_ن_ی بود",
+            "این حرف ک\\u200bونی بود",
+            "این حرف کــــونی بود",
+            "تو بی‌شعوری",
+            "تو ب ی ش ع و ر هستی",
+        )
+        for sample in samples:
+            with self.subTest(sample=sample):
+                self.assertEqual(detect_violation(self.message(sample), flags), "profanity")
+
+    def test_profanity_filter_does_not_match_common_clean_words(self):
+        flags = enabled_flags({})
+        for sample in ("کسی امروز آمد", "کتاب خوب است", "سلام به همه دوستان"):
+            with self.subTest(sample=sample):
+                self.assertNotEqual(detect_violation(self.message(sample), flags), "profanity")
+
+    def test_profanity_filter_can_still_be_disabled_by_group_setting(self):
+        flags = enabled_flags({"moderation_filters": {"profanity": False}})
+        self.assertIsNone(detect_violation(self.message("ک.ونی"), flags))
+
     def test_shortlinks_scams_and_bulk_mentions(self):
         flags = enabled_flags({"moderation_filters": {"link": False}})
         self.assertEqual(detect_violation(self.message("https://bit.ly/abc"), flags), "shortlink")
