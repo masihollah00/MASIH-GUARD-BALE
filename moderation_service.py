@@ -297,6 +297,26 @@ def _remove_message(bot, chat_id, message):
         return False
 
 
+def _record_moderation_event(chat_id, user_id, rule, removed):
+    """Persist minimal moderation metadata; never store the message body."""
+    try:
+        with connect() as db:
+            db.execute("""CREATE TABLE IF NOT EXISTS mg_moderation_events(
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                chat_id TEXT NOT NULL,
+                user_id TEXT NOT NULL,
+                rule TEXT NOT NULL,
+                removed INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT NOT NULL
+            )""")
+            db.execute(
+                "INSERT INTO mg_moderation_events(chat_id,user_id,rule,removed,created_at) VALUES(?,?,?,?,?)",
+                (str(chat_id), str(user_id or "unknown"), str(rule or "unknown"),
+                 1 if removed else 0, datetime.now().astimezone().isoformat()),
+            )
+    except Exception:
+        _LOGGER.exception("Could not persist moderation event (chat_id=%s)", chat_id)
+
 def moderate_group_content(bot, message):
     """Apply configurable per-group anti-abuse filters before command handling."""
     chat = message.get("chat") or {}
@@ -396,6 +416,7 @@ def moderate_group_content(bot, message):
         return False
 
     deleted = _remove_message(bot, chat.get("id"), message)
+    _record_moderation_event(chat.get("id"), sender_id, reason, deleted)
     now = time.monotonic()
     notice_key = str(chat.get("id"))
     if now - _MOD_NOTICE.get(notice_key, 0) >= 8:
