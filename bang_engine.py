@@ -208,7 +208,7 @@ def _leaderboard_text():
     lines = ["🏆 <b>رتبه‌بندی BANG</b>", "━━━━━━━━━━━━━━━━━━━━"]
     lines.extend(f"{i}. {html.escape(row['display_name'])} — {row['wins']} برد / {row['played']} مسابقه | XP {row['xp']}"
                  for i, row in enumerate(rows, 1))
-    return "\\n".join(lines) if rows else "هنوز رتبه‌ای ثبت نشده است."
+    return "\n".join(lines) if rows else "هنوز رتبه‌ای ثبت نشده است."
 
 
 def handle_message(bot, message):
@@ -219,7 +219,7 @@ def handle_message(bot, message):
     if text in {"بنگ", "شروع بنگ", "bang", "/bang"} or text.startswith("/bang@"):
         return create_room(bot, message)
     if text in {"راهنمای بنگ", "راهنما بنگ"}:
-        _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\\n۱) با «بنگ» اتاق بساز.\\n۲) بازیکنان با دکمه ورود عضو شوند.\\n۳) میزبان مسابقه را آغاز کند.\\n۴) در نوبت خود سپر بساز، انرژی شارژ کن یا پالس مجازی را به یکی از رقبا بفرست.\\n۵) آخرین بازیکن باقی‌مانده برنده است.\\n\\nتمام امتیازها و تجهیزات مجازی‌اند.")
+        _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\n۱) با «بنگ» اتاق بساز.\n۲) بازیکنان با دکمه ورود عضو شوند.\n۳) میزبان مسابقه را آغاز کند.\n۴) در نوبت خود سپر بساز، انرژی شارژ کن یا پالس مجازی را به یکی از رقبا بفرست.\n۵) آخرین بازیکن باقی‌مانده برنده است.\n\nتمام امتیازها و تجهیزات مجازی‌اند.")
         return True
     if text in {"رتبه بنگ", "رنک بنگ", "جدول بنگ"}:
         _send(bot, chat.get("id"), _leaderboard_text())
