@@ -129,6 +129,27 @@ class BangEngineTests(unittest.TestCase):
         self.assertEqual(len(self.bot.edits), 1)
         self.assertEqual(self.bot.edits[0][1], room["data"]["message_id"])
 
+    def test_finish_is_idempotent_and_profiles_are_not_double_counted(self):
+        bang_engine.create_room(self.bot, self.msg)
+        room = bang_engine._active(-123)
+        bang_engine._finish(room, "10")
+        bang_engine._finish(room, "10")
+        with bang_engine._db() as con:
+            results = con.execute("SELECT COUNT(*) AS n FROM mg_bang_results").fetchone()["n"]
+            profile = con.execute("SELECT played FROM mg_bang_profiles WHERE user_id='10'").fetchone()
+        self.assertEqual(results, 1)
+        self.assertEqual(profile["played"], 1)
+
+    def test_callback_from_another_chat_cannot_change_room(self):
+        bang_engine.create_room(self.bot, self.msg)
+        room = bang_engine._active(-123)
+        rid = room["room_id"]
+        callback = self.callback(f"bang:join:{rid}", 11)
+        callback["message"]["chat"]["id"] = -999
+        bang_engine.handle_callback(self.bot, callback)
+        self.assertEqual(len(bang_engine._get(rid)["data"]["players"]), 1)
+        self.assertIn("گفت‌وگوی دیگری", self.bot.answers[-1][1])
+
     def test_bang_guide_and_leaderboard_commands(self):
         guide = dict(self.msg, text="راهنمای بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, guide))
