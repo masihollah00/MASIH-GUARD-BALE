@@ -30,6 +30,9 @@ def _ensure():
             mission_key TEXT NOT NULL, reward_points INTEGER NOT NULL,
             created_at TEXT NOT NULL,
             PRIMARY KEY(chat_id,user_id,activity_date,mission_key))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_mission_point_spends(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL, user_id TEXT NOT NULL,
+            points INTEGER NOT NULL, purpose TEXT NOT NULL, created_at TEXT NOT NULL)""")
 
 
 def _welcome_html(chat, member, settings, message):
@@ -228,6 +231,11 @@ def _daily_mission_text(chat_id, user_id):
             "WHERE chat_id=? AND user_id=?",
             (str(chat_id), str(user_id)),
         ).fetchone()
+        spent = db.execute(
+            "SELECT COALESCE(SUM(points),0) AS points FROM mg_mission_point_spends "
+            "WHERE chat_id=? AND user_id=?",
+            (str(chat_id), str(user_id)),
+        ).fetchone()
         earned_today = db.execute(
             "SELECT COALESCE(SUM(reward_points),0) AS points FROM mg_daily_mission_rewards "
             "WHERE chat_id=? AND user_id=? AND activity_date=?",
@@ -253,7 +261,10 @@ def _daily_mission_text(chat_id, user_id):
     lines.extend([
         "",
         f"✨ امتیاز مأموریت‌های امروز: <b>{int(earned_today['points'] or 0)}</b>",
-        f"🏆 مجموع امتیازهای مأموریت: <b>{int(rewards['points'] or 0)}</b>",
+        f"🏆 مجموع امتیاز کسب‌شده: <b>{int(rewards['points'] or 0)}</b>",
+        f"💳 امتیاز خرج‌شده: <b>{int(spent['points'] or 0)}</b>",
+        f"🪙 امتیاز قابل‌استفاده: <b>{max(0, int(rewards['points'] or 0) - int(spent['points'] or 0))}</b>",
+        "🎁 هر ۱۰۰۰ امتیاز قابل‌استفاده = ۳۰ روز اشتراک رایگان همین گروه.",
         "امتیازها مجازی‌اند و ارزش مالی یا امکان برداشت ندارند.",
     ])
     return "\n".join(lines)
@@ -286,6 +297,59 @@ def _record_daily_missions(chat_id, user_id):
                     awarded.append((title, points))
     return count, awarded
 
+
+
+MISSION_VIP_COST = 1000
+MISSION_VIP_DAYS = 30
+
+
+def _redeem_mission_points(chat_id, user_id):
+    """Atomically exchange 1,000 earned group mission points for 30 group VIP days."""
+    _ensure()
+    now_dt = datetime.now(timezone.utc)
+    now_text = now_dt.isoformat()
+    with connect() as db:
+        db.execute("BEGIN IMMEDIATE")
+        earned = db.execute(
+            "SELECT COALESCE(SUM(reward_points),0) AS points FROM mg_daily_mission_rewards "
+            "WHERE chat_id=? AND user_id=?",
+            (str(chat_id), str(user_id)),
+        ).fetchone()
+        spent = db.execute(
+            "SELECT COALESCE(SUM(points),0) AS points FROM mg_mission_point_spends "
+            "WHERE chat_id=? AND user_id=?",
+            (str(chat_id), str(user_id)),
+        ).fetchone()
+        available = max(0, int(earned["points"] or 0) - int(spent["points"] or 0))
+        if available < MISSION_VIP_COST:
+            return False, available, None
+        group = db.execute(
+            "SELECT access_until,trial_ends_at FROM groups WHERE chat_id=?",
+            (str(chat_id),),
+        ).fetchone()
+        if not group:
+            return False, available, None
+        base = now_dt
+        for field in ("access_until", "trial_ends_at"):
+            value = group[field]
+            if value:
+                try:
+                    current = datetime.fromisoformat(value)
+                    if current > base:
+                        base = current
+                except (TypeError, ValueError):
+                    pass
+        until = base + timedelta(days=MISSION_VIP_DAYS)
+        db.execute(
+            "UPDATE groups SET access_until=?,vip_renewals=vip_renewals+1 WHERE chat_id=?",
+            (until.isoformat(), str(chat_id)),
+        )
+        db.execute(
+            "INSERT INTO mg_mission_point_spends(chat_id,user_id,points,purpose,created_at) "
+            "VALUES(?,?,?,?,?)",
+            (str(chat_id), str(user_id), MISSION_VIP_COST, "group_vip_30_days", now_text),
+        )
+        return True, available - MISSION_VIP_COST, until
 
 def _admin(bot, chat_id, uid):
     return is_group_admin(bot,chat_id,uid) is True
@@ -526,6 +590,7 @@ def handle_group_tools_message(bot, message):
     }
     profile_commands = {"لول", "سطح", "لول من", "سطح من", "رتبه من", "پروفایل", "پروفایل من", "آمار فعالیت من"}
     mission_commands = {"ماموریت", "ماموریت روزانه", "ماموریت‌های روزانه", "ماموریت های روزانه", "جوایز من", "امتیاز من"}
+    redeem_commands = {"خرید اشتراک با امتیاز", "اشتراک رایگان", "تمدید اشتراک با امتیاز"}
     level_commands = leaderboard_commands | profile_commands
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
@@ -539,6 +604,32 @@ def handle_group_tools_message(bot, message):
             _send(bot, chat.get("id"), "⛔ اجرای تگ گروهی فقط برای مدیر تأییدشده همین گروه مجاز است.")
         else:
             _send(bot, chat.get("id"), _tag(bot, chat.get("id"), tag_commands[text]))
+        return True
+    if text in redeem_commands:
+        if uid is None:
+            return True
+        if not _admin(bot, chat.get("id"), uid):
+            _send(bot, chat.get("id"), "⛔ فقط مدیر تأییدشده گروه می‌تواند امتیازهایش را برای فعال‌سازی اشتراک همین گروه خرج کند.")
+            return True
+        ok, remaining, until = _redeem_mission_points(chat.get("id"), uid)
+        if not ok:
+            _send(
+                bot, chat.get("id"),
+                f"💎 امتیاز کافی نیست یا گروه ثبت نشده است.\n"
+                f"امتیاز قابل‌استفاده شما: <b>{remaining:,}</b>\n"
+                f"هزینه اشتراک ۳۰ روزه: <b>{MISSION_VIP_COST:,}</b> امتیاز.",
+            )
+            return True
+        _send(
+            bot, chat.get("id"),
+            "👑 <b>اشتراک رایگان گروه فعال شد!</b>\n"
+            "━━━━━━━━━━━━━━━━━━\n"
+            "مدت: <b>۳۰ روز</b>\n"
+            "هزینه: <b>۱۰۰۰ امتیاز مأموریت</b>\n"
+            f"امتیاز باقی‌مانده شما: <b>{remaining:,}</b>\n"
+            f"اعتبار تا: <b>{until.astimezone(TIMEZONE):%Y/%m/%d %H:%M}</b>\n"
+            "این امتیازها فقط یک‌بار کسر شده‌اند و در سابقه ثبت شدند.",
+        )
         return True
     if text in mission_commands:
         if uid is not None:
