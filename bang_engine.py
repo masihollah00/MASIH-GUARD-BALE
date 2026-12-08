@@ -353,7 +353,7 @@ def _achievement_text(user_id):
         lines.append("هنوز دستاوردی باز نشده است؛ اولین مسابقه‌ات را کامل کن.")
     else:
         lines.extend("🏆 " + html.escape(labels.get(r["achievement_key"], r["achievement_key"])) for r in rows)
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _clan_text(user_id):
