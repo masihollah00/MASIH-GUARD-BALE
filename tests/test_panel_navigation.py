@@ -104,19 +104,13 @@ class PanelNavigationTests(unittest.TestCase):
         main.PANEL_MESSAGE_OWNERS["12345"] = "456"
         main._save_panel_session(12345, 77, controller_id="456")
         settings = {"moderation_filters": {"link": True}}
-        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), \\
-             patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), \\
-             patch("main.is_group_admin", return_value=True), \\
-             patch("main._panel_group_subscription_active", return_value=True), \\
-             patch("main.get_group_settings", return_value=settings), \\
-             patch("main.set_group_settings") as save_settings, patch("main.log_action") as audit:
+        with patch("main.OWNER_ID", 0), patch("main.OWNER_USERNAME", ""), patch("main.TOKEN", "999:secret"), patch("main.is_bot_admin", return_value=False), patch("main.is_group_admin", return_value=True), patch("main._panel_group_subscription_active", return_value=True), patch("main.get_group_settings", return_value=settings), patch("main.set_group_settings") as save_settings, patch("main.log_action") as audit:
             self.assertTrue(main.handle_panel_callback(bot, callback))
             save_settings.assert_not_called()
             self.assertTrue(settings["moderation_filters"]["link"])
             callback["id"] = "callback-confirm"
             callback["data"] = "mg:confirm_filter"
             self.assertTrue(main.handle_panel_callback(bot, callback))
-
         self.assertFalse(settings["moderation_filters"]["link"])
         save_settings.assert_called_once()
         audit.assert_called_once()
