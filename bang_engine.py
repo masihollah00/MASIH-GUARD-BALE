@@ -357,7 +357,7 @@ def handle_callback(bot, callback):
         damage = 25 - absorbed
         target["hp"] = max(0, target["hp"] - damage)
         d["history"].append(f"{player['name']} پالس انرژی را به {target['name']} فرستاد")
-        _advance_turn(room)
+        _advance_turn(room, uid)
     else:
         _answer(bot, callback, "عملیات ناشناخته")
         return True
