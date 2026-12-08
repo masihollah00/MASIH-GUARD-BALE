@@ -198,9 +198,9 @@ def handle_group_control_message(bot, message):
             current = int(settings.get("moderation_slowmode_seconds", 0) or 0)
             shown = str(current).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
             _send(bot, chat_id,
-                  "『 <b>MASIH GUARD</b> 』\n⏱ <b>وضعیت حالت آهسته</b>\\n"
-                  f"وضعیت: <b>{'خاموش' if current == 0 else 'فعال'}</b>\\n"
-                  f"فاصله مجاز بین پیام‌ها: <b>{shown}</b> ثانیه\\n"
+                  "『 <b>MASIH GUARD</b> 』\n⏱ <b>وضعیت حالت آهسته</b>\n"
+                  f"وضعیت: <b>{'خاموش' if current == 0 else 'فعال'}</b>\n"
+                  f"فاصله مجاز بین پیام‌ها: <b>{shown}</b> ثانیه\n"
                   "تنظیم: <code>تنظیم حالت آهسته ۱۰</code> | خاموش: <code>خاموشی حالت آهسته</code>")
             return True
         settings["moderation_slowmode_seconds"] = seconds
