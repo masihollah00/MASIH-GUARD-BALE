@@ -1279,6 +1279,74 @@ def _quick_bang_player_stats_text(chat_id, user_id):
     return "\n".join(lines)
 
 
+def _quick_bang_player_record(chat_id, user_id):
+    with _db() as con:
+        rows = con.execute("""SELECT created_at,details_json FROM mg_bang_quick_events
+            WHERE chat_id=? ORDER BY event_id ASC""", (str(chat_id),)).fetchall()
+    events = []
+    name = "بازیکن"
+    for row in rows:
+        try:
+            details = json.loads(row["details_json"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        for player in details.get("participants", []):
+            if str(player.get("user_id")) == str(user_id):
+                delta = int(player.get("delta", 0))
+                name = str(player.get("name", name))
+                events.append((float(row["created_at"]), delta))
+                break
+    wins = sum(delta > 0 for _, delta in events)
+    losses = sum(delta < 0 for _, delta in events)
+    current_streak = best_win_streak = run = 0
+    for _, delta in events:
+        if delta > 0:
+            run += 1
+            best_win_streak = max(best_win_streak, run)
+        else:
+            run = 0
+    for _, delta in reversed(events):
+        if delta > 0:
+            current_streak += 1
+        else:
+            break
+    total = sum(delta for _, delta in events)
+    badges = []
+    if events:
+        badges.append(("🌱", "شروع مسیر", "اولین حضور ثبت‌شده"))
+    if len(events) >= 10:
+        badges.append(("⚡", "بازیکن فعال", "۱۰ حضور یا بیشتر"))
+    if len(events) >= 25:
+        badges.append(("💠", "چهره باسابقه", "۲۵ حضور یا بیشتر"))
+    if wins >= 5:
+        badges.append(("🏅", "پنج پیروزی", "حداقل ۵ برد"))
+    if best_win_streak >= 3:
+        badges.append(("🔥", "روند سه‌تایی", "سه برد پیاپی در بهترین رکورد"))
+    if total > 0:
+        badges.append(("📈", "تراز مثبت", "مجموع امتیاز بالاتر از صفر"))
+    return {"name": name, "played": len(events), "wins": wins, "losses": losses,
+            "total": total, "current_streak": current_streak,
+            "best_win_streak": best_win_streak, "badges": badges}
+
+
+def _quick_bang_achievement_text(chat_id, user_id):
+    record = _quick_bang_player_record(chat_id, user_id)
+    lines = ["🏅 <b>افتخارات و رکوردهای BANG</b>",
+             "━━━━━━━━━━━━━━━━━━━━",
+             f"👤 بازیکن: <b>{html.escape(record['name'])}</b>",
+             f"🎮 حضور: <b>{record['played']}</b> | برد: <b>{record['wins']}</b> | باخت: <b>{record['losses']}</b>",
+             f"🔥 بردهای پیاپی فعلی: <b>{record['current_streak']}</b>",
+             f"🏆 بهترین زنجیره برد: <b>{record['best_win_streak']}</b>",
+             f"📊 تراز امتیاز: <b>{record['total']:+d}</b>",
+             "━━━━━━━━━━━━━━━━━━━━", "🎖️ <b>نشان‌های فعال‌شده</b>"]
+    if not record["badges"]:
+        lines.append("هنوز نشانی فعال نشده؛ با شرکت در بازی نشان‌های جدید باز می‌شوند.")
+    else:
+        for icon, title, requirement in record["badges"]:
+            lines.append(f"{icon} <b>{title}</b> — {requirement}")
+    return "\\n".join(lines)
+
+
 def handle_message(bot, message):
     chat = message.get("chat") or {}
     text = (message.get("text") or "").strip().casefold()
@@ -1328,6 +1396,9 @@ def handle_message(bot, message):
         return True
     if text in {"آمار شلیک من", "پروفایل شلیک من"}:
         _send(bot, chat.get("id"), _quick_bang_player_stats_text(chat.get("id"), (message.get("from") or {}).get("id")))
+        return True
+    if text in {"افتخارات شلیک من", "نشان‌های بنگ من", "رکورد شلیک من"}:
+        _send(bot, chat.get("id"), _quick_bang_achievement_text(chat.get("id"), (message.get("from") or {}).get("id")))
         return True
     if text in {"تاریخچه شلیک بنگ", "تاریخچه بنگ گروه"}:
         _send(bot, chat.get("id"), _quick_bang_history_text(chat.get("id")))
