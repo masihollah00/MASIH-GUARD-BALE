@@ -287,7 +287,7 @@ class BangEngineTests(unittest.TestCase):
         league = bang_engine._season_leaderboard_text()
         self.assertIn("لیگ ماهانه BANG", league)
         self.assertIn("میزبان", league)
-        self.assertIn("۳ امتیاز", league)
+        self.assertIn("3 امتیاز", league)
 
     def test_clan_leaderboard_uses_member_wins_not_only_size(self):
         bang_engine._create_clan("10", "قهرمانان")
