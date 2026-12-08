@@ -137,7 +137,7 @@ def _linked_domains(message, raw):
     return domains
 
 
-def detect_violation(message, flags, allowed_domains=None):
+def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None):
     raw = str(message.get("text") or message.get("caption") or "")
     text = normalize(raw)
     if flags.get("adult") and any(x in text for x in ADULT_WORDS): return "adult"
@@ -149,7 +149,16 @@ def detect_violation(message, flags, allowed_domains=None):
             return "link"
     if flags.get("invite") and INVITE_RE.search(text): return "invite"
     if flags.get("shortlink") and SHORT_URL_RE.search(text): return "shortlink"
-    if flags.get("ads") and any(x in text for x in AD_WORDS): return "ads"
+    if flags.get("ads"):
+        if any(normalize(term) in text for term in (custom_ad_terms or ()) if len(normalize(term)) >= 2):
+            return "ads"
+        if any(x in text for x in AD_WORDS):
+            return "ads"
+        # Catch common sales calls only when a commercial signal and a clear call-to-action coexist.
+        commercial = ("فروش", "تخفیف", "قیمت", "محصول", "خدمات", "سفارش", "ارسال رایگان", "فروشگاه")
+        call_to_action = ("خرید", "سفارش بده", "دایرکت", "پیام بده", "ثبت نام", "ثبت‌نام", "تماس بگیر", "همین حالا")
+        if any(term in text for term in commercial) and any(term in text for term in call_to_action):
+            return "ads"
     if flags.get("scam") and any(x in text for x in SCAM_WORDS): return "scam"
     if flags.get("phishing") and any(x in text for x in PHISH_WORDS): return "phishing"
     if flags.get("fake_support") and any(x in text for x in SUPPORT_WORDS): return "fake_support"
