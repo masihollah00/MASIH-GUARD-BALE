@@ -302,12 +302,13 @@ def _mission_leaderboard(chat_id):
     medals = ("🥇", "🥈", "🥉")
     for index, row in enumerate(rows, 1):
         name = html.escape(str(row["first_name"] or row["username"] or "عضو"))
+        member_id = html.escape(str(row["user_id"]), quote=True)
         earned = int(row["earned"] or 0)
         spent = int(row["spent"] or 0)
         available = max(0, earned - spent)
         prefix = medals[index-1] if index <= 3 else f"{index}."
         lines.append(
-            f'{prefix} <a href="tg://user?id={html.escape(str(row["user_id"]), quote=True)}">{name}</a> '
+            f'{prefix} <a href="tg://user?id={member_id}">{name}</a> '
             f"— قابل‌استفاده: <b>{available:,}</b> | کسب‌شده: {earned:,} | خرج‌شده: {spent:,}"
         )
     lines.extend(["", "🎁 هر ۱۰۰۰ امتیاز قابل‌استفاده = ۳۰ روز VIP گروه."])
