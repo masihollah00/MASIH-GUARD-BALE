@@ -200,6 +200,8 @@ class ModerationTests(unittest.TestCase):
                 self.assertIn("فیشینگ و سرقت حساب", report)
                 self.assertNotIn("41", report)
                 self.assertNotIn("42", report)
+                self.assertIn("\n", report)
+                self.assertNotIn(r"\n", report)
 
     def test_security_report_empty_period_is_safe_and_persian(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -208,6 +210,8 @@ class ModerationTests(unittest.TestCase):
         self.assertIn("گزارش امنیتی گروه", report)
         self.assertIn("در هفت روز اخیر تخلف ثبت‌شده‌ای وجود ندارد", report)
         self.assertIn("متن پیام‌ها و شناسه اعضا", report)
+        self.assertIn("\n", report)
+        self.assertNotIn(r"\n", report)
 
     def test_security_report_is_restricted_to_confirmed_group_admins(self):
         with patch.object(moderation_service, "resolve_custom_alias", return_value=None), \
