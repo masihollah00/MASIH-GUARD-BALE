@@ -80,6 +80,29 @@ class MemberRewardsTests(unittest.TestCase):
         self.assertTrue(handle_member_rewards_message(self.bot, message))
         self.assertEqual(_member("-100", "8")["points"], 3)
 
+    def test_title_purchase_is_recorded_in_member_history(self):
+        self.assertTrue(handle_member_rewards_message(self.bot, self.message("خرید عنوان ستاره")))
+        self.assertTrue(handle_member_rewards_message(self.bot, self.message("تاریخچه نشان‌یار من")))
+        history = self.bot.sent[-1][1]
+        self.assertIn("تاریخچه نشان‌یار شما", history)
+        self.assertIn("خرید عنوان", history)
+        self.assertIn("ستاره", history)
+        self.assertIn("-3", history)
+        self.assertIn("موجودی فعلی: <b>2</b>", history)
+
+    @patch("member_rewards_service.is_group_admin", return_value=True)
+    def test_admin_gift_is_recorded_for_recipient_and_scoped_to_group(self, _admin):
+        message = self.message(
+            "اهدای نشان‌یار ۳",
+            reply_to_message={"from": {"id": 8, "first_name": "Other"}},
+        )
+        self.assertTrue(handle_member_rewards_message(self.bot, message))
+        from member_rewards_service import _history
+        history = _history("-100", "8")
+        self.assertIn("هدیه نشان‌یار از مدیر", history)
+        self.assertIn("+3", history)
+        self.assertNotIn("هدیه نشان‌یار از مدیر", _history("-200", "8"))
+
     def test_profile_command_shows_badges(self):
         self.assertTrue(handle_member_rewards_message(self.bot, self.message("نشان‌های من")))
         self.assertIn("عضو پرتلاش", self.bot.sent[-1][1])
