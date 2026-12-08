@@ -415,5 +415,46 @@ class GroupToolsAccessTests(unittest.TestCase):
         )
         connection.close()
 
+
+    @patch("group_tools_service._mission_leaderboard", return_value="جدول مأموریت آزمایشی")
+    def test_mission_leaderboard_commands_are_available_to_members(self, leaderboard):
+        for command in ("رتبه‌بندی مأموریت", "جدول امتیاز مأموریت", "برترین ماموریت‌ها"):
+            message = dict(self.message)
+            message["text"] = command
+            self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertEqual(leaderboard.call_count, 3)
+        self.assertIn("جدول مأموریت آزمایشی", self.bot.sent[-1][1])
+
+    def test_mission_leaderboard_calculates_available_points_and_escapes_names(self):
+        import sqlite3
+        from group_tools_service import _mission_leaderboard
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.executescript("""
+            CREATE TABLE mg_group_members(
+                chat_id TEXT,user_id TEXT,first_name TEXT,username TEXT
+            );
+            CREATE TABLE mg_daily_mission_rewards(
+                chat_id TEXT,user_id TEXT,reward_points INTEGER
+            );
+            CREATE TABLE mg_mission_point_spends(
+                chat_id TEXT,user_id TEXT,points INTEGER
+            );
+            INSERT INTO mg_group_members VALUES('-100','55','<Ali>','ali');
+            INSERT INTO mg_group_members VALUES('-100','56','Sara','sara');
+            INSERT INTO mg_daily_mission_rewards VALUES('-100','55',1500);
+            INSERT INTO mg_daily_mission_rewards VALUES('-100','56',1000);
+            INSERT INTO mg_mission_point_spends VALUES('-100','55',1000);
+        """)
+        with patch("group_tools_service._ensure"), patch("group_tools_service.connect", return_value=connection):
+            rendered = _mission_leaderboard(-100)
+        self.assertIn("&lt;Ali&gt;", rendered)
+        self.assertIn("500", rendered)
+        self.assertIn("1000", rendered)
+        self.assertLess(rendered.index("Sara"), rendered.index("&lt;Ali&gt;"))
+        self.assertIn("\n", rendered)
+        self.assertNotIn(r"\n", rendered)
+        connection.close()
+
 if __name__=="__main__":
     unittest.main()
