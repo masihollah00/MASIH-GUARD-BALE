@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 import database
 from admin_center_service import (
-    _backup, _restore, _audit_text, _settings_history_text, _groups_text, _bot_permissions_text,
+    _backup, _restore, _audit_text, _settings_history_text, _groups_text, _bot_permissions_text, _group_security_assessment,
     handle_admin_center_message,
 )
 
@@ -102,6 +102,26 @@ class AdminCenterTests(unittest.TestCase):
         self.assertIn("AI_RESULT", self.bot.sent[-1][1])
         self.assertIn("پیام‌های معتبر ثبت‌شده: 60", seen[0])
         self.assertIn("متن پیام‌های اعضا جمع‌آوری یا ارسال نشده", seen[0])
+
+    def test_security_assessment_warns_when_critical_filters_are_disabled(self):
+        database.set_group_settings("-100", {
+            "moderation_filters": {"link": False, "phishing": False}
+        })
+        level, report = _group_security_assessment("-100")
+        self.assertEqual(level, "نیازمند بازبینی")
+        self.assertIn("محافظ‌های مهم خاموش: 2", report)
+        self.assertIn("لینک", report)
+        self.assertIn("فیشینگ و سرقت حساب", report)
+        self.assertIn("دوباره فعال کنید", report)
+
+    def test_security_assessment_does_not_claim_incidents_when_protections_are_enabled(self):
+        database.set_group_settings("-100", {
+            "moderation_filters": {"link": True, "phishing": True, "scam": True}
+        })
+        level, report = _group_security_assessment("-100")
+        self.assertEqual(level, "مناسب بر اساس تنظیمات ذخیره‌شده")
+        self.assertIn("همه محافظ‌های مهم", report)
+        self.assertNotIn("تخلف شناسایی شد", report)
 
     def test_bot_permissions_report_uses_explicit_bale_fields(self):
         report = _bot_permissions_text(self.bot, "-100")
