@@ -266,7 +266,7 @@ def _group_incidents_text(chat_id):
         ).fetchall()
     if not rows:
         return (
-            "🧾 <b>رخدادهای فنی گروه</b>\\n━━━━━━━━━━━━━━━━━━\\n"
+            "🧾 <b>رخدادهای فنی گروه</b>\n━━━━━━━━━━━━━━━━━━\n"
             "رخداد فنی ثبت‌شده‌ای برای این گروه پیدا نشد."
         )
     lines = [
@@ -281,13 +281,13 @@ def _group_incidents_text(chat_id):
                 fields[key] = value
         stamp = str(row["created_at"] or "").replace("T", " ")[:16]
         lines.append(
-            f"• شناسه: <code>{html.escape(fields.get('reference', 'نامشخص'))}</code>\\n"
+            f"• شناسه: <code>{html.escape(fields.get('reference', 'نامشخص'))}</code>\n"
             f"بخش: {html.escape(fields.get('component', 'نامشخص'))} | "
-            f"نوع: {html.escape(fields.get('type', 'خطا'))}\\n"
+            f"نوع: {html.escape(fields.get('type', 'خطا'))}\n"
             f"زمان: {html.escape(stamp)}"
         )
-    lines.append("\\nجزئیات فنی کامل فقط در گزارش اجرای هاست قابل بررسی است.")
-    return "\\n".join(lines)
+    lines.append("\nجزئیات فنی کامل فقط در گزارش اجرای هاست قابل بررسی است.")
+    return "\n".join(lines)
 
 
 def _group_health_report(bot, chat_id, title):
