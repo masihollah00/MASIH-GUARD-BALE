@@ -16,7 +16,6 @@ _COMMON_FORMS = (
     (re.compile(r"\bنمیتونم\b"), "نمی‌توانم"),
     (re.compile(r"\bمیخوام\b"), "می‌خواهم"),
     (re.compile(r"\bمیخام\b"), "می‌خواهم"),
-    (re.compile(r"\bچطوری\b"), "چگونه"),
     (re.compile(r"\bچجوری\b"), "چگونه"),
     (re.compile(r"\bرباتم\b"), "ربات"),
 )
