@@ -350,5 +350,70 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertIn("2 از 9", rendered)
         self.assertIn("\n", rendered)
         self.assertNotIn(r"\n", rendered)
+
+    @patch("group_tools_service._redeem_mission_points")
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    def test_admin_can_redeem_1000_mission_points_for_30_day_group_vip(self, _admin, redeem):
+        from datetime import datetime, timezone
+        redeem.return_value = (True, 75, datetime(2027, 1, 7, tzinfo=timezone.utc))
+        message = dict(self.message)
+        message["text"] = "خرید اشتراک با امتیاز"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        redeem.assert_called_once_with(-100, 55)
+        self.assertIn("۳۰ روز", self.bot.sent[-1][1])
+        self.assertIn("۱۰۰۰ امتیاز", self.bot.sent[-1][1])
+        self.assertIn("75", self.bot.sent[-1][1])
+
+    @patch("group_tools_service._redeem_mission_points", return_value=(False, 999, None))
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    def test_insufficient_mission_points_do_not_activate_vip(self, _admin, redeem):
+        message = dict(self.message)
+        message["text"] = "اشتراک رایگان"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertIn("999", self.bot.sent[-1][1])
+        self.assertIn("۱۰۰۰", self.bot.sent[-1][1])
+
+    @patch("group_tools_service._redeem_mission_points")
+    @patch("group_tools_service.is_group_admin", return_value=False)
+    def test_regular_member_cannot_spend_mission_points_for_group_vip(self, _admin, redeem):
+        message = dict(self.message)
+        message["text"] = "تمدید اشتراک با امتیاز"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        redeem.assert_not_called()
+        self.assertIn("فقط مدیر", self.bot.sent[-1][1])
+
+    def test_mission_point_redemption_is_atomic_and_deducts_once(self):
+        import sqlite3
+        from group_tools_service import _redeem_mission_points
+        from datetime import datetime, timezone
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.executescript("""
+            CREATE TABLE groups(
+                chat_id TEXT PRIMARY KEY, access_until TEXT, trial_ends_at TEXT,
+                vip_renewals INTEGER NOT NULL DEFAULT 0
+            );
+            CREATE TABLE mg_daily_mission_rewards(
+                chat_id TEXT, user_id TEXT, reward_points INTEGER
+            );
+            INSERT INTO groups(chat_id) VALUES('-100');
+            INSERT INTO mg_daily_mission_rewards VALUES('-100','55',1200);
+        """)
+        with patch("group_tools_service.connect", return_value=connection):
+            ok, remaining, until = _redeem_mission_points(-100, 55)
+            self.assertTrue(ok)
+            self.assertEqual(remaining, 200)
+            self.assertIsNotNone(until)
+            ok_again, remaining_again, _ = _redeem_mission_points(-100, 55)
+            self.assertFalse(ok_again)
+            self.assertEqual(remaining_again, 200)
+        group = connection.execute("SELECT access_until,vip_renewals FROM groups WHERE chat_id='-100'").fetchone()
+        self.assertEqual(group["vip_renewals"], 1)
+        self.assertEqual(
+            connection.execute("SELECT SUM(points) FROM mg_mission_point_spends").fetchone()[0],
+            1000,
+        )
+        connection.close()
+
 if __name__=="__main__":
     unittest.main()
