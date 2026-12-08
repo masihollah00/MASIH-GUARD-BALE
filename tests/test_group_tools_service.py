@@ -150,8 +150,8 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertEqual(len(notices), 2)
         self.assertIn("لِول <b>1</b>", notices[0])
         self.assertIn("لِول <b>2</b>", notices[1])
-        self.assertIn("\\n", notices[0])
-        self.assertNotIn(r"\\n", notices[0])
+        self.assertIn("\n", notices[0])
+        self.assertNotIn(r"\n", notices[0])
         self.assertIn('href="tg://user?id=987"', notices[0])
 
     @patch("group_tools_service._ensure")
