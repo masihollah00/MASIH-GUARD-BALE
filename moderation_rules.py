@@ -182,4 +182,6 @@ def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None)
 def label(key):
     if key == "custom_term":
         return "واژه ممنوع سفارشی"
+    if key == "slowmode":
+        return "ارسال زودتر از فاصله مجاز"
     return RULES.get(key, {}).get("label", key)
