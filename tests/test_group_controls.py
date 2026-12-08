@@ -289,7 +289,7 @@ class GroupFloodControlTests(unittest.TestCase):
         with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", return_value={}), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
             self.message["text"] = "تنظیم ضدایموجی ۲"
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
-            self.assertIn("بین 5 تا 100", self.bot.sent[-1][1])
+            self.assertIn("بین 4 تا 100", self.bot.sent[-1][1])
         with patch.object(group_controls, "is_group_admin", return_value=False):
             self.message["text"] = "تنظیم ضدکپس ۱۲"
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
