@@ -252,7 +252,7 @@ class GroupFloodControlTests(unittest.TestCase):
                 self.assertEqual(state["moderation_spam_limits"][key], value)
             self.message["text"] = "وضعیت ضدمنشن"
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
-            self.assertIn("۳", self.bot.sent[-1][1])
+            self.assertIn("3", self.bot.sent[-1][1])
             self.message["text"] = "بازنشانی ضد هشتگ"
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
             self.assertEqual(state["moderation_spam_limits"]["hashtag_spam"], 8)
