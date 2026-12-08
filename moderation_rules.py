@@ -156,7 +156,7 @@ def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None)
             return "ads"
         # Catch common sales calls only when a commercial signal and a clear call-to-action coexist.
         commercial = ("فروش", "تخفیف", "قیمت", "محصول", "خدمات", "سفارش", "ارسال رایگان", "فروشگاه")
-        call_to_action = ("خرید", "سفارش بده", "دایرکت", "پیام بده", "ثبت نام", "ثبت‌نام", "تماس بگیر", "همین حالا")
+        call_to_action = ("خرید کن", "همین حالا بخر", "سفارش بده", "دایرکت بده", "پیام بده", "ثبت نام کن", "ثبت‌نام کن", "تماس بگیر", "همین حالا")
         if any(term in text for term in commercial) and any(term in text for term in call_to_action):
             return "ads"
     if flags.get("scam") and any(x in text for x in SCAM_WORDS): return "scam"
