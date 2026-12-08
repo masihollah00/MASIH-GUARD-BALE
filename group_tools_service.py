@@ -21,6 +21,15 @@ def _ensure():
         columns = {row[1] for row in db.execute("PRAGMA table_info(mg_group_members)").fetchall()}
         if "last_xp_at" not in columns:
             db.execute("ALTER TABLE mg_group_members ADD COLUMN last_xp_at TEXT")
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_daily_mission_activity(
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL, activity_date TEXT NOT NULL,
+            message_count INTEGER NOT NULL DEFAULT 0,
+            PRIMARY KEY(chat_id,user_id,activity_date))""")
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_daily_mission_rewards(
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL, activity_date TEXT NOT NULL,
+            mission_key TEXT NOT NULL, reward_points INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            PRIMARY KEY(chat_id,user_id,activity_date,mission_key))""")
 
 
 def _welcome_html(chat, member, settings, message):
@@ -130,6 +139,20 @@ def record_group_activity(bot, message):
             count = int(row["message_count"] if hasattr(row, "keys") else row[0])
             if count > 0 and count % 30 == 0:
                 level_up = count // 30
+        daily_count, mission_rewards = _record_daily_missions(chat_id, sender["id"])
+    else:
+        mission_rewards = []
+    if mission_rewards:
+        reward_lines = [f"🏅 {html.escape(title)}: <b>+{points}</b> امتیاز" for title, points in mission_rewards]
+        try:
+            bot.send_message(
+                chat_id,
+                "🎯 <b>ماموریت روزانه تکمیل شد!</b>\n" + "\n".join(reward_lines) +
+                "\nامتیازها مجازی‌اند و ارزش مالی ندارند.",
+                parse_mode="HTML",
+            )
+        except Exception:
+            log.exception("Could not send daily mission reward notice in chat %s", chat_id)
     if level_up is not None:
         display = " ".join(
             part for part in (
@@ -174,6 +197,87 @@ def record_group_activity(bot, message):
             bot.send_message(chat_id, _goodbye_html(chat, left, settings, message), parse_mode="HTML")
         except Exception:
             log.exception("Could not send leave message for member in chat %s", chat_id)
+
+
+DAILY_MISSIONS = (
+    ("five", 5, 10, "شروع فعال"),
+    ("fifteen", 15, 25, "عضو پرتلاش"),
+    ("thirty", 30, 50, "قهرمان روز"),
+)
+
+
+def _daily_mission_text(chat_id, user_id):
+    _ensure()
+    today = datetime.now(TIMEZONE).date().isoformat()
+    with connect() as db:
+        row = db.execute(
+            "SELECT message_count FROM mg_daily_mission_activity "
+            "WHERE chat_id=? AND user_id=? AND activity_date=?",
+            (str(chat_id), str(user_id), today),
+        ).fetchone()
+        total = int(row["message_count"] or 0) if row else 0
+        rewards = db.execute(
+            "SELECT COALESCE(SUM(reward_points),0) AS points FROM mg_daily_mission_rewards "
+            "WHERE chat_id=? AND user_id=?",
+            (str(chat_id), str(user_id)),
+        ).fetchone()
+        earned_today = db.execute(
+            "SELECT COALESCE(SUM(reward_points),0) AS points FROM mg_daily_mission_rewards "
+            "WHERE chat_id=? AND user_id=? AND activity_date=?",
+            (str(chat_id), str(user_id), today),
+        ).fetchone()
+        completed = {
+            str(item["mission_key"]) for item in db.execute(
+                "SELECT mission_key FROM mg_daily_mission_rewards "
+                "WHERE chat_id=? AND user_id=? AND activity_date=?",
+                (str(chat_id), str(user_id), today),
+            ).fetchall()
+        }
+    lines = [
+        "🎯 <b>ماموریت‌های روزانه مسیح گارد</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"💬 پیام معتبر امروز: <b>{total}</b>",
+    ]
+    for key, target, points, title in DAILY_MISSIONS:
+        done = key in completed
+        progress = min(total, target)
+        status = "✅ تکمیل شد" if done else f"⏳ {progress}/{target}"
+        lines.append(f"{'🏅' if done else '🔹'} {title}: {status} | پاداش: <b>{points}</b> امتیاز")
+    lines.extend([
+        "",
+        f"✨ امتیاز مأموریت‌های امروز: <b>{int(earned_today['points'] or 0)}</b>",
+        f"🏆 مجموع امتیازهای مأموریت: <b>{int(rewards['points'] or 0)}</b>",
+        "امتیازها مجازی‌اند و ارزش مالی یا امکان برداشت ندارند.",
+    ])
+    return "\n".join(lines)
+
+
+def _record_daily_missions(chat_id, user_id):
+    _ensure()
+    today = datetime.now(TIMEZONE).date().isoformat()
+    now = datetime.now(timezone.utc).isoformat()
+    with connect() as db:
+        row = db.execute(
+            """INSERT INTO mg_daily_mission_activity
+            (chat_id,user_id,activity_date,message_count) VALUES(?,?,?,1)
+            ON CONFLICT(chat_id,user_id,activity_date) DO UPDATE SET
+            message_count=mg_daily_mission_activity.message_count+1
+            RETURNING message_count""",
+            (str(chat_id), str(user_id), today),
+        ).fetchone()
+        count = int(row["message_count"] if hasattr(row, "keys") else row[0])
+        awarded = []
+        for key, target, points, title in DAILY_MISSIONS:
+            if count == target:
+                cursor = db.execute(
+                    """INSERT OR IGNORE INTO mg_daily_mission_rewards
+                    (chat_id,user_id,activity_date,mission_key,reward_points,created_at)
+                    VALUES(?,?,?,?,?,?)""",
+                    (str(chat_id), str(user_id), today, key, points, now),
+                )
+                if cursor.rowcount:
+                    awarded.append((title, points))
+    return count, awarded
 
 
 def _admin(bot, chat_id, uid):
@@ -414,6 +518,7 @@ def handle_group_tools_message(bot, message):
         "برترین اعضا", "جدول سطح", "رتبه گروه",
     }
     profile_commands = {"لول", "سطح", "لول من", "سطح من", "رتبه من", "پروفایل", "پروفایل من", "آمار فعالیت من"}
+    mission_commands = {"ماموریت", "ماموریت روزانه", "ماموریت‌های روزانه", "ماموریت های روزانه", "جوایز من", "امتیاز من"}
     level_commands = leaderboard_commands | profile_commands
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
@@ -427,6 +532,10 @@ def handle_group_tools_message(bot, message):
             _send(bot, chat.get("id"), "⛔ اجرای تگ گروهی فقط برای مدیر تأییدشده همین گروه مجاز است.")
         else:
             _send(bot, chat.get("id"), _tag(bot, chat.get("id"), tag_commands[text]))
+        return True
+    if text in mission_commands:
+        if uid is not None:
+            _send(bot, chat.get("id"), _daily_mission_text(chat.get("id"), uid))
         return True
     if text in level_commands:
         if text in leaderboard_commands:
