@@ -69,6 +69,22 @@ def _parse_flood_command(text):
     return ("set", limit, window)
 
 
+
+def _parse_duplicate_command(text):
+    value = normalize(text)
+    if value in ("وضعیت ضدتکرار", "تنظیمات ضدتکرار", "وضعیت پیام تکراری"):
+        return ("status", None)
+    if value in ("بازنشانی ضدتکرار", "ضدتکرار پیشفرض", "ضدتکرار پیش فرض"):
+        return ("set", 20)
+    match = re.fullmatch(r"تنظیم ضدتکرار\\s+(\\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?", value)
+    if not match:
+        return None
+    seconds = int(match.group(1))
+    if not 5 <= seconds <= 120:
+        return ("invalid", seconds)
+    return ("set", seconds)
+
+
 def _parse_filter_command(text):
     value = normalize(text)
     if value in ("وضعیت فیلترها","وضعیت فیلتر ها","وضعیت قفل‌ها","وضعیت قفل ها","فیلترها","فیلتر ها"):
@@ -130,8 +146,9 @@ def handle_group_control_message(bot, message):
     title = _parse_title(raw)
     command = _parse_filter_command(raw)
     flood_command = _parse_flood_command(raw)
+    duplicate_command = _parse_duplicate_command(raw)
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and domain_command is None: return False
+    if title is None and command is None and flood_command is None and duplicate_command is None and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
@@ -173,6 +190,30 @@ def handle_group_control_message(bot, message):
         set_group_settings(chat_id, settings)
         log_action(user_id, "group_allowed_domain_changed", f"chat_id={chat_id}; domain={domain}; action={action}")
         _send(bot, chat_id, f"✅ دامنه <code>{html.escape(domain)}</code> {result_text}")
+        return True
+    if duplicate_command is not None:
+        action, seconds = duplicate_command
+        settings = get_group_settings(chat_id)
+        if action == "invalid":
+            _send(bot, chat_id, "⚠️ بازه مجاز ضدتکرار ۵ تا ۱۲۰ ثانیه است. نمونه: <code>تنظیم ضدتکرار ۳۰</code>")
+            return True
+        if action == "status":
+            current = int(settings.get("moderation_duplicate_window_seconds", 20))
+            enabled = bool((settings.get("moderation_filters") or {}).get("duplicate", True))
+            _send(bot, chat_id,
+                  "🛡️ <b>تنظیمات ضدتکرار مسیح گارد</b>\\n"
+                  f"وضعیت: <b>{'فعال' if enabled else 'خاموش'}</b>\\n"
+                  f"بازه تشخیص: <b>{str(current).translate(str.maketrans('0123456789','۰۱۲۳۴۵۶۷۸۹'))}</b> ثانیه\\n"
+                  "تغییر: <code>تنظیم ضدتکرار ۳۰</code>")
+            return True
+        settings["moderation_duplicate_window_seconds"] = seconds
+        filters = dict(settings.get("moderation_filters") or {})
+        filters["duplicate"] = True
+        settings["moderation_filters"] = filters
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_duplicate_window_changed", f"chat_id={chat_id}; seconds={seconds}")
+        shown = str(seconds).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+        _send(bot, chat_id, f"✅ بازه ضدتکرار روی <b>{shown}</b> ثانیه تنظیم شد و فیلتر فعال است.")
         return True
     if flood_command is not None:
         action, limit, window = flood_command
