@@ -41,6 +41,10 @@ class SupportServiceTests(unittest.TestCase):
         self.assertIn("۶۰٬۰۰۰ تومان", body)
         self.assertIn("۹۰٬۰۰۰ تومان", body)
         self.assertIn("به‌صورت دستی", body)
+        self.assertIn("@ma3ih_coder", body)
+        support_buttons = [button for row in keyboard["inline_keyboard"] for button in row if button.get("text") == "👨‍💻 ارتباط مستقیم با پشتیبانی"]
+        self.assertEqual(len(support_buttons), 1)
+        self.assertEqual(support_buttons[0]["url"], "https://ble.ir/ma3ih_coder")
         self.assertTrue(any(
             button.get("callback_data") == "sp:new:vip"
             for row in keyboard["inline_keyboard"] for button in row
