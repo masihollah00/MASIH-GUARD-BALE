@@ -1235,9 +1235,9 @@ def _quick_bang_period_leaderboard_text(chat_id, period):
     for index, item in enumerate(ranked, 1):
         medal = "🥇" if index == 1 else "🥈" if index == 2 else "🥉" if index == 3 else f"{index}."
         lines.append(f"{medal} <b>{html.escape(item['name'])}</b> — {item['score']:+d} امتیاز")
-        lines.append(f"   <text>برد: {item['wins']} | باخت: {item['losses']}</text>")
+        lines.append(f"   برد: {item['wins']} | باخت: {item['losses']}")
     lines += ["", "<i>امتیازها از رویدادهای ثبت‌شده در همین بازه محاسبه شده‌اند.</i>"]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _quick_bang_player_stats_text(chat_id, user_id):
@@ -1276,7 +1276,7 @@ def _quick_bang_player_stats_text(chat_id, user_id):
     for mode, delta, stamp in latest:
         label = "دوئل" if mode == "reply_duel" else "شلیک آزاد"
         lines.append(f"• {label} | {delta:+d} امتیاز | {time.strftime('%m/%d %H:%M', time.localtime(stamp))}")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def handle_message(bot, message):
