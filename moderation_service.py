@@ -444,8 +444,16 @@ def moderate_group_content(bot, message):
     key_text = re.sub(r"\s+", " ", normalized)
 
     if reason is None and flags.get("duplicate") and key_text and len(key_text) >= 5:
+        try:
+            duplicate_window = max(5, min(120, int(settings.get("moderation_duplicate_window_seconds", 20))))
+        except (TypeError, ValueError):
+            duplicate_window = 20
+        if strict_mode:
+            duplicate_window = min(duplicate_window, 12)
+        if emergency_active:
+            duplicate_window = min(duplicate_window, 10)
         previous = _DUPLICATES.get(cache_key)
-        if previous and previous[0] == key_text and now - previous[1] <= min(10, max(5, int(settings.get('moderation_duplicate_window_seconds', 20)))) if emergency_active else (min(12, max(5, int(settings.get('moderation_duplicate_window_seconds', 20)))) if strict_mode else max(5, min(120, int(settings.get('moderation_duplicate_window_seconds', 20))))):
+        if previous and previous[0] == key_text and now - previous[1] <= duplicate_window:
             reason = "duplicate"
         _DUPLICATES[cache_key] = (key_text, now)
 
