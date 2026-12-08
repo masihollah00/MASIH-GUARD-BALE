@@ -502,7 +502,8 @@ def moderate_group_content(bot, message):
         if len(recent_commands) > (5 if strict_mode else 8):
             reason = "commands"
 
-    if len(_DUPLICATES) > 4000: _DUPLICATES.clear()\n    if len(_SLOWMODE) > 4000: _SLOWMODE.clear()
+    if len(_DUPLICATES) > 4000: _DUPLICATES.clear()
+    if len(_SLOWMODE) > 4000: _SLOWMODE.clear()
     if len(_FLOOD) > 4000: _FLOOD.clear()
     if len(_COMMAND_FLOOD) > 4000: _COMMAND_FLOOD.clear()
     if reason is None:
