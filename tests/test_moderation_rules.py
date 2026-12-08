@@ -1,7 +1,7 @@
 import unittest
 
 from moderation_rules import DEFAULTS, RULES, detect_violation, enabled_flags
-from group_controls import _parse_filter_command, _parse_flood_command
+from group_controls import _parse_filter_command, _parse_flood_command, _normalize_domain
 
 
 class ModerationRuleTests(unittest.TestCase):
@@ -19,6 +19,31 @@ class ModerationRuleTests(unittest.TestCase):
         self.assertEqual(detect_violation(self.message("این محتوای پورن است"), flags), "adult")
         self.assertEqual(detect_violation(self.message("تو احمقی"), flags), "profanity")
 
+
+    def test_trusted_domains_allow_exact_and_subdomains_only(self):
+        flags = enabled_flags({})
+        allowed = ["example.com"]
+        self.assertIsNone(detect_violation(self.message("https://example.com/page"), flags, allowed))
+        self.assertIsNone(detect_violation(self.message("https://news.example.com/page"), flags, allowed))
+        self.assertEqual(detect_violation(self.message("https://notexample.com/page"), flags, allowed), "link")
+        self.assertEqual(detect_violation(self.message("https://example.com https://evil.test"), flags, allowed), "link")
+
+    def test_hidden_link_entities_respect_trusted_domains(self):
+        flags = enabled_flags({})
+        message = {"text": "وب‌سایت ما", "entities": [{"type": "text_link", "url": "https://example.com/path"}]}
+        self.assertIsNone(detect_violation(message, flags, ["example.com"]))
+        message["entities"][0]["url"] = "https://evil.test/path"
+        self.assertEqual(detect_violation(message, flags, ["example.com"]), "link")
+
+    def test_invite_and_shortlink_filters_still_block_trusted_domain_exceptions(self):
+        flags = enabled_flags({})
+        self.assertEqual(detect_violation(self.message("https://t.me/+AbCdEf12345"), flags, ["t.me"]), "invite")
+        self.assertEqual(detect_violation(self.message("https://bit.ly/abc"), flags, ["bit.ly"]), "shortlink")
+
+    def test_domain_normalization_accepts_safe_hostnames_only(self):
+        self.assertEqual(_normalize_domain("https://www.Example.com/path"), "example.com")
+        self.assertIsNone(_normalize_domain("not a domain"))
+        self.assertIsNone(_normalize_domain("-bad.example"))
 
     def test_profanity_filter_catches_punctuation_spacing_and_zero_width_evasion(self):
         flags = enabled_flags({})
