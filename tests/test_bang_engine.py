@@ -76,6 +76,35 @@ class BangEngineTests(unittest.TestCase):
                 "SELECT user_id,score FROM mg_bang_quick_scores WHERE chat_id='-123'")}
         self.assertEqual(scores, {"10": -2, "11": 2})
 
+    def test_quick_bang_persists_audit_reason_and_score_before_after(self):
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({"chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"}})
+        with patch.object(bang_engine.random, "sample", return_value=[
+            ("10", "بازیکن10"), ("11", "بازیکن11"), ("12", "بازیکن12"), ("13", "بازیکن13")]):
+            bang_engine.handle_message(self.bot, self.msg)
+        with bang_engine._db() as con:
+            row = con.execute("SELECT event_id,reason,details_json FROM mg_bang_quick_events").fetchone()
+        details = __import__("json").loads(row["details_json"])
+        self.assertTrue(row["reason"])
+        self.assertEqual(len(details["participants"]), 4)
+        self.assertTrue(all(p["after"] - p["before"] == p["delta"] for p in details["participants"]))
+        self.assertIn(f"BANG-{row['event_id']:06d}", self.bot.sent[-1][1])
+        self.assertIn("منطق نتیجه", self.bot.sent[-1][1])
+
+    def test_quick_bang_history_and_leaderboard_are_group_scoped(self):
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({"chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"}})
+        with patch.object(bang_engine.random, "sample", return_value=[
+            ("10", "بازیکن10"), ("11", "بازیکن11"), ("12", "بازیکن12"), ("13", "بازیکن13")]):
+            bang_engine.handle_message(self.bot, self.msg)
+        self.assertIn("BANG-", bang_engine._quick_bang_history_text(-123))
+        self.assertIn("بازیکن12", bang_engine._quick_bang_leaderboard_text(-123))
+        self.assertNotIn("بازیکن12", bang_engine._quick_bang_leaderboard_text(-999))
+        self.assertTrue(bang_engine.handle_message(self.bot, dict(self.msg, text="تاریخچه بنگ گروه")))
+        self.assertIn("تاریخچه BANG", self.bot.sent[-1][1])
+
     def test_quick_bang_cooldown_is_five_minutes_per_user(self):
         msg = dict(self.msg)
         msg["reply_to_message"] = {"from": {"id": 11, "first_name": "هدف"}}
