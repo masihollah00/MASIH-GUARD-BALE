@@ -116,6 +116,16 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertNotIn("{weekday}", rendered)
         self.assertNotIn("{week}", rendered)
 
+    def test_default_welcome_and_goodbye_templates_use_real_line_breaks(self):
+        from group_tools_service import _welcome_html, _goodbye_html
+        chat = {"id": -100, "title": "گروه آزمایشی"}
+        member = {"id": 987, "first_name": "عضو"}
+        welcome = _welcome_html(chat, member, {"mgx_onboarding_enabled": False}, {"date": 1796550000})
+        goodbye = _goodbye_html(chat, member, {}, {"date": 1796550000})
+        for rendered in (welcome, goodbye):
+            self.assertIn("\\n", rendered)
+            self.assertNotIn(r"\\n", rendered)
+
     @patch("group_tools_service._ensure")
     @patch("group_tools_service.record_message_event", return_value=True)
     @patch("group_tools_service.get_group_settings", return_value={"welcome_enabled": False})
@@ -223,6 +233,8 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertNotIn("user?id=30", first_message)
         self.assertIn("user?id=30", second_message)
         self.assertIn("user?id=59", second_message)
+        self.assertIn("\n", first_message)
+        self.assertNotIn(r"\n", first_message)
         self.assertEqual(settings["tag_offset_all"], 60)
         targets.assert_called_once_with(self.bot, -100, "all")
 
