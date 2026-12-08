@@ -96,6 +96,8 @@ def _parse_spam_threshold_command(text):
         ("hashtag_spam", "هشتگ", 8, 3, 30, "تنظیم ضد هشتگ", "وضعیت ضد هشتگ", "بازنشانی ضد هشتگ"),
         ("emoji_spam", "ایموجی", 18, 4, 100, "تنظیم ضدایموجی", "وضعیت ضدایموجی", "بازنشانی ضدایموجی"),
         ("caps_spam", "حروف بزرگ", 20, 5, 80, "تنظیم ضدکپس", "وضعیت ضدکپس", "بازنشانی ضدکپس"),
+        ("phone_spam", "شماره تماس", 3, 2, 10, "تنظیم ضدشماره", "وضعیت ضدشماره", "بازنشانی ضدشماره"),
+        ("email_spam", "ایمیل", 2, 2, 10, "تنظیم ضدایمیل", "وضعیت ضدایمیل", "بازنشانی ضدایمیل"),
     )
     for key, label, default, minimum, maximum, set_command, status_command, reset_command in specs:
         if value == status_command:
