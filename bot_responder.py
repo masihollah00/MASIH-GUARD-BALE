@@ -4,7 +4,8 @@ This module is the bot's own deterministic responder. It does not call an AI
 provider and works without AI_API_KEY.
 """
 import re
-from assistant_service import local_answer, normalize
+from assistant_service import local_answer
+from smart_text_service import intent_of, normalize_user_text, text_response
 
 BOT_NAME = "MASIH GUARD"
 
@@ -62,7 +63,15 @@ def extract_addressed_text(message, bot_username="Masihgardbot"):
 def _reply_for_text(question):
     """Create a deterministic Persian reply without invoking the AI assistant."""
     raw = str(question or "").strip()
-    q = normalize(raw)
+    q = normalize_user_text(raw)
+    intent = intent_of(raw)
+    smart_reply = text_response(intent)
+    if smart_reply:
+        return smart_reply
+    if intent == "help":
+        return local_answer("راهنمای فرمان‌ها")
+    if intent == "moderation":
+        return local_answer("مدیریت قفل‌ها و لینک گروه")
     if not q:
         return "سلام! چه کمکی از دست MASIH GUARD برمی‌آید؟"
 
