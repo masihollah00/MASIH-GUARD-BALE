@@ -109,8 +109,15 @@ def handle_group_control_message(bot, message):
         return True
     if action in ("all_on","all_off"):
         flags={name:(action=="all_on") for name in RULES}
+        if action == "all_off":
+            flags["profanity"] = True
         _save_flags(chat_id,flags,user_id)
-        _send(bot,chat_id,f"✅ وضعیت تمام {len(RULES)} فیلتر حفاظتی با موفقیت به‌روزرسانی شد. "+("همه فیلترها اکنون فعال‌اند." if action=="all_on" else "همه فیلترها اکنون غیرفعال‌اند."))
+        message = ("همه فیلترها اکنون فعال‌اند." if action=="all_on"
+                   else "همه فیلترها به‌جز فیلتر فحاشی خاموش شدند؛ فیلتر فحاشی همیشه فعال می‌ماند.")
+        _send(bot,chat_id,f"✅ وضعیت فیلترهای حفاظتی به‌روزرسانی شد. {message}")
+        return True
+    if key == "profanity" and action == "off":
+        _send(bot,chat_id,"🔒 فیلتر فحاشی جزو حفاظت‌های اجباری مسیح گارد است و امکان خاموش‌کردنش وجود ندارد.")
         return True
     flags[key]=(action=="on")
     _save_flags(chat_id,flags,user_id)
