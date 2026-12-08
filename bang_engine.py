@@ -784,7 +784,7 @@ def _tournament_text(tournament):
         champion = data.get("champion") or {}
         lines += ["", f"🥇 قهرمان: <b>{html.escape(str(champion.get('name', 'نامشخص')))}</b>"]
     lines.append("امتیازها فقط مجازی‌اند و هیچ شرط مالی یا جایزه نقدی وجود ندارد.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _tournament_keyboard(tournament):
@@ -1518,7 +1518,10 @@ def handle_message(bot, message):
     if text in {"رتبه بنگ", "رنک بنگ", "جدول بنگ"}:
         _send(bot, chat.get("id"), _leaderboard_text())
         return True
-    if text in {"گزارش روزانه بنگ", "گزارش امروز بنگ", "عملکرد روزانه بنگ"}:\n        _send(bot, chat.get("id"), _quick_bang_daily_report_text(chat.get("id")))\n        return True\n    if text in {"رتبه سریع بنگ", "جدول امتیاز بنگ", "رتبه شلیک بنگ"}:
+    if text in {"گزارش روزانه بنگ", "گزارش امروز بنگ", "عملکرد روزانه بنگ"}:
+        _send(bot, chat.get("id"), _quick_bang_daily_report_text(chat.get("id")))
+        return True
+    if text in {"رتبه سریع بنگ", "جدول امتیاز بنگ", "رتبه شلیک بنگ"}:
         _send(bot, chat.get("id"), _quick_bang_leaderboard_text(chat.get("id")))
         return True
     if text in {"رتبه روزانه بنگ", "جدول روزانه بنگ"}:
