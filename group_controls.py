@@ -78,7 +78,7 @@ def _parse_slowmode_command(text):
         return ("status", None)
     if value in ("خاموشی حالت آهسته", "خاموش کردن حالت آهسته", "حالت آهسته خاموش", "بازنشانی حالت آهسته"):
         return ("set", 0)
-    match = re.fullmatch(r"تنظیم حالت آهسته\s+(\\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?", value)
+    match = re.fullmatch(r"تنظیم حالت آهسته\s+(\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?", value)
     if not match:
         return None
     seconds = int(match.group(1))
