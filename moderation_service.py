@@ -282,6 +282,15 @@ _AD_TERMS = (
 _URL_RE = re.compile(r"(?:https?://|www\.|t\.me/|telegram\.me/|bale\.ai/|ble\.ir/)", re.I)
 
 
+def _duplicate_fingerprint(value):
+    """Normalize text so spacing and punctuation variants share a fingerprint."""
+    import unicodedata
+    value = unicodedata.normalize("NFKC", str(value or "")).casefold()
+    value = value.translate(str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک", "ۀ": "ه", "ة": "ه"}))
+    value = re.sub(r"[\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff\\u064b-\\u065f\\u0670ـ]", "", value)
+    return "".join(char for char in value if char.isalnum())
+
+
 def _message_id(message):
     return message.get("message_id") or message.get("id")
 
