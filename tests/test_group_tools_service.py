@@ -557,7 +557,7 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertTrue(handle_group_tools_message(self.bot, message))
         self.assertEqual(settings.return_value["mg_inactivity_days"], 14)
         save.assert_called_once()
-        self.assertIn("۱۴ روز", self.bot.sent[-1][1])
+        self.assertIn("<b>۱۴</b> روز", self.bot.sent[-1][1])
 
     @patch("group_tools_service.is_group_admin", return_value=True)
     @patch("group_tools_service.get_group_settings", return_value={"mg_inactivity_alert_enabled": True})
