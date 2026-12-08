@@ -222,6 +222,49 @@ class BangEngineTests(unittest.TestCase):
         self.assertIsNone(bang_engine._active(-123))
         self.assertIn("فقط میزبان", self.bot.answers[-1][1])
 
+    def test_repair_is_limited_to_once_and_costs_three_energy(self):
+        bang_engine.create_room(self.bot, self.msg)
+        room = bang_engine._active(-123)
+        rid = room["room_id"]
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
+            bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
+        room = bang_engine._get(rid)
+        player = next(p for p in room["data"]["players"] if p["id"] == "10")
+        player["hp"] = 60
+        player["energy"] = 3
+        room["data"]["turn"] = room["data"]["players"].index(player)
+        bang_engine._save(room)
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:act:{rid}:repair", 10))
+        saved = bang_engine._get(rid)
+        player = next(p for p in saved["data"]["players"] if p["id"] == "10")
+        self.assertEqual(player["hp"], 90)
+        self.assertEqual(player["energy"], 0)
+        self.assertTrue(player["repair_used"])
+
+    def test_overload_pierces_shield_and_is_once_per_match(self):
+        bang_engine.create_room(self.bot, self.msg)
+        room = bang_engine._active(-123)
+        rid = room["room_id"]
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
+            bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
+        room = bang_engine._get(rid)
+        attacker = next(p for p in room["data"]["players"] if p["id"] == "10")
+        target = next(p for p in room["data"]["players"] if p["id"] == "11")
+        room["data"]["turn"] = room["data"]["players"].index(attacker)
+        attacker["energy"] = 3
+        target["shield"] = 30
+        bang_engine._save(room)
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:target:{rid}:11:overload", 10))
+        saved = bang_engine._get(rid)
+        target = next(p for p in saved["data"]["players"] if p["id"] == "11")
+        attacker = next(p for p in saved["data"]["players"] if p["id"] == "10")
+        self.assertEqual(target["shield"], 0)
+        self.assertEqual(target["hp"], 75)
+        self.assertEqual(attacker["energy"], 0)
+        self.assertTrue(attacker["overload_used"])
+
     def test_bang_guide_and_leaderboard_commands(self):
         guide = dict(self.msg, text="راهنمای بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, guide))
