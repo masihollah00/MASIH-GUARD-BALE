@@ -141,6 +141,53 @@ class GroupToolsAccessTests(unittest.TestCase):
 
     @patch("group_tools_service._tag", return_value="تگ انجام شد")
     @patch("group_tools_service.is_group_admin", return_value=True)
+    @patch("group_tools_service._targets")
+    @patch("group_tools_service.get_group_settings")
+    @patch("group_tools_service.set_group_settings")
+    @patch("group_tools_service.time.time", side_effect=[1000, 1061])
+    def test_tag_pagination_covers_more_than_100_members_without_skips(
+        self, _clock, save_settings, get_settings, targets
+    ):
+        from group_tools_service import _tag
+        settings = {}
+        get_settings.side_effect = lambda _chat_id: dict(settings)
+        def save(_chat_id, value):
+            settings.clear()
+            settings.update(value)
+        save_settings.side_effect = save
+        targets.return_value = [(str(index), f"Member {index}") for index in range(135)]
+
+        first = _tag(self.bot, -100, "all")
+        first_message = self.bot.sent[-1][1]
+        second = _tag(self.bot, -100, "all")
+        second_message = self.bot.sent[-1][1]
+
+        self.assertIn("به 30 نفر از 135", first)
+        self.assertIn("برای ادامه تگ 105", first)
+        self.assertIn("به 30 نفر از 135", second)
+        self.assertIn("برای ادامه تگ 75", second)
+        self.assertIn("user?id=0", first_message)
+        self.assertIn("user?id=29", first_message)
+        self.assertNotIn("user?id=30", first_message)
+        self.assertIn("user?id=30", second_message)
+        self.assertIn("user?id=59", second_message)
+        self.assertEqual(settings["tag_offset_all"], 60)
+        targets.assert_called_once_with(self.bot, -100, "all")
+
+    @patch("group_tools_service._targets", return_value=[("7", "Member")])
+    @patch("group_tools_service.get_group_settings", return_value={})
+    @patch("group_tools_service.set_group_settings")
+    def test_tag_delivery_failure_does_not_consume_page_or_cooldown(
+        self, save_settings, _settings, _targets
+    ):
+        from group_tools_service import _tag
+        def fail(*args, **kwargs):
+            raise RuntimeError("simulated send failure")
+        self.bot.send_message = fail
+        result = _tag(self.bot, -100, "all")
+        self.assertIn("نوبت ارسال حفظ شد", result)
+        save_settings.assert_not_called()
+
     def test_text_tag_active_command_is_admin_only_and_routed(self, _admin, tag):
         message=dict(self.message)
         message["text"]="تگ اعضای فعال"
