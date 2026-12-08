@@ -527,14 +527,15 @@ class BangEngineTests(unittest.TestCase):
     def test_bang_guide_and_leaderboard_commands(self):
         guide = dict(self.msg, text="راهنمای بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, guide))
-        self.assertIn("راهنمای BANG", self.bot.sent[-1][1])
+        guide_text = self.bot.sent[-1][1]
+        self.assertIn("راهنمای کامل MASIH BANG", guide_text)
+        self.assertIn("گزارش روزانه بنگ", guide_text)
+        self.assertIn("گزارش هفتگی بنگ", guide_text)
+        self.assertIn("تورنمنت بنگ", guide_text)
         ranks = dict(self.msg, text="رتبه بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, ranks))
         self.assertIn("رتبه‌بندی BANG", self.bot.sent[-1][1])
 
-        self.assertIn("گزارش روزانه بنگ", self.bot.sent[-1][1])
-        self.assertIn("گزارش هفتگی بنگ", self.bot.sent[-1][1])
-        self.assertIn("تورنمنت بنگ", self.bot.sent[-1][1])
     def test_bang_status_command_handles_missing_room(self):
         status = dict(self.msg, text="وضعیت بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, status))
