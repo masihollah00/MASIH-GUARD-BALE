@@ -456,5 +456,39 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertNotIn(r"\n", rendered)
         connection.close()
 
+
+    @patch("group_tools_service._top_chatters")
+    @patch("group_tools_service._report_metrics", return_value=(245, 12, {}))
+    def test_activity_leaderboards_use_real_period_metrics_and_escape_names(self, metrics, top):
+        from group_tools_service import _activity_leaderboard
+        top.return_value = [{"name": "<Ali>", "messages": 80}, {"name": "Sara", "messages": 55}]
+        for days, label in ((1, "روزانه"), (7, "هفتگی"), (30, "ماهانه")):
+            rendered = _activity_leaderboard(-100, days)
+            self.assertIn(label, rendered)
+            self.assertIn("245", rendered)
+            self.assertIn("12", rendered)
+            self.assertIn("&lt;Ali&gt;", rendered)
+            self.assertIn("80", rendered)
+        self.assertEqual(metrics.call_count, 3)
+        self.assertEqual(top.call_count, 3)
+        self.assertTrue(all(call.kwargs["limit"] == 10 for call in top.call_args_list))
+
+    @patch("group_tools_service._activity_leaderboard", return_value="رتبه‌بندی بازه‌ای")
+    def test_daily_weekly_monthly_activity_rank_commands(self, leaderboard):
+        for command in ("رتبه روزانه فعالیت", "رتبه هفتگی فعالیت", "رتبه ماهانه فعالیت"):
+            message = dict(self.message)
+            message["text"] = command
+            self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertEqual([call.args[1] for call in leaderboard.call_args_list], [1, 7, 30])
+        self.assertIn("رتبه‌بندی بازه‌ای", self.bot.sent[-1][1])
+
+    @patch("group_tools_service._report_metrics", side_effect=RuntimeError("db unavailable"))
+    def test_activity_leaderboard_returns_safe_error_when_metrics_fail(self, _metrics):
+        from group_tools_service import _activity_leaderboard
+        rendered = _activity_leaderboard(-100, 7)
+        self.assertIn("در دسترس نیست", rendered)
+        self.assertNotIn("db unavailable", rendered)
+
+
 if __name__=="__main__":
     unittest.main()
