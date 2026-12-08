@@ -307,5 +307,12 @@ class ModerationTests(unittest.TestCase):
         self.assertEqual(len({value for _,value in variants}),200)
 
 
+    def test_duplicate_fingerprint_ignores_spacing_punctuation_and_arabic_variants(self):
+        first = moderation_service._duplicate_fingerprint("سلام،   دنیا!")
+        second = moderation_service._duplicate_fingerprint("سَلام دنیا")
+        third = moderation_service._duplicate_fingerprint("سلام\u200cدنیا")
+        self.assertEqual(first, second)
+        self.assertEqual(first, third)
+
 if __name__=="__main__":
     unittest.main()
