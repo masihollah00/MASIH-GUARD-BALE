@@ -139,6 +139,7 @@ class AdminCenterTests(unittest.TestCase):
         self.assertIn('رویدادهای شناسایی‌شده: <b>2</b>', report)
         self.assertIn('اعضای یکتای درگیر: <b>1</b>', report)
         self.assertIn('پیام‌های حذف‌شده: <b>1</b>', report)
+        self.assertIn('نرخ حذف موفق: <b>50%</b>', report)
         self.assertIn('لینک', report)
         self.assertNotIn('کلاهبرداری', report)
         self.assertNotIn('این پیام محرمانه است', report)
