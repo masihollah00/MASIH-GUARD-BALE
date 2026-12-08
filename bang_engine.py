@@ -293,7 +293,7 @@ def _tournament_history_text(chat_id):
                   "finished": "پایان‌یافته", "cancelled": "لغوشده"}.get(row["status"], row["status"])
         suffix = f" | قهرمان: {html.escape(str(champion.get('name', '—')))}" if champion else ""
         lines.append(f"• <code>{html.escape(row['tournament_id'])}</code> — {status}{suffix}")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _finish(room, winner_id=None):
