@@ -184,4 +184,6 @@ def label(key):
         return "واژه ممنوع سفارشی"
     if key == "slowmode":
         return "ارسال زودتر از فاصله مجاز"
+    if str(key).startswith("media_lock:"):
+        return "نوع رسانه در تنظیمات گروه قفل شده است"
     return RULES.get(key, {}).get("label", key)
