@@ -180,5 +180,18 @@ class MafiaTests(unittest.TestCase):
         self.assertEqual(mafia_engine._winner(room),"mafia")
 
 
+    def test_night_group_reminder_is_sent_only_once_per_player_per_round(self):
+        bot=FakeBot()
+        room={"room_id":"R","chat_id":"-100","state":"playing","phase":"night",
+              "round_no":2,"alive":["1"],"players":[{"id":"1","name":"A"}],"meta":{}}
+        message={"chat":{"id":"-100","type":"supergroup"},"from":{"id":1},"text":"سلام"}
+        with patch.object(mafia_engine,"_active_for_chat",return_value=room), \\
+             patch.object(mafia_engine,"_save") as save:
+            self.assertTrue(mafia_engine.handle_message(bot,message))
+            self.assertTrue(mafia_engine.handle_message(bot,message))
+        self.assertEqual(len(bot.sent),1)
+        save.assert_called_once_with(room)
+
+
 if __name__=="__main__":
     unittest.main()
