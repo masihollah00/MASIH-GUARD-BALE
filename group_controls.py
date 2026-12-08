@@ -91,28 +91,18 @@ def _parse_media_lock_command(text):
 
 def _parse_spam_threshold_command(text):
     value = normalize(text)
-    aliases = (
-        ("وضعیت ضدمنشن", "mention_spam", 5, 2, 20, "منشن"),
-        ("وضعیت ضد هشتگ", "hashtag_spam", 8, 3, 30, "هشتگ"),
+    specs = (
+        ("mention_spam", "منشن", 5, 2, 20, "تنظیم ضدمنشن", "وضعیت ضدمنشن", "بازنشانی ضدمنشن"),
+        ("hashtag_spam", "هشتگ", 8, 3, 30, "تنظیم ضد هشتگ", "وضعیت ضد هشتگ", "بازنشانی ضد هشتگ"),
+        ("emoji_spam", "ایموجی", 18, 5, 100, "تنظیم ضدایموجی", "وضعیت ضدایموجی", "بازنشانی ضدایموجی"),
+        ("caps_spam", "حروف بزرگ", 20, 5, 80, "تنظیم ضدکپس", "وضعیت ضدکپس", "بازنشانی ضدکپس"),
     )
-    for prefix, key, default, minimum, maximum, label in aliases:
-        if value == prefix:
+    for key, label, default, minimum, maximum, set_command, status_command, reset_command in specs:
+        if value == status_command:
             return ("status", key, None, default, minimum, maximum, label)
-    reset = (
-        ("بازنشانی ضدمنشن", "mention_spam", 5, 2, 20, "منشن"),
-        ("ضدمنشن پیشفرض", "mention_spam", 5, 2, 20, "منشن"),
-        ("بازنشانی ضد هشتگ", "hashtag_spam", 8, 3, 30, "هشتگ"),
-        ("ضد هشتگ پیشفرض", "hashtag_spam", 8, 3, 30, "هشتگ"),
-    )
-    for command, key, default, minimum, maximum, label in reset:
-        if value == command:
+        if value in (reset_command, set_command.replace("تنظیم", "").strip() + " پیشفرض"):
             return ("set", key, default, default, minimum, maximum, label)
-    patterns = (
-        (r"تنظیم ضدمنشن\s+(\d+)", "mention_spam", 5, 2, 20, "منشن"),
-        (r"تنظیم ضد هشتگ\s+(\d+)", "hashtag_spam", 8, 3, 30, "هشتگ"),
-    )
-    for pattern, key, default, minimum, maximum, label in patterns:
-        match = re.fullmatch(pattern, value)
+        match = re.fullmatch(re.escape(set_command) + r"\s+(\d+)", value)
         if match:
             count = int(match.group(1))
             if not minimum <= count <= maximum:
