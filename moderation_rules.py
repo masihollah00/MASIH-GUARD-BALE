@@ -44,7 +44,7 @@ DEFAULTS = {key: True for key in RULES}
 
 BAD_WORDS = (
     "احمق", "بی شعور", "بی‌شعور", "عوضی", "کثافت", "حرومزاده",
-    "بی ادب", "بی‌ادب", "گمشو", "خفه شو", "گوه", "کسکش",
+    "بی ادب", "بی‌ادب", "بی شعوری", "بی‌شعوری", "گمشو", "خفه شو", "گوه", "کسکش",
     "کونی", "کون", "کیر", "کص", "کس", "جنده", "سیکتیر",
     "لاشی", "ریدی", "ریدم", "مادرجنده", "پدرسگ", "حرومی",
     "بی ناموس", "بی‌ناموس", "گایید", "گاییدن", "گاییده",
@@ -61,7 +61,7 @@ _PROFANITY_CHAR_MAP = str.maketrans({
 def _profanity_text(value):
     value = unicodedata.normalize("NFKC", str(value or "")).translate(_PROFANITY_CHAR_MAP).casefold()
     value = _ZERO_WIDTH_RE.sub("", value)
-    value = _DIACRITICS_RE.sub("", value)
+    value = _DIACRITICS_RE.sub("", value).replace("ـ", "")
     return value
 
 
