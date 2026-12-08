@@ -736,7 +736,7 @@ def handle_callback(bot, callback):
             target["shield"] -= bypass
             absorbed = min(target["shield"], 25)
             target["shield"] -= absorbed
-            damage = 40 - bypass - absorbed
+            damage = 40 - absorbed
             player["overload_used"] = True
             move_label = "اورلود"
         elif mode == "pulse":
