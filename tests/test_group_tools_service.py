@@ -116,6 +116,58 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertNotIn("{weekday}", rendered)
         self.assertNotIn("{week}", rendered)
 
+    @patch("group_tools_service._ensure")
+    @patch("group_tools_service.record_message_event", return_value=True)
+    @patch("group_tools_service.get_group_settings", return_value={"welcome_enabled": False})
+    @patch("group_tools_service.connect")
+    def test_level_up_notice_is_sent_only_on_each_30_message_milestone(
+        self, connect_mock, _settings, _event, _ensure
+    ):
+        from group_tools_service import record_group_activity
+        class Cursor:
+            def __init__(self, count):
+                self.count = count
+            def fetchone(self):
+                return {"message_count": self.count}
+        class DB:
+            def __init__(self, count):
+                self.count = count
+            def __enter__(self):
+                return self
+            def __exit__(self, *args):
+                return False
+            def execute(self, *args):
+                return Cursor(self.count)
+        connect_mock.side_effect = [DB(29), DB(30), DB(31), DB(60)]
+        message = {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 987, "first_name": "Ali", "last_name": "Test"},
+            "text": "سلام",
+        }
+        for _ in range(4):
+            record_group_activity(self.bot, message)
+        notices = [item[1] for item in self.bot.sent if "ارتقای سطح فعالیت" in item[1]]
+        self.assertEqual(len(notices), 2)
+        self.assertIn("لِول <b>1</b>", notices[0])
+        self.assertIn("لِول <b>2</b>", notices[1])
+        self.assertIn('href="tg://user?id=987"', notices[0])
+
+    @patch("group_tools_service._ensure")
+    @patch("group_tools_service.record_message_event", return_value=False)
+    @patch("group_tools_service.get_group_settings", return_value={"welcome_enabled": False})
+    @patch("group_tools_service.connect")
+    def test_duplicate_message_event_does_not_increment_level_or_notify(
+        self, connect_mock, _settings, _event, _ensure
+    ):
+        from group_tools_service import record_group_activity
+        record_group_activity(self.bot, {
+            "chat": {"id": -100, "type": "supergroup"},
+            "from": {"id": 987, "first_name": "Ali"},
+            "text": "duplicate",
+        })
+        connect_mock.assert_not_called()
+        self.assertEqual(self.bot.sent, [])
+
     def test_goodbye_template_supports_name_group_time_and_weekday(self):
         from group_tools_service import _goodbye_html
         rendered = _goodbye_html(
