@@ -580,6 +580,22 @@ class BangEngineTests(unittest.TestCase):
             target = con.execute("SELECT xp FROM mg_bang_profiles WHERE user_id='22'").fetchone()["xp"]
         self.assertEqual((source, target), (100, 5))
 
+    def test_group_hall_of_fame_aggregates_real_quick_bang_records(self):
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({"chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"}})
+        with patch.object(bang_engine.random, "sample",
+                          return_value=[("10", "بازیکن10"), ("11", "بازیکن11"),
+                                        ("12", "بازیکن12"), ("13", "بازیکن13")]):
+            bang_engine.handle_message(self.bot, self.msg)
+        self.assertTrue(bang_engine.handle_message(
+            self.bot, dict(self.msg, text="تالار افتخارات بنگ")))
+        report = self.bot.sent[-1][1]
+        self.assertIn("تالار افتخارات BANG", report)
+        self.assertIn("بازیکن10", report)
+        self.assertIn("بهترین زنجیره", report)
+        self.assertNotIn("\\\\n", report)
+
 
 if __name__ == "__main__":
     unittest.main()
