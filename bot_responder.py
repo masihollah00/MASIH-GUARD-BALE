@@ -68,6 +68,59 @@ def _reply_for_text(question):
     smart_reply = text_response(intent)
     if smart_reply:
         return smart_reply
+
+    # Route recognized operational questions to documented, existing commands.
+    # These are instructions only: no management action is claimed or executed here.
+    if intent == "group_stats":
+        return (
+            "📊 <b>آمار گروه</b>\\n"
+            "برای دیدن آمار ثبت‌شده، داخل همان گروه فرمان «آمار گروه» را ارسال کن.\\n"
+            "گزارش‌ها فقط داده‌هایی را نشان می‌دهند که ربات از زمان فعال‌بودن خود ثبت کرده است."
+        )
+    if intent == "reports":
+        return (
+            "📈 <b>گزارش و روند گروه</b>\\n"
+            "برای داشبورد و گزارش رشد، فرمان «داشبورد» یا «رشد گروه» را در همان گروه بفرست.\\n"
+            "نمایش گزارش به داده‌های ثبت‌شده و دسترسی مدیر گروه وابسته است."
+        )
+    if intent in {"group_settings", "admin_panel"}:
+        return (
+            "🛡️ <b>مرکز مدیریت گروه</b>\\n"
+            "فرمان «پنل» را داخل گروه ارسال کن.\\n"
+            "بخش‌های مدیریتی فقط برای مدیران تأییدشده همان گروه در دسترس هستند."
+        )
+    if intent == "troubleshooting":
+        return (
+            "🧰 <b>بررسی مشکل</b>\\n"
+            "برای اینکه خطا را دقیق بررسی کنیم، نام فرمان یا دکمه، متن کامل خطا و کاری را که پیش از خطا انجام دادی بفرست.\\n"
+            "تا وقتی نتیجه بررسی نشده، وضعیت را موفق اعلام نمی‌کنم."
+        )
+    if intent == "games":
+        if "مافیا" in q:
+            return local_answer("مافیا")
+        return "🎮 <b>مرکز بازی‌ها</b>\\nبرای دیدن فهرست بازی‌های فعال، فرمان «بازی‌ها» یا «گیم» را در چت ارسال کن."
+    if intent == "feature_request":
+        return (
+            "💡 <b>پیشنهاد قابلیت جدید</b>\\n"
+            "پیشنهادت را با توضیح کاربرد، محل استفاده و نتیجه‌ای که انتظار داری بنویس.\\n"
+            "ثبت پیشنهاد به معنی پیاده‌سازی یا فعال‌شدن خودکار آن نیست."
+        )
+    if intent == "creator":
+        return local_answer("سازنده ربات")
+    if intent == "features":
+        return local_answer("قابلیت‌های ربات")
+    if intent == "subscription":
+        return local_answer(raw) or local_answer("راهنمای اشتراک")
+    if intent == "moderation":
+        return local_answer("مدیریت قفل‌ها و لینک گروه")
+    if intent == "help":
+        return local_answer("راهنمای فرمان‌ها")
+    if intent == "ai":
+        return (
+            "🤖 <b>دستیار MASIH GUARD</b>\\n"
+            "پاسخ‌گوی داخلی بدون کلید API کار می‌کند و اطلاعات و فرمان‌های شناخته‌شده ربات را توضیح می‌دهد. "
+            "پاسخ‌گویی آزاد مبتنی بر مدل هوش مصنوعی فقط زمانی فعال است که سرویس و کلید معتبر پیکربندی شده باشند."
+        )
     if intent == "help":
         return local_answer("راهنمای فرمان‌ها")
     if intent == "moderation":
