@@ -244,6 +244,12 @@ def handle_callback(bot, callback):
         _answer(bot, callback, "درخواست نامعتبر")
         return True
     action = parts[1]
+    if action == "open":
+        source = callback.get("message") or {}
+        synthetic = {"chat": source.get("chat") or {}, "from": callback.get("from") or {}}
+        create_room(bot, synthetic)
+        _answer(bot, callback, "اتاق BANG آماده شد")
+        return True
     if action == "leaderboard":
         with _db() as con:
             rows = con.execute("SELECT display_name,wins,played,xp FROM mg_bang_profiles ORDER BY wins DESC,xp DESC LIMIT 10").fetchall()
