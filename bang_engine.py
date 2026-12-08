@@ -1284,6 +1284,76 @@ def _quick_bang_daily_report_text(chat_id, now=None):
     lines += ["", "<i>این گزارش فقط رویدادها و امتیازهای مجازی همین گروه را محاسبه می‌کند.</i>"]
     return "\n".join(lines)
 
+
+def _quick_bang_weekly_report_text(chat_id, now=None):
+    now = time.time() if now is None else float(now)
+    start = _quick_bang_period_start("weekly", now)
+    end = start + 7 * 86400
+    with _db() as con:
+        rows = con.execute("""SELECT event_id,created_at,details_json
+            FROM mg_bang_quick_events
+            WHERE chat_id=? AND created_at>=? AND created_at<?
+            ORDER BY event_id DESC""",
+            (str(chat_id), start, end)).fetchall()
+
+    players = {}
+    daily_counts = [0] * 7
+    total_gain = total_loss = 0
+    for row in rows:
+        day_index = min(6, max(0, int((float(row["created_at"]) - start) // 86400)))
+        daily_counts[day_index] += 1
+        try:
+            details = json.loads(row["details_json"] or "{}")
+        except (TypeError, ValueError):
+            continue
+        for participant in details.get("participants", []):
+            uid = str(participant.get("user_id") or "")
+            if not uid:
+                continue
+            delta = int(participant.get("delta", 0))
+            item = players.setdefault(uid, {
+                "name": str(participant.get("name") or "بازیکن"),
+                "events": 0, "wins": 0, "losses": 0, "net": 0,
+            })
+            item["name"] = str(participant.get("name") or item["name"])
+            item["events"] += 1
+            item["wins"] += int(delta > 0)
+            item["losses"] += int(delta < 0)
+            item["net"] += delta
+            total_gain += max(0, delta)
+            total_loss += abs(min(0, delta))
+
+    week_label = time.strftime("%Y/%m/%d", time.localtime(start))
+    lines = [
+        f"📈 <b>گزارش هفتگی BANG | شروع {week_label}</b>",
+        "━━━━━━━━━━━━━━━━━━━━",
+        f"🎯 مجموع رویدادها: <b>{len(rows)}</b>",
+        f"👥 بازیکنان فعال یکتا: <b>{len(players)}</b>",
+        f"➕ امتیازهای کسب‌شده: <b>{total_gain}</b>",
+        f"➖ امتیازهای ازدست‌رفته: <b>{total_loss}</b>",
+        f"⚖️ تغییر خالص: <b>{total_gain - total_loss:+d}</b>",
+        "",
+        "🗓 <b>توزیع رویدادها در روزهای هفته</b>",
+    ]
+    for offset, count in enumerate(daily_counts):
+        day = time.strftime("%A", time.localtime(start + offset * 86400))
+        lines.append(f"• {day}: <b>{count}</b> رویداد")
+    lines += ["", "🏆 <b>۵ بازیکن برتر هفته</b>"]
+    ranked = sorted(
+        players.values(),
+        key=lambda item: (-item["net"], -item["wins"], item["name"]),
+    )[:5]
+    if not ranked:
+        lines.append("در این هفته هنوز رویدادی ثبت نشده است.")
+    else:
+        for index, item in enumerate(ranked, 1):
+            lines.append(
+                f"{index}. <b>{html.escape(item['name'])}</b> — "
+                f"{item['net']:+d} امتیاز | {item['wins']} برد | {item['losses']} باخت"
+            )
+    lines += ["", "<i>گزارش فقط داده‌های همین گروه و امتیازهای مجازی را نمایش می‌دهد.</i>"]
+    return "\\n".join(lines)
+
 def _quick_bang_period_leaderboard_text(chat_id, period):
     labels = {"daily": "روزانه", "weekly": "هفتگی", "monthly": "ماهانه"}
     start = _quick_bang_period_start(period)
@@ -1517,6 +1587,9 @@ def handle_message(bot, message):
         return True
     if text in {"رتبه بنگ", "رنک بنگ", "جدول بنگ"}:
         _send(bot, chat.get("id"), _leaderboard_text())
+        return True
+    if text in {"گزارش هفتگی بنگ", "گزارش هفته بنگ", "عملکرد هفتگی بنگ"}:
+        _send(bot, chat.get("id"), _quick_bang_weekly_report_text(chat.get("id")))
         return True
     if text in {"گزارش روزانه بنگ", "گزارش امروز بنگ", "عملکرد روزانه بنگ"}:
         _send(bot, chat.get("id"), _quick_bang_daily_report_text(chat.get("id")))
