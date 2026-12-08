@@ -657,7 +657,10 @@ def handle_group_message(bot, message):
     is_warnings = normalized in ("اخطارها", "پرونده اخطار")
     is_clear_warnings = normalized in ("پاک کردن اخطار", "حذف اخطارها", "پاکسازی اخطار")
     is_security_report = normalized in ("گزارش امنیتی", "گزارش امنیتی گروه", "آمار امنیتی", "گزارش تخلفات")
-    if not (is_link_request or is_mute or is_ban or is_unban or is_kick or is_unmute or is_warn or is_warnings or is_clear_warnings or is_security_report):
+    is_auto_strikes_status = normalized in ("وضعیت اخطار خودکار", "تنظیم اخطار خودکار")
+    is_auto_strikes_on = normalized in ("اخطار خودکار روشن", "فعال سازی اخطار خودکار", "فعال‌سازی اخطار خودکار", "روشن کردن اخطار خودکار")
+    is_auto_strikes_off = normalized in ("اخطار خودکار خاموش", "غیرفعال سازی اخطار خودکار", "غیرفعال‌سازی اخطار خودکار", "خاموش کردن اخطار خودکار")
+    if not (is_link_request or is_mute or is_ban or is_unban or is_kick or is_unmute or is_warn or is_warnings or is_clear_warnings or is_security_report or is_auto_strikes_status or is_auto_strikes_on or is_auto_strikes_off):
         return False
     # Group trial is per chat, not per member; ordinary chat messages are not blocked.
     if not _group_trial(bot, chat, sender):
@@ -674,6 +677,17 @@ def handle_group_message(bot, message):
         except Exception:
             _LOGGER.exception("Security report failed (chat_id=%s)", chat_id)
             _say(bot, chat_id, "⚠️ گزارش امنیتی فعلاً آماده نشد؛ کمی بعد دوباره تلاش کنید.")
+        return True
+
+    if is_auto_strikes_status:
+        _say(bot, chat_id, _auto_moderation_setting_text(chat_id))
+        return True
+    if is_auto_strikes_on or is_auto_strikes_off:
+        from database import get_group_settings, set_group_settings
+        settings = get_group_settings(chat_id)
+        settings["mg_auto_moderation_strikes"] = bool(is_auto_strikes_on)
+        set_group_settings(chat_id, settings)
+        _say(bot, chat_id, _auto_moderation_setting_text(chat_id))
         return True
 
     if is_link_request:
