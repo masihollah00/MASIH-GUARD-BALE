@@ -89,6 +89,8 @@ class MemberRewardsTests(unittest.TestCase):
         self.assertIn("ستاره", history)
         self.assertIn("-3", history)
         self.assertIn("موجودی فعلی: <b>2</b>", history)
+        self.assertIn("\n", history)
+        self.assertNotIn(r"\n", history)
 
     @patch("member_rewards_service.is_group_admin", return_value=True)
     def test_admin_gift_is_recorded_for_recipient_and_scoped_to_group(self, _admin):
