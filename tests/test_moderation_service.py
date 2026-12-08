@@ -3,6 +3,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 import moderation_service
+import database
 from font_service import font_variants
 
 
@@ -31,6 +32,13 @@ class ModerationTests(unittest.TestCase):
                 "from":{"id":uid,"first_name":"Member"},
                 "message_id":mid,"text":text}
 
+    def test_moderation_event_stores_metadata_without_message_content(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('database.DB_PATH', Path(folder) / 'moderation.sqlite3'):
+                moderation_service._record_moderation_event(-800, 42, 'phishing', True)
+                with database.connect() as db:
+                    row = db.execute('SELECT chat_id,user_id,rule,removed FROM mg_moderation_events').fetchone()
+                self.assertEqual(tuple(row), ('-800', '42', 'phishing', 1))
     def test_same_message_from_different_users_is_not_duplicate(self):
         first=self.msg(1,1,"سلام به همه")
         second=self.msg(2,2,"سلام به همه")
