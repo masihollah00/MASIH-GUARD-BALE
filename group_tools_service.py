@@ -330,11 +330,11 @@ def _tag(bot, chat_id, mode):
     )
 
 def _level_snapshot(chat_id, user_id):
-    """Return a member's activity level; one level requires exactly 30 unique messages."""
+    """Return deterministic group activity rank and profile data."""
     _ensure()
     with connect() as db:
         row = db.execute(
-            "SELECT user_id,first_name,username,message_count FROM mg_group_members WHERE chat_id=? AND user_id=?",
+            "SELECT user_id,first_name,username,message_count,last_seen FROM mg_group_members WHERE chat_id=? AND user_id=?",
             (str(chat_id), str(user_id)),
         ).fetchone()
         count = int(row["message_count"] or 0) if row else 0
@@ -360,18 +360,24 @@ def _level_snapshot(chat_id, user_id):
 def _level_text(chat_id, user_id):
     info = _level_snapshot(chat_id, user_id)
     remaining = 30 - info["progress"] if info["progress"] else 30
-    return (
-        "🏅 <b>پروفایل فعالیت شما</b>\n━━━━━━━━━━━━━━━━━━\n"
-        f"👤 عضو: <b>{html.escape(info['name'])}</b>\\n"
-        + (f"🔖 شناسه کاربری: <code>{html.escape(str(user_id))}</code>\\n" if info.get("registered") else "")
-        + (f"🔗 نام کاربری: @{html.escape(info['username'])}\\n" if info.get("username") else "")
-        + f"⭐ سطح فعالیت: <b>{info['level']}</b>\\n"
-        f"💬 پیام‌های معتبر: <b>{info['count']}</b>\n"
-        f"📈 پیشرفت لِول بعدی: <b>{info['progress']}/۳۰</b>\n"
-        f"🎯 پیام تا لِول بعد: <b>{remaining}</b>\n"
-        f"🏆 رتبه در این گروه: <b>{info['rank']} از {max(1, info['members'])}</b>\n"
-        "هر ۳۰ پیام یکتای ثبت‌شده، یک لِول به سطح فعالیت شما اضافه می‌کند."
-    )
+    lines = [
+        "🏅 <b>پروفایل فعالیت عضو</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"👤 عضو: <b>{html.escape(info['name'])}</b>",
+    ]
+    if info.get("registered"):
+        lines.append(f"🔖 شناسه کاربری: <code>{html.escape(str(user_id))}</code>")
+    if info.get("username"):
+        lines.append(f"🔗 نام کاربری: @{html.escape(info['username'])}")
+    lines.extend([
+        f"⭐ سطح فعالیت: <b>{info['level']}</b>",
+        f"💬 پیام‌های معتبر: <b>{info['count']}</b>",
+        f"📈 پیشرفت سطح بعدی: <b>{info['progress']}/۳۰</b>",
+        f"🎯 پیام تا سطح بعد: <b>{remaining}</b>",
+        f"🏆 رتبه در این گروه: <b>{info['rank']} از {max(1, info['members'])}</b>",
+        "هر ۳۰ پیام یکتای ثبت‌شده، یک سطح فعالیت اضافه می‌کند.",
+    ])
+    return "\\n".join(lines)
 
 
 def _level_leaderboard(chat_id, limit=10):
@@ -379,7 +385,7 @@ def _level_leaderboard(chat_id, limit=10):
     with connect() as db:
         rows = db.execute(
             "SELECT user_id,first_name,username,message_count FROM mg_group_members "
-            "WHERE chat_id=? ORDER BY message_count DESC,last_seen DESC LIMIT ?",
+            "WHERE chat_id=? ORDER BY message_count DESC,last_seen DESC,user_id ASC LIMIT ?",
             (str(chat_id), int(limit)),
         ).fetchall()
     if not rows:
