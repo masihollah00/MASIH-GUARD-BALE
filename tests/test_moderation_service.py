@@ -222,6 +222,46 @@ class ModerationTests(unittest.TestCase):
             ))
         self.assertIn("فقط برای مدیران تأییدشده", self.bot.sent[-1][1])
 
+
+    def test_auto_strikes_count_unique_messages_in_24_hours(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("database.DB_PATH", Path(folder) / "auto-strikes.sqlite3"):
+                self.assertEqual(moderation_service._record_auto_violation(-800, 42, 100, "link"), 1)
+                self.assertEqual(moderation_service._record_auto_violation(-800, 42, 100, "link"), 1)
+                self.assertEqual(moderation_service._record_auto_violation(-800, 42, 101, "flood"), 2)
+                self.assertEqual(moderation_service._record_auto_violation(-800, 42, 102, "duplicate"), 3)
+                self.assertEqual(moderation_service._record_auto_violation(-800, 43, 103, "link"), 1)
+
+    def test_auto_strike_restriction_is_off_by_default(self):
+        message = self.msg(52, 520, "bad message")
+        with patch("database.get_group_settings", return_value={}), \\
+             patch("moderation_service._admin", return_value=False), \\
+             patch("moderation_service._remove_message", return_value=True), \\
+             patch("moderation_service._record_moderation_event"), \\
+             patch("moderation_rules.detect_violation", return_value="link"), \\
+             patch("moderation_service._record_auto_violation") as strikes:
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
+        strikes.assert_not_called()
+        self.assertEqual(self.bot.restrictions, [])
+
+    def test_auto_strike_restriction_triggers_at_third_unique_violation(self):
+        message = self.msg(53, 530, "bad message")
+        with patch("database.get_group_settings", return_value={"mg_auto_moderation_strikes": True}), \\
+             patch("moderation_service._admin", return_value=False), \\
+             patch("moderation_service._remove_message", return_value=True), \\
+             patch("moderation_service._record_moderation_event"), \\
+             patch("moderation_rules.detect_violation", return_value="link"), \\
+             patch("moderation_service._record_auto_violation", return_value=3) as strikes:
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
+        strikes.assert_called_once_with(-800, "53", 530, "link")
+        self.assertEqual(len(self.bot.restrictions), 1)
+
+    def test_auto_moderation_settings_are_admin_only(self):
+        message = self.msg(54, 540, "وضعیت اخطار خودکار")
+        with patch("moderation_service._admin", return_value=False):
+            self.assertTrue(moderation_service.handle_group_message(self.bot, message))
+        self.assertIn("فقط برای مدیران", self.bot.sent[-1][1])
+
     def test_200_font_outputs_are_unique(self):
         variants=font_variants("Masih Hackring")
         self.assertEqual(len(variants),200)
