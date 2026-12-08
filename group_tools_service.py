@@ -270,6 +270,49 @@ def _daily_mission_text(chat_id, user_id):
     return "\n".join(lines)
 
 
+
+def _mission_leaderboard(chat_id):
+    """Show earned, spent and available mission points for registered members."""
+    _ensure()
+    with connect() as db:
+        rows = db.execute(
+            """SELECT m.user_id,m.first_name,m.username,
+                      COALESCE(SUM(r.reward_points),0) AS earned,
+                      COALESCE((SELECT SUM(x.points) FROM mg_mission_point_spends x
+                                WHERE x.chat_id=m.chat_id AND x.user_id=m.user_id),0) AS spent
+               FROM mg_group_members m
+               LEFT JOIN mg_daily_mission_rewards r
+                 ON r.chat_id=m.chat_id AND r.user_id=m.user_id
+               WHERE m.chat_id=?
+               GROUP BY m.chat_id,m.user_id,m.first_name,m.username
+               HAVING COALESCE(SUM(r.reward_points),0)>0
+               ORDER BY (COALESCE(SUM(r.reward_points),0)-
+                         COALESCE((SELECT SUM(x.points) FROM mg_mission_point_spends x
+                                   WHERE x.chat_id=m.chat_id AND x.user_id=m.user_id),0)) DESC,
+                        earned DESC,m.user_id ASC LIMIT 10""",
+            (str(chat_id),),
+        ).fetchall()
+    if not rows:
+        return "🏆 <b>جدول امتیاز مأموریت‌های گروه</b>\\n━━━━━━━━━━━━━━━━━━\\nهنوز امتیاز مأموریتی برای اعضای ثبت‌شده وجود ندارد."
+    lines = [
+        "🏆 <b>جدول امتیاز مأموریت‌های گروه</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        "رتبه‌بندی بر اساس امتیاز قابل‌استفاده است.",
+    ]
+    medals = ("🥇", "🥈", "🥉")
+    for index, row in enumerate(rows, 1):
+        name = html.escape(str(row["first_name"] or row["username"] or "عضو"))
+        earned = int(row["earned"] or 0)
+        spent = int(row["spent"] or 0)
+        available = max(0, earned - spent)
+        prefix = medals[index-1] if index <= 3 else f"{index}."
+        lines.append(
+            f"{prefix} <a href=\\"tg://user?id={html.escape(str(row['user_id']), quote=True)}\\">{name}</a> "
+            f"— قابل‌استفاده: <b>{available:,}</b> | کسب‌شده: {earned:,} | خرج‌شده: {spent:,}"
+        )
+    lines.extend(["", "🎁 هر ۱۰۰۰ امتیاز قابل‌استفاده = ۳۰ روز VIP گروه."])
+    return "\\n".join(lines)
+
 def _record_daily_missions(chat_id, user_id):
     _ensure()
     today = datetime.now(TIMEZONE).date().isoformat()
@@ -591,6 +634,7 @@ def handle_group_tools_message(bot, message):
     profile_commands = {"لول", "سطح", "لول من", "سطح من", "رتبه من", "پروفایل", "پروفایل من", "آمار فعالیت من"}
     mission_commands = {"ماموریت", "ماموریت روزانه", "ماموریت‌های روزانه", "ماموریت های روزانه", "جوایز من", "امتیاز من"}
     redeem_commands = {"خرید اشتراک با امتیاز", "اشتراک رایگان", "تمدید اشتراک با امتیاز"}
+    mission_rank_commands = {"رتبه‌بندی مأموریت", "رتبه بندی مأموریت", "جدول امتیاز مأموریت", "برترین مأموریت‌ها", "برترین ماموریت‌ها"}
     level_commands = leaderboard_commands | profile_commands
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
@@ -604,6 +648,9 @@ def handle_group_tools_message(bot, message):
             _send(bot, chat.get("id"), "⛔ اجرای تگ گروهی فقط برای مدیر تأییدشده همین گروه مجاز است.")
         else:
             _send(bot, chat.get("id"), _tag(bot, chat.get("id"), tag_commands[text]))
+        return True
+    if text in mission_rank_commands:
+        _send(bot, chat.get("id"), _mission_leaderboard(chat.get("id")))
         return True
     if text in redeem_commands:
         if uid is None:
