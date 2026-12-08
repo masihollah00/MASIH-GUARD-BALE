@@ -197,13 +197,18 @@ def create_lobby(bot, chat_id, creator, name=""):
         VALUES(?,?,?,?,?,?,?,?,?)
         """, (room_id, str(chat_id), str(creator), 0, "choosing", "lobby",
               json.dumps([{"id": str(creator), "name": name or "سازنده اتاق"}], ensure_ascii=False), now, now))
-    _send(bot, chat_id,
+    sent = _send(bot, chat_id,
           "🌃 <b>اتاق مافیای MASIH GUARD</b>\n━━━━━━━━━━━━━━━━━━\n"
           "ظرفیت میز را انتخاب کن. پس از انتخاب، بازیکنان با دکمه ثبت‌نام می‌کنند.",
           [[_button("۶ نفره", f"mf:size:{room_id}:6"),
             _button("۸ نفره", f"mf:size:{room_id}:8"),
             _button("۱۰ نفره", f"mf:size:{room_id}:10")],
            [_button("لغو اتاق", f"mf:cancel:{room_id}")]])
+    if isinstance(sent, dict) and sent.get("message_id") is not None:
+        room = _get(room_id)
+        if room:
+            room["message_id"] = str(sent["message_id"])
+            _save(room)
 
 
 def _lobby_text(room):
@@ -221,12 +226,29 @@ def _lobby_text(room):
     )
 
 
-def _lobby_update(bot, room):
+def _lobby_update(bot, room, message_id=None):
+    """Update the single registration message so the player list stays at the top."""
+    if message_id is not None:
+        room["message_id"] = str(message_id)
     rows = []
     if len(room["players"]) < room["capacity"]:
         rows.append([_button("🎭 شرکت در بازی", f"mf:join:{room['room_id']}")])
     rows.append([_button("🔄 تازه‌سازی", f"mf:refresh:{room['room_id']}")])
-    _send(bot, room["chat_id"], _lobby_text(room), rows)
+    message_id = room.get("message_id")
+    if message_id:
+        try:
+            bot.edit_message_text(
+                room["chat_id"], message_id, _lobby_text(room),
+                parse_mode="HTML", reply_markup=_keyboard(rows),
+            )
+            _save(room)
+            return
+        except Exception:
+            log.exception("Could not edit Mafia lobby message; sending a replacement")
+    sent = _send(bot, room["chat_id"], _lobby_text(room), rows)
+    if isinstance(sent, dict) and sent.get("message_id") is not None:
+        room["message_id"] = str(sent["message_id"])
+    _save(room)
 
 
 def _role_deal(room):
@@ -574,11 +596,14 @@ def handle_callback(bot, callback):
             if str(room["creator_id"]) != uid or room["state"] != "choosing":
                 return True
             room["capacity"] = int(parts[3])
+            callback_message = callback.get("message") or {}
+            if callback_message.get("message_id") is not None:
+                room["message_id"] = str(callback_message["message_id"])
             if room["capacity"] not in (6, 8, 10):
                 return True
             room["state"] = "lobby"
             _save(room)
-            _lobby_update(bot, room)
+            _lobby_update(bot, room, (callback.get("message") or {}).get("message_id"))
         elif action == "join":
             if not access_status(uid)[0]:
                 _send(bot, uid, "⛔ برای ورود به بازی باید دسترسی فعال داشته باشی. /start را اجرا کن یا اشتراک را تمدید کن.")
@@ -595,13 +620,13 @@ def handle_callback(bot, callback):
                 return True
             room["players"].append({"id": uid, "name": actor.get("first_name") or actor.get("username") or f"بازیکن {len(room['players'])+1}"})
             _save(room)
-            _lobby_update(bot, room)
+            _lobby_update(bot, room, (callback.get("message") or {}).get("message_id"))
             if len(room["players"]) == room["capacity"]:
                 _photo(bot, room["chat_id"], "role",
                        "✅ <b>ظرفیت تکمیل شد!</b> همه بازیکنان ثبت‌نام کردند؛ گردانندهٔ خودکار بازی را آغاز می‌کند.")
                 _start_game(bot, room)
         elif action == "refresh":
-            _send(bot, room["chat_id"], _lobby_text(room))
+            _lobby_update(bot, room, (callback.get("message") or {}).get("message_id"))
         elif action == "cancel":
             if uid != str(room["creator_id"]):
                 return True
