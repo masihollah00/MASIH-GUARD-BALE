@@ -124,6 +124,7 @@ class BangEngineTests(unittest.TestCase):
         rid = room["room_id"]
         self.assertEqual(len(self.bot.sent), 1)
         self.assertTrue(room["data"].get("message_id"))
+        self.assertIsInstance(room["data"]["message_id"], int)
         bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
         self.assertEqual(len(self.bot.sent), 1)
         self.assertEqual(len(self.bot.edits), 1)
