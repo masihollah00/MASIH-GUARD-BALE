@@ -444,12 +444,15 @@ def _stats(chat_id):
             hourly = hours
     try:
         top = _top_chatters(chat_id, now - timedelta(days=7), now, limit=5)
+    except Exception:
+        log.exception("Detailed group statistics ranking unavailable for %s", chat_id)
+        top = []
+    try:
         previous_messages, _previous_active, _ = _report_metrics(
             chat_id, now - timedelta(days=14), now - timedelta(days=7)
         )
     except Exception:
-        log.exception("Detailed group statistics ranking unavailable for %s", chat_id)
-        top = []
+        log.exception("Previous-week statistics unavailable for %s", chat_id)
         previous_messages = 0
     current_messages = windows[7][0]
     if previous_messages:
@@ -471,7 +474,7 @@ def _stats(chat_id):
     total = int(members["total"] or 0)
     count = int(members["n"] or 0)
     avg = current_messages / 7.0
-    active_rate = (windows[7][1] * 100.0 / count) if count else 0.0
+    active_rate = (windows[7][1] * 100.0 / max(count, windows[7][1])) if (count or windows[7][1]) else 0.0
     return (
         "『 <b>MASIH GUARD | مرکز تحلیل گروه</b> 』\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
