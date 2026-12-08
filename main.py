@@ -630,7 +630,7 @@ def _panel_home_keyboard(bot, chat, sender):
             [{"text": "🎮 مرکز بازی‌ها", "callback_data": "mg:games"}],
             [{"text": "🎭 بازی مافیا", "callback_data": "mg:mafia"}],
             [{"text": "✍️ سبک‌های نوشتاری", "callback_data": "mg:fonts"}],
-            [{"text": "🎧 مرکز رسانه گروه", "callback_data": "mg:media"}],
+            [{"text": "🎧 صف ارسال فایل صوتی گروه", "callback_data": "mg:media"}],
             [{"text": "📅 تقویم و مناسبت‌ها", "callback_data": "mg:calendar"}],
             [{"text": "📚 راهنمای کامل", "callback_data": "mg:help"}],
             [{"text": "🆓 امکانات رایگان", "callback_data": "mg:free"}],
@@ -1432,8 +1432,8 @@ def handle_panel_callback(bot, callback):
         )
     elif section == "media":
         media_keyboard = {"inline_keyboard": [
-            [{"text": "▶️ پخش / ادامه صف", "callback_data": "md:play"},
-             {"text": "⏭ پخش مورد بعدی", "callback_data": "md:next"}],
+            [{"text": "📤 ارسال فایل بعدی", "callback_data": "md:play"},
+             {"text": "⏭ ارسال فایل بعدی", "callback_data": "md:next"}],
             [{"text": "📃 نمایش فهرست صف", "callback_data": "md:list"},
              {"text": "⏹ توقف صف", "callback_data": "md:stop"}],
             [{"text": "↩️ بازگشت به صفحه قبل", "callback_data": "mg:back"}],
