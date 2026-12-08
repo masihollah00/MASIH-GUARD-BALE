@@ -161,6 +161,8 @@ class BangEngineTests(unittest.TestCase):
             ("12", "بازیکن12"), ("13", "بازیکن13")]):
             bang_engine.handle_message(self.bot, self.msg)
         report = bang_engine._quick_bang_daily_report_text(-123)
+        self.assertIn("\n", report)
+        self.assertNotIn(r"\n", report)
         self.assertIn("گزارش روزانه BANG", report)
         self.assertIn("تعداد رویدادها: <b>1</b>", report)
         self.assertIn("شرکت‌کنندگان یکتا: <b>4</b>", report)
@@ -182,6 +184,8 @@ class BangEngineTests(unittest.TestCase):
             ("12", "بازیکن12"), ("13", "بازیکن13")]):
             bang_engine.handle_message(self.bot, self.msg)
         report = bang_engine._quick_bang_weekly_report_text(-123)
+        self.assertIn("\n", report)
+        self.assertNotIn(r"\n", report)
         self.assertIn("گزارش هفتگی BANG", report)
         self.assertIn("مجموع رویدادها: <b>1</b>", report)
         self.assertIn("بازیکنان فعال یکتا: <b>4</b>", report)
@@ -532,6 +536,8 @@ class BangEngineTests(unittest.TestCase):
         self.assertIn("گزارش روزانه بنگ", guide_text)
         self.assertIn("گزارش هفتگی بنگ", guide_text)
         self.assertIn("تورنمنت بنگ", guide_text)
+        self.assertIn("\n", guide_text)
+        self.assertNotIn(r"\n", guide_text)
         ranks = dict(self.msg, text="رتبه بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, ranks))
         self.assertIn("رتبه‌بندی BANG", self.bot.sent[-1][1])
@@ -718,7 +724,8 @@ class BangEngineTests(unittest.TestCase):
         self.assertIn("تالار افتخارات BANG", report)
         self.assertIn("بازیکن10", report)
         self.assertIn("بهترین زنجیره", report)
-        self.assertNotIn("\\\\n", report)
+        self.assertIn("\n", report)
+        self.assertNotIn(r"\n", report)
 
 
 if __name__ == "__main__":
