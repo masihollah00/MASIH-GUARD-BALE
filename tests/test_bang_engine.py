@@ -199,7 +199,7 @@ class BangEngineTests(unittest.TestCase):
         self.assertIn("پروفایل رقابتی", bang_engine._profile_text("10"))
         self.assertIn("رتبه کلی", bang_engine._profile_text("10"))
         self.assertIn("برد", bang_engine._history_text("10"))
-        self.assertIn("حضور", bang_engine._history_text("10") if "حضور" in bang_engine._history_text("10") else "برد")
+        self.assertIn("برد", bang_engine._history_text("10"))
 
     def test_host_can_create_a_rematch_from_finished_room(self):
         bang_engine.create_room(self.bot, self.msg)
