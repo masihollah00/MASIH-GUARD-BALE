@@ -21,6 +21,34 @@ def _parse_title(text):
             return title[3:].strip() if title.startswith("به ") else title
     return None
 
+def _parse_domain_command(text):
+    value = str(text or "").strip()
+    if value in ("دامنه‌های مجاز", "دامنه های مجاز", "فهرست دامنه مجاز", "لیست دامنه‌های مجاز"):
+        return ("list", None)
+    for prefix, action in (("مجاز کردن دامنه ", "add"), ("افزودن دامنه مجاز ", "add"),
+                           ("حذف دامنه مجاز ", "remove"), ("غیرمجاز کردن دامنه ", "remove")):
+        if value.startswith(prefix):
+            return (action, value[len(prefix):].strip())
+    return None
+
+
+def _normalize_domain(value):
+    candidate = str(value or "").strip().casefold()
+    candidate = re.sub(r"^https?://", "", candidate)
+    candidate = candidate.split("/", 1)[0].split("?", 1)[0].split("#", 1)[0]
+    candidate = candidate.split(":", 1)[0].strip(".")
+    if candidate.startswith("www."):
+        candidate = candidate[4:]
+    try:
+        candidate = candidate.encode("idna").decode("ascii")
+    except UnicodeError:
+        return None
+    pattern = r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}"
+    if not re.fullmatch(pattern, candidate):
+        return None
+    return candidate
+
+
 def _parse_flood_command(text):
     value = normalize(text)
     if value in ("وضعیت ضدفلود", "تنظیمات ضدفلود", "وضعیت فلود"):
@@ -102,13 +130,49 @@ def handle_group_control_message(bot, message):
     title = _parse_title(raw)
     command = _parse_filter_command(raw)
     flood_command = _parse_flood_command(raw)
-    if title is None and command is None and flood_command is None: return False
+    domain_command = _parse_domain_command(raw)
+    if title is None and command is None and flood_command is None and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
     if chat_id is None or user_id is None: return True
     if is_group_admin(bot,chat_id,user_id) is not True:
         _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
+        return True
+    if domain_command is not None:
+        action, raw_domain = domain_command
+        settings = get_group_settings(chat_id)
+        domains = list(settings.get("moderation_allowed_domains") or [])
+        if action == "list":
+            if not domains:
+                _send(bot, chat_id, "📋 <b>دامنه مجاز ثبت نشده است.</b>\\nبرای افزودن: <code>مجاز کردن دامنه example.com</code>")
+            else:
+                items = "\\n".join(f"• <code>{html.escape(item)}</code>" for item in domains)
+                _send(bot, chat_id, "🌐 <b>دامنه‌های مجاز این گروه</b>\\n" + items)
+            return True
+        domain = _normalize_domain(raw_domain)
+        if not domain:
+            _send(bot, chat_id, "⚠️ دامنه معتبر نیست. فقط نام دامنه مانند <code>example.com</code> را ارسال کنید.")
+            return True
+        if action == "add":
+            if domain in domains:
+                _send(bot, chat_id, f"ℹ️ دامنه <code>{html.escape(domain)}</code> از قبل مجاز است.")
+                return True
+            if len(domains) >= 30:
+                _send(bot, chat_id, "⚠️ فهرست هر گروه حداکثر ۳۰ دامنه دارد.")
+                return True
+            domains.append(domain)
+            result_text = "به فهرست دامنه‌های مجاز افزوده شد."
+        else:
+            if domain not in domains:
+                _send(bot, chat_id, f"ℹ️ دامنه <code>{html.escape(domain)}</code> در فهرست نیست.")
+                return True
+            domains.remove(domain)
+            result_text = "از فهرست دامنه‌های مجاز حذف شد."
+        settings["moderation_allowed_domains"] = domains
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_allowed_domain_changed", f"chat_id={chat_id}; domain={domain}; action={action}")
+        _send(bot, chat_id, f"✅ دامنه <code>{html.escape(domain)}</code> {result_text}")
         return True
     if flood_command is not None:
         action, limit, window = flood_command
