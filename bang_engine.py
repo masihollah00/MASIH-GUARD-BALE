@@ -238,10 +238,14 @@ def _keyboard(room):
         if not current:
             return []
         rows = [[_btn("🛡️ سپر انرژی", f"bang:act:{rid}:shield"),
-                 _btn("🔋 شارژ", f"bang:act:{rid}:charge")]]
+                 _btn("🔋 شارژ", f"bang:act:{rid}:charge")],
+                [_btn("🧩 ترمیم اضطراری", f"bang:act:{rid}:repair")]]
         targets = [p for p in _living(room) if str(p["id"]) != str(current["id"])]
         for p in targets:
-            rows.append([_btn("⚡ پالس به: " + p["name"][:20], f"bang:target:{rid}:{p['id']}")])
+            rows.append([
+                _btn("⚡ پالس: " + p["name"][:14], f"bang:target:{rid}:{p['id']}"),
+                _btn("✨ اورلود: " + p["name"][:14], f"bang:target:{rid}:{p['id']}:overload")
+            ])
         return rows
     return [[_btn("🏆 آمار بازیکنان", "bang:leaderboard"), _btn("🔁 بازی دوباره", f"bang:rematch:{rid}")]]
 
@@ -686,6 +690,18 @@ def handle_callback(bot, callback):
             player["energy"] = min(MAX_ENERGY, player["energy"] + 2)
             d["history"].append(f"{player['name']} انرژی را بازیابی کرد")
             d["history"] = d["history"][-100:]
+        elif move == "repair":
+            if player.get("repair_used"):
+                _answer(bot, callback, "ترمیم اضطراری فقط یک بار در هر مسابقه قابل استفاده است")
+                return True
+            if player["energy"] < 3 or player["hp"] >= 100:
+                _answer(bot, callback, "برای ترمیم به ۳ انرژی و مقداری آسیب نیاز داری")
+                return True
+            player["energy"] -= 3
+            player["hp"] = min(100, player["hp"] + 30)
+            player["repair_used"] = True
+            d["history"].append(f"{player['name']} ترمیم اضطراری انجام داد")
+            d["history"] = d["history"][-100:]
         elif move == "pulse":
             _answer(bot, callback, "ابتدا هدف را از دکمه‌های هدف انتخاب کن")
             return True
@@ -707,15 +723,36 @@ def handle_callback(bot, callback):
         if not target:
             _answer(bot, callback, "هدف معتبر نیست")
             return True
-        if player["energy"] < 2:
-            _answer(bot, callback, "برای پالس انرژی به دو واحد انرژی نیاز داری")
+        mode = parts[4] if len(parts) > 4 else "pulse"
+        if mode == "overload":
+            if player.get("overload_used"):
+                _answer(bot, callback, "اورلود فقط یک بار در هر مسابقه قابل استفاده است")
+                return True
+            if player["energy"] < 3:
+                _answer(bot, callback, "برای اورلود به سه واحد انرژی نیاز داری")
+                return True
+            player["energy"] -= 3
+            bypass = min(target["shield"], 15)
+            target["shield"] -= bypass
+            absorbed = min(target["shield"], 25)
+            target["shield"] -= absorbed
+            damage = 40 - bypass - absorbed
+            player["overload_used"] = True
+            move_label = "اورلود"
+        elif mode == "pulse":
+            if player["energy"] < 2:
+                _answer(bot, callback, "برای پالس انرژی به دو واحد انرژی نیاز داری")
+                return True
+            player["energy"] -= 2
+            absorbed = min(target["shield"], 25)
+            target["shield"] -= absorbed
+            damage = 25 - absorbed
+            move_label = "پالس"
+        else:
+            _answer(bot, callback, "نوع حرکت معتبر نیست")
             return True
-        player["energy"] -= 2
-        absorbed = min(target["shield"], 25)
-        target["shield"] -= absorbed
-        damage = 25 - absorbed
         target["hp"] = max(0, target["hp"] - damage)
-        d["history"].append(f"{player['name']} پالس انرژی را به {target['name']} فرستاد")
+        d["history"].append(f"{player['name']} {move_label} انرژی را به {target['name']} فرستاد")
         d["history"] = d["history"][-100:]
         _record_daily_action(uid, "pulse")
         _advance_turn(room, uid)
