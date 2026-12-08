@@ -502,6 +502,66 @@ def _warning_command(bot, chat, sender, target_id, target, action, reason=""):
     return True
 
 
+def _security_report_text(chat_id):
+    """Build a privacy-conscious seven-day moderation summary for group admins."""
+    now = datetime.now().astimezone()
+    day_start = (now - timedelta(days=1)).isoformat()
+    week_start = (now - timedelta(days=7)).isoformat()
+    with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_moderation_events(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            chat_id TEXT NOT NULL, user_id TEXT NOT NULL, rule TEXT NOT NULL,
+            removed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+        )""")
+        recent = db.execute(
+            """SELECT COUNT(*) AS total,
+                COALESCE(SUM(removed),0) AS removed,
+                COUNT(DISTINCT user_id) AS members
+               FROM mg_moderation_events
+               WHERE chat_id=? AND datetime(created_at)>=datetime(?)""",
+            (str(chat_id), day_start),
+        ).fetchone()
+        weekly = db.execute(
+            """SELECT COUNT(*) AS total,
+                COALESCE(SUM(removed),0) AS removed,
+                COUNT(DISTINCT user_id) AS members
+               FROM mg_moderation_events
+               WHERE chat_id=? AND datetime(created_at)>=datetime(?)""",
+            (str(chat_id), week_start),
+        ).fetchone()
+        rules = db.execute(
+            """SELECT rule,COUNT(*) AS total,COALESCE(SUM(removed),0) AS removed
+               FROM mg_moderation_events
+               WHERE chat_id=? AND datetime(created_at)>=datetime(?)
+               GROUP BY rule ORDER BY total DESC,rule ASC LIMIT 5""",
+            (str(chat_id), week_start),
+        ).fetchall()
+    rule_lines = [
+        f"• {html.escape(label(row['rule']))}: <b>{int(row['total'])}</b> مورد "
+        f"| حذف موفق: <b>{int(row['removed'])}</b>"
+        for row in rules
+    ] or ["• در هفت روز اخیر تخلف ثبت‌شده‌ای وجود ندارد."]
+    return "\n".join([
+        "『 <b>MASIH GUARD</b> 』",
+        "🛡️ <b>گزارش امنیتی گروه</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        "<b>۲۴ ساعت اخیر</b>",
+        f"• رویدادهای شناسایی‌شده: <b>{int(recent['total'])}</b>",
+        f"• حذف موفق پیام‌ها: <b>{int(recent['removed'])}</b>",
+        f"• اعضای یکتای درگیر: <b>{int(recent['members'])}</b>",
+        "",
+        "<b>۷ روز اخیر</b>",
+        f"• رویدادهای شناسایی‌شده: <b>{int(weekly['total'])}</b>",
+        f"• حذف موفق پیام‌ها: <b>{int(weekly['removed'])}</b>",
+        f"• اعضای یکتای درگیر: <b>{int(weekly['members'])}</b>",
+        "",
+        "<b>پنج علت پرتکرار</b>",
+        *rule_lines,
+        "",
+        "ℹ️ متن پیام‌ها و شناسه اعضا در این گزارش نمایش داده نمی‌شود؛ آمار فقط رویدادهای ثبت‌شده توسط ربات را پوشش می‌دهد.",
+    ])
+
+
 def handle_group_message(bot, message):
     chat = message.get("chat") or {}
     sender = message.get("from") or message.get("from_user") or {}
@@ -542,7 +602,8 @@ def handle_group_message(bot, message):
     is_warn = normalized == "اخطار" or normalized.startswith("اخطار ")
     is_warnings = normalized in ("اخطارها", "پرونده اخطار")
     is_clear_warnings = normalized in ("پاک کردن اخطار", "حذف اخطارها", "پاکسازی اخطار")
-    if not (is_link_request or is_mute or is_ban or is_unban or is_kick or is_unmute or is_warn or is_warnings or is_clear_warnings):
+    is_security_report = normalized in ("گزارش امنیتی", "گزارش امنیتی گروه", "آمار امنیتی", "گزارش تخلفات")
+    if not (is_link_request or is_mute or is_ban or is_unban or is_kick or is_unmute or is_warn or is_warnings or is_clear_warnings or is_security_report):
         return False
     # Group trial is per chat, not per member; ordinary chat messages are not blocked.
     if not _group_trial(bot, chat, sender):
@@ -551,6 +612,14 @@ def handle_group_message(bot, message):
     actor_admin = _admin(bot, chat_id, uid)
     if actor_admin is not True:
         _say(bot, chat_id, "⛔ این فرمان فقط برای مدیران تأییدشده همین گروه فعال است. اگر سامانه بله نتواند نقش مدیریتی را تأیید کند، برای جلوگیری از اقدام اشتباه فرمان اجرا نخواهد شد.")
+        return True
+
+    if is_security_report:
+        try:
+            _say(bot, chat_id, _security_report_text(chat_id))
+        except Exception:
+            _LOGGER.exception("Security report failed (chat_id=%s)", chat_id)
+            _say(bot, chat_id, "⚠️ گزارش امنیتی فعلاً آماده نشد؛ کمی بعد دوباره تلاش کنید.")
         return True
 
     if is_link_request:
