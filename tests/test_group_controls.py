@@ -136,5 +136,13 @@ class GroupFloodControlTests(unittest.TestCase):
         self.assertEqual(state["moderation_duplicate_window_seconds"], 20)
 
 
+
+    def test_advertising_report_is_admin_only(self):
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "گزارش تبلیغات"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
+
+
 if __name__ == "__main__":
     unittest.main()
