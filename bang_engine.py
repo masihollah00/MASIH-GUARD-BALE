@@ -1207,9 +1207,10 @@ def _quick_bang_period_start(period, now=None):
     if period == "daily":
         parts = (local.tm_year, local.tm_mon, local.tm_mday, 0, 0, 0, 0, 0, -1)
     elif period == "weekly":
-        midnight = time.mktime((local.tm_year, local.tm_mon, local.tm_mday, 0, 0, 0, 0, 0, -1))
-        monday = midnight - (local.tm_wday * 86400)
-        return monday
+        return time.mktime((
+            local.tm_year, local.tm_mon, local.tm_mday - local.tm_wday,
+            0, 0, 0, 0, 0, -1,
+        ))
     elif period == "monthly":
         parts = (local.tm_year, local.tm_mon, 1, 0, 0, 0, 0, 0, -1)
     else:
@@ -1288,7 +1289,20 @@ def _quick_bang_daily_report_text(chat_id, now=None):
 def _quick_bang_weekly_report_text(chat_id, now=None):
     now = time.time() if now is None else float(now)
     start = _quick_bang_period_start("weekly", now)
-    end = start + 7 * 86400
+    week_start = time.localtime(start)
+    end = time.mktime((
+        week_start.tm_year, week_start.tm_mon, week_start.tm_mday + 7,
+        0, 0, 0, 0, 0, -1,
+    ))
+    day_starts = [
+        time.mktime((
+            week_start.tm_year, week_start.tm_mon, week_start.tm_mday + offset,
+            0, 0, 0, 0, 0, -1,
+        ))
+        for offset in range(7)
+    ]
+    day_names = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه",
+                 "جمعه", "شنبه", "یکشنبه")
     with _db() as con:
         rows = con.execute("""SELECT event_id,created_at,details_json
             FROM mg_bang_quick_events
@@ -1300,8 +1314,15 @@ def _quick_bang_weekly_report_text(chat_id, now=None):
     daily_counts = [0] * 7
     total_gain = total_loss = 0
     for row in rows:
-        day_index = min(6, max(0, int((float(row["created_at"]) - start) // 86400)))
-        daily_counts[day_index] += 1
+        event_time = float(row["created_at"])
+        day_index = next((
+            index for index, day_start in enumerate(day_starts)
+            if day_start <= event_time < (
+                day_starts[index + 1] if index < 6 else end
+            )
+        ), None)
+        if day_index is not None:
+            daily_counts[day_index] += 1
         try:
             details = json.loads(row["details_json"] or "{}")
         except (TypeError, ValueError):
@@ -1335,8 +1356,7 @@ def _quick_bang_weekly_report_text(chat_id, now=None):
         "",
         "🗓 <b>توزیع رویدادها در روزهای هفته</b>",
     ]
-    for offset, count in enumerate(daily_counts):
-        day = time.strftime("%A", time.localtime(start + offset * 86400))
+    for day, count in zip(day_names, daily_counts):
         lines.append(f"• {day}: <b>{count}</b> رویداد")
     lines += ["", "🏆 <b>۵ بازیکن برتر هفته</b>"]
     ranked = sorted(
@@ -1550,7 +1570,7 @@ def _quick_bang_achievement_text(chat_id, user_id):
     else:
         for icon, title, requirement in record["badges"]:
             lines.append(f"{icon} <b>{title}</b> — {requirement}")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def handle_message(bot, message):
