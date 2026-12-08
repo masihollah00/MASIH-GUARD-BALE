@@ -88,6 +88,39 @@ def _parse_media_lock_command(text):
 
 
 
+
+def _parse_spam_threshold_command(text):
+    value = normalize(text)
+    aliases = (
+        ("وضعیت ضدمنشن", "mention_spam", 5, 2, 20, "منشن"),
+        ("وضعیت ضد هشتگ", "hashtag_spam", 8, 3, 30, "هشتگ"),
+    )
+    for prefix, key, default, minimum, maximum, label in aliases:
+        if value == prefix:
+            return ("status", key, None, default, minimum, maximum, label)
+    reset = (
+        ("بازنشانی ضدمنشن", "mention_spam", 5, 2, 20, "منشن"),
+        ("ضدمنشن پیشفرض", "mention_spam", 5, 2, 20, "منشن"),
+        ("بازنشانی ضد هشتگ", "hashtag_spam", 8, 3, 30, "هشتگ"),
+        ("ضد هشتگ پیشفرض", "hashtag_spam", 8, 3, 30, "هشتگ"),
+    )
+    for command, key, default, minimum, maximum, label in reset:
+        if value == command:
+            return ("set", key, default, default, minimum, maximum, label)
+    patterns = (
+        (r"تنظیم ضدمنشن\\s+(\\d+)", "mention_spam", 5, 2, 20, "منشن"),
+        (r"تنظیم ضد هشتگ\\s+(\\d+)", "hashtag_spam", 8, 3, 30, "هشتگ"),
+    )
+    for pattern, key, default, minimum, maximum, label in patterns:
+        match = re.fullmatch(pattern, value)
+        if match:
+            count = int(match.group(1))
+            if not minimum <= count <= maximum:
+                return ("invalid", key, count, default, minimum, maximum, label)
+            return ("set", key, count, default, minimum, maximum, label)
+    return None
+
+
 def _parse_content_lock_command(text):
     value = normalize(text)
     kinds = (("فوروارد", "forward"), ("پیام فورواردی", "forward"),
@@ -220,11 +253,12 @@ def handle_group_control_message(bot, message):
     slowmode_command = _parse_slowmode_command(raw)
     media_lock_command = _parse_media_lock_command(raw)
     content_lock_command = _parse_content_lock_command(raw)
+    spam_threshold_command = _parse_spam_threshold_command(raw)
     trusted_user_command = _parse_trusted_user_command(raw)
     ad_report = raw in ("گزارش تبلیغات", "گزارش تبلیغاتی", "آمار تبلیغات")
     ad_exemption_action = raw if raw in ("استثنا تبلیغات", "حذف استثنا تبلیغات", "فهرست استثنا تبلیغات") else None
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and media_lock_command is None and content_lock_command is None and trusted_user_command is None and domain_command is None: return False
+    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and media_lock_command is None and content_lock_command is None and spam_threshold_command is None and trusted_user_command is None and domain_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
@@ -234,6 +268,27 @@ def handle_group_control_message(bot, message):
         return True
 
 
+
+
+    if spam_threshold_command is not None:
+        action, key, count, default, minimum, maximum, label = spam_threshold_command
+        settings = get_group_settings(chat_id)
+        limits = dict(settings.get("moderation_spam_limits") or {})
+        current = limits.get(key, default)
+        if action == "status":
+            _send(bot, chat_id, f"『 <b>MASIH GUARD</b> 』\\n⚙️ حد ضد{label}: <b>{current}</b> مورد در هر پیام\\n"
+                  f"بازه مجاز: {minimum} تا {maximum}\\n"
+                  f"نمونه تنظیم: <code>تنظیم ضد{label} {minimum}</code>")
+            return True
+        if action == "invalid":
+            _send(bot, chat_id, f"⚠️ حد ضد{label} باید بین {minimum} تا {maximum} باشد.")
+            return True
+        limits[key] = count
+        settings["moderation_spam_limits"] = limits
+        set_group_settings(chat_id, settings)
+        log_action(user_id, "group_spam_threshold_changed", f"chat_id={chat_id}; type={key}; threshold={count}")
+        _send(bot, chat_id, f"✅ حد تشخیص {label} انبوه روی <b>{count}</b> مورد تنظیم شد.")
+        return True
 
     if content_lock_command is not None:
         action, content_key, enabled = content_lock_command
