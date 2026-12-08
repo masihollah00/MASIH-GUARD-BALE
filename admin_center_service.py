@@ -263,7 +263,7 @@ def _group_moderation_report(chat_id):
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='mg_moderation_events'"
         ).fetchone()
         if not exists:
-            return "📊 <b>گزارش عملکرد محافظ‌ها</b>\\n━━━━━━━━━━━━━━━━━━\\nهنوز رویداد ثبت‌شده‌ای وجود ندارد."
+            return "📊 <b>گزارش عملکرد محافظ‌ها</b>\n━━━━━━━━━━━━━━━━━━\nهنوز رویداد ثبت‌شده‌ای وجود ندارد."
         totals = db.execute(
             "SELECT COUNT(*) AS events, COUNT(DISTINCT user_id) AS users, "
             "COALESCE(SUM(removed),0) AS removed FROM mg_moderation_events "
@@ -277,7 +277,7 @@ def _group_moderation_report(chat_id):
             (str(chat_id), cutoff),
         ).fetchall()
     if not totals or not int(totals['events'] or 0):
-        return "📊 <b>گزارش عملکرد محافظ‌ها</b>\\n━━━━━━━━━━━━━━━━━━\\nدر ۷ روز اخیر رویداد ثبت‌شده‌ای برای این گروه وجود ندارد."
+        return "📊 <b>گزارش عملکرد محافظ‌ها</b>\n━━━━━━━━━━━━━━━━━━\nدر ۷ روز اخیر رویداد ثبت‌شده‌ای برای این گروه وجود ندارد."
     from moderation_rules import RULES
     lines = [
         "📊 <b>گزارش عملکرد محافظ‌های گروه | ۷ روز اخیر</b>",
@@ -292,8 +292,8 @@ def _group_moderation_report(chat_id):
         rule = str(row['rule'])
         label = RULES.get(rule, {}).get('label', rule)
         lines.append(f"• {html.escape(label)}: <b>{int(row['n'])}</b> رویداد | حذف موفق: {int(row['removed'])}")
-    lines.append("\\nℹ️ فقط شناسه‌های داخلی، نوع محافظ و نتیجه حذف ذخیره می‌شوند؛ متن پیام اعضا در این گزارش ذخیره یا نمایش داده نمی‌شود.")
-    return "\\n".join(lines)
+    lines.append("\nℹ️ فقط شناسه‌های داخلی، نوع محافظ و نتیجه حذف ذخیره می‌شوند؛ متن پیام اعضا در این گزارش ذخیره یا نمایش داده نمی‌شود.")
+    return "\n".join(lines)
 
 def _group_incidents_text(chat_id):
     """Show only recorded system incidents explicitly associated with this group."""
