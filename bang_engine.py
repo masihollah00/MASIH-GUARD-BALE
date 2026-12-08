@@ -166,12 +166,11 @@ def _keyboard(room):
         current = _turn_player(room)
         if not current:
             return []
-        rows = [[_btn("⚡ پالس انرژی", f"bang:act:{rid}:pulse"),
-                 _btn("🛡️ سپر انرژی", f"bang:act:{rid}:shield"),
+        rows = [[_btn("🛡️ سپر انرژی", f"bang:act:{rid}:shield"),
                  _btn("🔋 شارژ", f"bang:act:{rid}:charge")]]
         targets = [p for p in _living(room) if str(p["id"]) != str(current["id"])]
         for p in targets:
-            rows.append([_btn("🎯 هدف: " + p["name"][:20], f"bang:target:{rid}:{p['id']}")])
+            rows.append([_btn("⚡ پالس به: " + p["name"][:20], f"bang:target:{rid}:{p['id']}")])
         return rows
     return [[_btn("🏆 آمار بازیکنان", "bang:leaderboard")]]
 
@@ -224,12 +223,13 @@ def handle_message(bot, message):
     return False
 
 
-def _advance_turn(room):
+def _advance_turn(room, current_id):
     living = _living(room)
     if len(living) <= 1:
         _finish(room, living[0]["id"] if living else None)
         return
-    room["data"]["turn"] = (room["data"].get("turn", 0) + 1) % len(living)
+    current_index = next((i for i, p in enumerate(living) if str(p["id"]) == str(current_id)), -1)
+    room["data"]["turn"] = (current_index + 1) % len(living)
     if room["data"]["turn"] == 0:
         room["data"]["round"] = int(room["data"].get("round", 1)) + 1
 
@@ -328,7 +328,7 @@ def handle_callback(bot, callback):
         else:
             _answer(bot, callback, "حرکت ناشناخته")
             return True
-        _advance_turn(room)
+        _advance_turn(room, uid)
     elif action == "target":
         if room["state"] != "active" or not player:
             _answer(bot, callback, "مسابقه فعال نیست")
