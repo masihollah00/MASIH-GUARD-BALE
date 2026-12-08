@@ -310,5 +310,60 @@ class BangEngineTests(unittest.TestCase):
         self.assertIn("اتاق BANG فعالی وجود ندارد", self.bot.sent[-1][1])
 
 
+    def test_tournament_registration_and_host_only_start(self):
+        bang_engine.create_tournament(self.bot, dict(self.msg, text="تورنمنت بنگ"))
+        tournament = bang_engine._tournament_active(-123)
+        self.assertIsNotNone(tournament)
+        tid = tournament["tournament_id"]
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:join:{tid}", 11, "بازیکن۲"))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:join:{tid}", 11, "بازیکن۲"))
+        self.assertEqual(len(bang_engine._tournament_get(tid)["data"]["players"]), 2)
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:start:{tid}", 11))
+        self.assertEqual(bang_engine._tournament_get(tid)["status"], "registration")
+        for uid in (12, 13):
+            bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:join:{tid}", uid))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:start:{tid}", 10))
+        self.assertEqual(bang_engine._tournament_get(tid)["status"], "running")
+        self.assertIsNotNone(bang_engine._active(-123))
+
+    def test_tournament_knockout_bracket_advances_to_champion(self):
+        bang_engine.create_tournament(self.bot, dict(self.msg, text="تورنمنت بنگ"))
+        tournament = bang_engine._tournament_active(-123)
+        tid = tournament["tournament_id"]
+        for uid in (11, 12, 13, 14):
+            bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:join:{tid}", uid, f"بازیکن{uid}"))
+        with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
+            bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:start:{tid}", 10))
+            for _ in range(10):
+                room = bang_engine._active(-123)
+                if not room:
+                    break
+                winner = room["data"]["players"][0]["id"]
+                bang_engine._finish(room, winner)
+                bang_engine.tournament_tick(self.bot)
+        finished = bang_engine._tournament_get(tid)
+        self.assertEqual(finished["status"], "finished")
+        self.assertEqual(len(finished["data"]["rounds"]), 3)
+        self.assertTrue(finished["data"]["champion"]["id"])
+
+    def test_tournament_callback_is_scoped_to_its_group(self):
+        bang_engine.create_tournament(self.bot, dict(self.msg, text="تورنمنت بنگ"))
+        tournament = bang_engine._tournament_active(-123)
+        callback = self.callback(f"bang:tourney:join:{tournament['tournament_id']}", 11)
+        callback["message"]["chat"]["id"] = -999
+        bang_engine.handle_callback(self.bot, callback)
+        self.assertEqual(len(bang_engine._tournament_get(tournament["tournament_id"])["data"]["players"]), 1)
+
+    def test_tournament_requires_four_players_and_has_capacity_limit(self):
+        bang_engine.create_tournament(self.bot, dict(self.msg, text="تورنمنت بنگ"))
+        tournament = bang_engine._tournament_active(-123)
+        tid = tournament["tournament_id"]
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:start:{tid}", 10))
+        self.assertEqual(bang_engine._tournament_get(tid)["status"], "registration")
+        for uid in range(11, 27):
+            bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:join:{tid}", uid))
+        self.assertEqual(len(bang_engine._tournament_get(tid)["data"]["players"]), 16)
+
+
 if __name__ == "__main__":
     unittest.main()
