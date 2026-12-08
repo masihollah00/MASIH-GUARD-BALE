@@ -25,6 +25,38 @@ class GroupFloodControlTests(unittest.TestCase):
             "text": "",
         }
 
+    def test_admin_can_add_list_and_remove_trusted_domain(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), \
+             patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), \
+             patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), \
+             patch.object(group_controls, "log_action"):
+            self.message["text"] = "مجاز کردن دامنه https://www.Example.com/path"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_allowed_domains"], ["example.com"])
+            self.message["text"] = "دامنه‌های مجاز"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("example.com", self.bot.sent[-1][1])
+            self.message["text"] = "حذف دامنه مجاز example.com"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_allowed_domains"], [])
+
+    def test_invalid_or_excessive_domain_is_rejected(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), \
+             patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), \
+             patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)):
+            self.message["text"] = "مجاز کردن دامنه not a domain"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("دامنه معتبر نیست", self.bot.sent[-1][1])
+        self.assertNotIn("moderation_allowed_domains", state)
+
+    def test_non_admin_cannot_change_trusted_domains(self):
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "مجاز کردن دامنه example.com"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
+
     def test_admin_can_save_and_read_flood_limits(self):
         state = {}
         with patch.object(group_controls, "is_group_admin", return_value=True), \
