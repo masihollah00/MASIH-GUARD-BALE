@@ -141,7 +141,7 @@ class AdminCenterTests(unittest.TestCase):
         self.assertIn('پیام‌های حذف‌شده: <b>1</b>', report)
         self.assertIn('لینک', report)
         self.assertNotIn('کلاهبرداری', report)
-        self.assertNotIn('متن پیام', report)
+        self.assertNotIn('این پیام محرمانه است', report)
 
     @patch('admin_center_service.is_group_admin', return_value=True)
     def test_group_admin_can_request_moderation_report(self, _admin):
