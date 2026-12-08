@@ -53,6 +53,17 @@ class AdvancedAdminTests(unittest.TestCase):
         m=dict(self.msg,text="آمار مدیریتی گروه")
         self.assertTrue(handle_advanced_group_message(self.bot,m))
         self.assertIn("داشبورد مدیریتی گروه",self.bot.sent[-1][1])
+    @patch("advanced_admin_service.is_group_admin",return_value=True)
+    def test_security_setting_change_is_audited(self,_admin):
+        m=dict(self.msg,text="تنظیم امنیت خوشامد خاموش")
+        self.assertTrue(handle_advanced_group_message(self.bot,m))
+        with database.connect() as db:
+            row=db.execute("SELECT actor_id,action,detail FROM audit_logs WHERE action='group_setting_changed'").fetchone()
+        self.assertEqual(row["actor_id"],"7")
+        self.assertIn("chat_id=-100",row["detail"])
+        self.assertIn("key=welcome_enabled",row["detail"])
+        self.assertIn("new=0",row["detail"])
+
     @patch("advanced_admin_service.is_group_admin",return_value=False)
     def test_non_admin_cannot_access_admin_commands(self,_admin):
         self.assertTrue(handle_advanced_group_message(self.bot,dict(self.msg,text="اعضای غیرفعال")))
