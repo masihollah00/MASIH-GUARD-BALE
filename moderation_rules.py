@@ -70,12 +70,12 @@ def _contains_profanity(value):
     # spaces, underscores, diacritics, or repeated characters.
     value = _profanity_text(value)
     for word in BAD_WORDS:
-        letters = [re.escape(char) for char in word if char.isalnum() or "\\u0600" <= char <= "\\u06ff"]
+        letters = [re.escape(char) for char in word if char.isalnum()]
         if not letters:
             continue
-        pattern = r"(?<![\\u0600-\\u06ff])" + r"[\\W_]*".join(
+        pattern = r"(?<!\\w)" + r"[\\W_]*".join(
             char + "+" for char in letters
-        ) + r"(?![\\u0600-\\u06ff])"
+        ) + r"(?!\\w)"
         if re.search(pattern, value, flags=re.IGNORECASE):
             return True
     return False
