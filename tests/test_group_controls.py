@@ -242,5 +242,32 @@ class GroupFloodControlTests(unittest.TestCase):
             self.assertFalse(state["moderation_media_locks"]["forward"])
 
 
+
+    def test_admin_can_configure_mention_and_hashtag_thresholds(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            for command, key, value in (("تنظیم ضدمنشن ۳", "mention_spam", 3), ("تنظیم ضد هشتگ ۶", "hashtag_spam", 6)):
+                self.message["text"] = command
+                self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+                self.assertEqual(state["moderation_spam_limits"][key], value)
+            self.message["text"] = "وضعیت ضدمنشن"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("۳", self.bot.sent[-1][1])
+            self.message["text"] = "بازنشانی ضد هشتگ"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_spam_limits"]["hashtag_spam"], 8)
+
+    def test_spam_threshold_commands_reject_out_of_range_and_non_admin(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", return_value={}), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            self.message["text"] = "تنظیم ضدمنشن ۱"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("بین 2 تا 20", self.bot.sent[-1][1])
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "تنظیم ضد هشتگ ۹"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertNotIn("moderation_spam_limits", state)
+
+
 if __name__ == "__main__":
     unittest.main()
