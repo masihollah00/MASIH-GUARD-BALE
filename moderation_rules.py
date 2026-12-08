@@ -167,7 +167,7 @@ def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None,
     if flags.get("email_spam") and len(EMAIL_RE.findall(text)) >= 2: return "email_spam"
     spam_limits = spam_limits if isinstance(spam_limits, dict) else {}
     try:
-        emoji_limit = max(5, min(100, int(spam_limits.get("emoji_spam", 18))))
+        emoji_limit = max(4, min(100, int(spam_limits.get("emoji_spam", 18))))
     except (TypeError, ValueError):
         emoji_limit = 18
     try:
