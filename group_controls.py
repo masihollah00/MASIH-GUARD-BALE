@@ -108,8 +108,8 @@ def _parse_spam_threshold_command(text):
         if value == command:
             return ("set", key, default, default, minimum, maximum, label)
     patterns = (
-        (r"تنظیم ضدمنشن\\s+(\\d+)", "mention_spam", 5, 2, 20, "منشن"),
-        (r"تنظیم ضد هشتگ\\s+(\\d+)", "hashtag_spam", 8, 3, 30, "هشتگ"),
+        (r"تنظیم ضدمنشن\s+(\d+)", "mention_spam", 5, 2, 20, "منشن"),
+        (r"تنظیم ضد هشتگ\s+(\d+)", "hashtag_spam", 8, 3, 30, "هشتگ"),
     )
     for pattern, key, default, minimum, maximum, label in patterns:
         match = re.fullmatch(pattern, value)
