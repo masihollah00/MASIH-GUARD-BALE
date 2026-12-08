@@ -78,7 +78,7 @@ def _parse_slowmode_command(text):
         return ("status", None)
     if value in ("خاموشی حالت آهسته", "خاموش کردن حالت آهسته", "حالت آهسته خاموش", "بازنشانی حالت آهسته"):
         return ("set", 0)
-    match = re.fullmatch(r"تنظیم حالت آهسته\\s+(\\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?", value)
+    match = re.fullmatch(r"تنظیم حالت آهسته\s+(\\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?", value)
     if not match:
         return None
     seconds = int(match.group(1))
@@ -198,7 +198,7 @@ def handle_group_control_message(bot, message):
             current = int(settings.get("moderation_slowmode_seconds", 0) or 0)
             shown = str(current).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
             _send(bot, chat_id,
-                  "『 <b>MASIH GUARD</b> 』\\n⏱ <b>وضعیت حالت آهسته</b>\\n"
+                  "『 <b>MASIH GUARD</b> 』\n⏱ <b>وضعیت حالت آهسته</b>\\n"
                   f"وضعیت: <b>{'خاموش' if current == 0 else 'فعال'}</b>\\n"
                   f"فاصله مجاز بین پیام‌ها: <b>{shown}</b> ثانیه\\n"
                   "تنظیم: <code>تنظیم حالت آهسته ۱۰</code> | خاموش: <code>خاموشی حالت آهسته</code>")
