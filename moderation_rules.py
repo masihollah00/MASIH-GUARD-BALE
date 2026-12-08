@@ -167,6 +167,14 @@ def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None,
     if flags.get("email_spam") and len(EMAIL_RE.findall(text)) >= 2: return "email_spam"
     spam_limits = spam_limits if isinstance(spam_limits, dict) else {}
     try:
+        emoji_limit = max(5, min(100, int(spam_limits.get("emoji_spam", 18))))
+    except (TypeError, ValueError):
+        emoji_limit = 18
+    try:
+        caps_min_letters = max(5, min(80, int(spam_limits.get("caps_spam", 20))))
+    except (TypeError, ValueError):
+        caps_min_letters = 20
+    try:
         mention_limit = max(2, min(20, int(spam_limits.get("mention_spam", 5))))
     except (TypeError, ValueError):
         mention_limit = 5
@@ -178,8 +186,8 @@ def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None,
     if flags.get("hashtag_spam") and len(HASHTAG_RE.findall(text)) >= hashtag_limit: return "hashtag_spam"
     if flags.get("repeat_chars") and re.search(r"(.)\1{9,}", text): return "repeat_chars"
     letters = [c for c in raw if c.isalpha()]
-    if flags.get("caps_spam") and len(letters) >= 20 and sum(c.isupper() for c in letters)/len(letters) > .85: return "caps_spam"
-    if flags.get("emoji_spam") and len(EMOJI_RE.findall(raw)) >= 18: return "emoji_spam"
+    if flags.get("caps_spam") and len(letters) >= caps_min_letters and sum(c.isupper() for c in letters)/len(letters) > .85: return "caps_spam"
+    if flags.get("emoji_spam") and len(EMOJI_RE.findall(raw)) >= emoji_limit: return "emoji_spam"
     if flags.get("forward") and any(message.get(k) for k in ("forward_origin","forward_from","forward_from_chat","forward_sender_name")): return "forward"
     if flags.get("files") and any(str(((message.get(k) or {}).get("file_name") or "")).casefold().endswith(DANGEROUS_SUFFIXES) for k in ("document","audio","video")): return "files"
     if flags.get("gambling") and any(x in text for x in GAMBLING_WORDS): return "gambling"
