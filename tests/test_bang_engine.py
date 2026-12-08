@@ -44,8 +44,59 @@ class BangEngineTests(unittest.TestCase):
                 "from": {"id": uid, "first_name": name},
                 "message": {"chat": {"id": -123, "type": "supergroup"}}}
 
-    def test_create_room_and_persist_lobby(self):
+    def test_plain_bang_is_instant_text_only_and_uses_four_random_group_members(self):
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({
+                "chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"},
+            })
+        with patch.object(bang_engine.random, "sample",
+                          return_value=[("10", "بازیکن10"), ("11", "بازیکن11"),
+                                        ("12", "بازیکن12"), ("13", "بازیکن13")]):
+            self.assertTrue(bang_engine.handle_message(self.bot, self.msg))
+        self.assertIsNone(bang_engine._active(-123))
+        self.assertEqual(len(self.bot.sent), 1)
+        self.assertNotIn("reply_markup", self.bot.sent[0][2])
+        with bang_engine._db() as con:
+            scores = {row["user_id"]: row["score"] for row in con.execute(
+                "SELECT user_id,score FROM mg_bang_quick_scores WHERE chat_id='-123'")}
+        self.assertEqual(scores, {"10": -2, "11": -2, "12": 2, "13": 2})
+
+    def test_reply_bang_is_a_two_person_duel_and_does_not_open_a_panel(self):
+        msg = dict(self.msg)
+        msg["reply_to_message"] = {"from": {"id": 11, "first_name": "هدف"}}
+        with patch.object(bang_engine.random, "choice", return_value=("10", "میزبان")):
+            self.assertTrue(bang_engine.handle_message(self.bot, msg))
+        self.assertIsNone(bang_engine._active(-123))
+        self.assertEqual(len(self.bot.sent), 1)
+        self.assertNotIn("reply_markup", self.bot.sent[0][2])
+        self.assertIn("دوئل ریپلای", self.bot.sent[0][1])
+        with bang_engine._db() as con:
+            scores = {row["user_id"]: row["score"] for row in con.execute(
+                "SELECT user_id,score FROM mg_bang_quick_scores WHERE chat_id='-123'")}
+        self.assertEqual(scores, {"10": -2, "11": 2})
+
+    def test_quick_bang_cooldown_is_five_minutes_per_user(self):
+        msg = dict(self.msg)
+        msg["reply_to_message"] = {"from": {"id": 11, "first_name": "هدف"}}
+        with patch.object(bang_engine.random, "choice", return_value=("11", "هدف")):
+            bang_engine.handle_message(self.bot, msg)
+            bang_engine.handle_message(self.bot, msg)
+        self.assertEqual(len(self.bot.sent), 2)
+        self.assertIn("زمان شلیک بعدی", self.bot.sent[1][1])
+        with bang_engine._db() as con:
+            events = con.execute("SELECT COUNT(*) FROM mg_bang_quick_events").fetchone()[0]
+        self.assertEqual(events, 1)
+
+    def test_free_shot_requires_four_known_group_members_without_consuming_cooldown(self):
         self.assertTrue(bang_engine.handle_message(self.bot, self.msg))
+        self.assertIn("حداقل ۴ عضو", self.bot.sent[-1][1])
+        with bang_engine._db() as con:
+            cooldowns = con.execute("SELECT COUNT(*) FROM mg_bang_quick_cooldowns").fetchone()[0]
+        self.assertEqual(cooldowns, 0)
+
+    def test_create_room_and_persist_lobby(self):
+        self.assertTrue(bang_engine.handle_message(self.bot, dict(self.msg, text="شروع بنگ")))
         room = bang_engine._active(-123)
         self.assertIsNotNone(room)
         self.assertEqual(room["state"], "lobby")
@@ -339,7 +390,6 @@ class BangEngineTests(unittest.TestCase):
         tid = tournament["tournament_id"]
         for uid in (11, 12, 13, 14):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:join:{tid}", uid, f"بازیکن{uid}"))
-        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 12, "بازیکن سوم"))
         with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:start:{tid}", 10))
             for _ in range(10):
