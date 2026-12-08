@@ -679,7 +679,7 @@ def _advertising_report_text(chat_id):
             (str(chat_id), week_start),
         ).fetchone()
     fa = lambda value: str(int(value or 0)).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
-    return "\\n".join([
+    return "\n".join([
         "『 <b>MASIH GUARD</b> 』",
         "📣 <b>گزارش هوشمند تبلیغات گروه</b>",
         "━━━━━━━━━━━━━━━━━━",
