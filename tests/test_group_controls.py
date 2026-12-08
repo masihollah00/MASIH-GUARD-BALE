@@ -190,5 +190,41 @@ class GroupFloodControlTests(unittest.TestCase):
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
             self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
 
+
+    def test_media_locks_can_be_set_read_and_removed_by_admin(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            self.message["text"] = "قفل عکس"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertTrue(state["moderation_media_locks"]["photo"])
+            self.message["text"] = "وضعیت قفل رسانه"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("عکس", self.bot.sent[-1][1])
+            self.message["text"] = "باز کردن قفل عکس"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertFalse(state["moderation_media_locks"]["photo"])
+
+    def test_trusted_users_are_reply_managed_and_admin_only(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            self.message["text"] = "اعتماد کاربر"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("ریپلای", self.bot.sent[-1][1])
+            self.message["reply_to_message"] = {"from": {"id": 88}}
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_trusted_users"], ["88"])
+            self.message["text"] = "فهرست کاربران معتمد"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("88", self.bot.sent[-1][1])
+            self.message["text"] = "لغو اعتماد کاربر"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_trusted_users"], [])
+
+    def test_trusted_user_commands_are_admin_only(self):
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "اعتماد کاربر"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
+
 if __name__ == "__main__":
     unittest.main()
