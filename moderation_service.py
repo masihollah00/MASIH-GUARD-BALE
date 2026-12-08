@@ -430,10 +430,13 @@ def moderate_group_content(bot, message):
         media_kind = None
         if message.get("photo"): media_kind = "photo"
         elif message.get("video"): media_kind = "video"
-        elif message.get("voice"): media_kind = "voice"
         elif message.get("document") or message.get("audio"): media_kind = "file"
         elif message.get("sticker"): media_kind = "sticker"
+
         elif message.get("animation"): media_kind = "gif"
+        elif message.get("contact"): media_kind = "contact"
+        elif message.get("location") or message.get("venue"): media_kind = "location"
+        elif message.get("forward_origin") or message.get("forward_from") or message.get("forward_from_chat") or message.get("is_forwarded"): media_kind = "forward"
         if media_kind and media_locks.get(media_kind):
             reason = f"media_lock:{media_kind}"
 
