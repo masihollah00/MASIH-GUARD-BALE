@@ -45,10 +45,10 @@ class MafiaTests(unittest.TestCase):
               "votes":{},"actions":{},"deadline":0,"meta":{}}
         roles={str(i):("mafia" if i==0 else "doctor" if i==1 else
                        "detective" if i==2 else "villager") for i in range(6)}
-        with patch.object(mafia_engine,"_role_deal",return_value=roles), \\
-             patch.object(mafia_engine,"_save"), \\
-             patch.object(mafia_engine,"_photo"), \\
-             patch.object(mafia_engine,"_prompt_night"), \\
+        with patch.object(mafia_engine,"_role_deal",return_value=roles), \
+             patch.object(mafia_engine,"_save"), \
+             patch.object(mafia_engine,"_photo"), \
+             patch.object(mafia_engine,"_prompt_night"), \
              patch.object(mafia_engine,"_lock_group",side_effect=AssertionError("must not lock group")):
             mafia_engine._start_game(bot,room)
         self.assertEqual(room["state"],"playing")
@@ -60,8 +60,8 @@ class MafiaTests(unittest.TestCase):
         room={"room_id":"ROOM2","chat_id":"-100","creator_id":"1","capacity":6,
               "state":"lobby","players":[{"id":"1","name":"Host"},{"id":"2","name":"Guest"}]}
         callback={"data":"mf:leave:ROOM2","id":"cb","from":{"id":2}}
-        with patch.object(mafia_engine,"_get",return_value=room), \\
-             patch.object(mafia_engine,"_save"), \\
+        with patch.object(mafia_engine,"_get",return_value=room), \
+             patch.object(mafia_engine,"_save"), \
              patch.object(mafia_engine,"_lobby_update") as update:
             self.assertTrue(mafia_engine.handle_callback(bot,callback))
         self.assertEqual([p["id"] for p in room["players"]],["1"])
@@ -72,7 +72,7 @@ class MafiaTests(unittest.TestCase):
         room={"room_id":"ROOM3","chat_id":"-100","creator_id":"1","capacity":0,
               "state":"choosing","players":[{"id":"1","name":"Host"}]}
         callback={"data":"mf:size:ROOM3:not-a-number","id":"cb","from":{"id":1}}
-        with patch.object(mafia_engine,"_get",return_value=room), \\
+        with patch.object(mafia_engine,"_get",return_value=room), \
              patch.object(mafia_engine,"_save") as save:
             self.assertTrue(mafia_engine.handle_callback(bot,callback))
         self.assertEqual(room["capacity"],0)
