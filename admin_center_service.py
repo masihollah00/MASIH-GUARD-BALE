@@ -285,6 +285,7 @@ def _group_moderation_report(chat_id):
         f"🔎 رویدادهای شناسایی‌شده: <b>{int(totals['events'])}</b>",
         f"👥 اعضای یکتای درگیر: <b>{int(totals['users'])}</b>",
         f"🧹 پیام‌های حذف‌شده: <b>{int(totals['removed'])}</b>",
+        f"📈 نرخ حذف موفق: <b>{(100 * int(totals['removed']) // int(totals['events']))}%</b>",
         "",
         "<b>تفکیک بر اساس نوع محافظ</b>",
     ]
