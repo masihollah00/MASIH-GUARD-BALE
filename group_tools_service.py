@@ -361,7 +361,7 @@ def _level_text(chat_id, user_id):
     info = _level_snapshot(chat_id, user_id)
     remaining = 30 - info["progress"] if info["progress"] else 30
     lines = [
-        "🏅 <b>پروفایل فعالیت عضو</b>",
+        "🏅 <b>پروفایل فعالیت شما</b>",
         "━━━━━━━━━━━━━━━━━━",
         f"👤 عضو: <b>{html.escape(info['name'])}</b>",
     ]
@@ -377,7 +377,7 @@ def _level_text(chat_id, user_id):
         f"🏆 رتبه در این گروه: <b>{info['rank']} از {max(1, info['members'])}</b>",
         "هر ۳۰ پیام یکتای ثبت‌شده، یک سطح فعالیت اضافه می‌کند.",
     ])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _level_leaderboard(chat_id, limit=10):
