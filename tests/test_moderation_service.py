@@ -181,6 +181,35 @@ class ModerationTests(unittest.TestCase):
                             moderation_service.handle_group_message(self.bot, self._warning_message("اخطارها"))
                             self.assertIn("مجموع اخطارهای ثبت‌شده: <b>0</b>", self.bot.sent[-1][1])
 
+    def test_security_report_summarizes_group_events_without_exposing_member_ids(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("database.DB_PATH", Path(folder) / "security.sqlite3"):
+                moderation_service._record_moderation_event(-800, 41, "link", True)
+                moderation_service._record_moderation_event(-800, 42, "phishing", False)
+                moderation_service._record_moderation_event(-801, 99, "adult", True)
+                with patch.object(moderation_service, "resolve_custom_alias", return_value=None), \
+                     patch.object(moderation_service, "_group_trial", return_value=True), \
+                     patch.object(moderation_service, "_admin", return_value=True):
+                    message = self.msg(7, 701, "گزارش امنیتی گروه")
+                    self.assertTrue(moderation_service.handle_group_message(self.bot, message))
+                report = self.bot.sent[-1][1]
+                self.assertIn("گزارش امنیتی گروه", report)
+                self.assertIn("رویدادهای شناسایی‌شده: <b>2</b>", report)
+                self.assertIn("حذف موفق پیام‌ها: <b>1</b>", report)
+                self.assertIn("لینک", report)
+                self.assertIn("فیشینگ و سرقت حساب", report)
+                self.assertNotIn("41", report)
+                self.assertNotIn("42", report)
+
+    def test_security_report_is_restricted_to_confirmed_group_admins(self):
+        with patch.object(moderation_service, "resolve_custom_alias", return_value=None), \
+             patch.object(moderation_service, "_group_trial", return_value=True), \
+             patch.object(moderation_service, "_admin", return_value=False):
+            self.assertTrue(moderation_service.handle_group_message(
+                self.bot, self.msg(7, 702, "گزارش امنیتی")
+            ))
+        self.assertIn("فقط برای مدیران تأییدشده", self.bot.sent[-1][1])
+
     def test_200_font_outputs_are_unique(self):
         variants=font_variants("Masih Hackring")
         self.assertEqual(len(variants),200)
