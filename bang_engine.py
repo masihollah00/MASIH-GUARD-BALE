@@ -920,7 +920,7 @@ def _transfer_bang_xp(bot, message, text):
     """Owner-only, atomic XP transfer with a mandatory audit reason."""
     import re
     match = re.fullmatch(
-        r"انتقال بنگ\\s+(\\d+)\\s+(\\d+)\\s+(\\d+)\\s+دلیل\\s+(.{3,240})",
+        r"انتقال بنگ\s+(\d+)\s+(\d+)\s+(\d+)\s+دلیل\s+(.{3,240})",
         text, flags=re.IGNORECASE,
     )
     if not match:
