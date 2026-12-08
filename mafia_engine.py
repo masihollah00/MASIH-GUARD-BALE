@@ -355,11 +355,9 @@ def _start_game(bot, room):
     if len(room["players"]) != room["capacity"]:
         _send(bot, room["chat_id"], "هنوز ظرفیت اتاق کامل نشده است.")
         return
-    if not _lock_group(bot, room):
-        room["state"] = "paused"
-        room["phase"] = "permission_error"
-        _save(room)
-        return
+    # Mafia is played through the bot's private role/action messages. Never
+    # change group-wide or per-member permissions: a process restart or API
+    # failure must not leave the group's chat locked.
     roles = _role_deal(room)
     room["roles"] = roles
     room["alive"] = [str(p["id"]) for p in room["players"]]
@@ -546,9 +544,13 @@ def _end_game(bot, room, winner):
     room["phase"] = "finished"
     room["deadline"] = 0
     _save(room)
-    from game_hub_service import record_match
     winning_ids = [str(p["id"]) for p in room["players"] if (room["roles"].get(str(p["id"])) == "mafia" if winner == "mafia" else room["roles"].get(str(p["id"])) != "mafia")]
-    record_match(room["room_id"], "mafia", room["chat_id"], room["players"], winning_ids)
+    try:
+        from game_hub_service import record_match
+        record_match(room["room_id"], "mafia", room["chat_id"], room["players"], winning_ids)
+    except Exception:
+        # A statistics failure must never prevent the final game result.
+        log.exception("Could not record Mafia match statistics")
     team = "🎉 شهروندان" if winner == "town" else "🕶️ مافیا"
     lines = ["🏆 <b>پایان بازی!</b>", f"برنده: <b>{team}</b>", "", "🎭 <b>نقش‌های بازی:</b>"]
     for p in room["players"]:
@@ -603,7 +605,7 @@ def handle_callback(bot, callback):
                 return True
             room["state"] = "lobby"
             _save(room)
-            _lobby_update(bot, room, (callback.get("message") or {}).get("message_id"))
+            _lobby_update(bot, room)
         elif action == "join":
             if not access_status(uid)[0]:
                 _send(bot, uid, "⛔ برای ورود به بازی باید دسترسی فعال داشته باشی. /start را اجرا کن یا اشتراک را تمدید کن.")
@@ -620,13 +622,13 @@ def handle_callback(bot, callback):
                 return True
             room["players"].append({"id": uid, "name": actor.get("first_name") or actor.get("username") or f"بازیکن {len(room['players'])+1}"})
             _save(room)
-            _lobby_update(bot, room, (callback.get("message") or {}).get("message_id"))
+            _lobby_update(bot, room)
             if len(room["players"]) == room["capacity"]:
                 _photo(bot, room["chat_id"], "role",
                        "✅ <b>ظرفیت تکمیل شد!</b> همه بازیکنان ثبت‌نام کردند؛ گردانندهٔ خودکار بازی را آغاز می‌کند.")
                 _start_game(bot, room)
         elif action == "refresh":
-            _lobby_update(bot, room, (callback.get("message") or {}).get("message_id"))
+            _lobby_update(bot, room)
         elif action == "cancel":
             if uid != str(room["creator_id"]):
                 return True
