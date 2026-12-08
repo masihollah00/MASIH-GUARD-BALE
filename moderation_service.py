@@ -6,7 +6,7 @@ import secrets
 import logging
 import uuid
 from datetime import datetime
-from database import group_trial_status
+from database import group_trial_status, connect
 from config import TIMEZONE
 from font_service import font_variants
 
@@ -407,6 +407,75 @@ def moderate_group_content(bot, message):
             pass
     return True
 
+def _ensure_warning_table():
+    with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_moderation_warnings(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            chat_id TEXT NOT NULL,
+            user_id TEXT NOT NULL,
+            actor_id TEXT NOT NULL,
+            reason TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL
+        )""")
+        db.execute("CREATE INDEX IF NOT EXISTS idx_mg_warnings_member ON mg_moderation_warnings(chat_id,user_id,id)")
+
+
+def _warning_command(bot, chat, sender, target_id, target, action, reason=""):
+    chat_id = chat.get("id")
+    _ensure_warning_table()
+    target_name = html.escape(str(target.get("first_name") or target.get("username") or target_id)[:80])
+    if action == "show":
+        with connect() as db:
+            row = db.execute(
+                "SELECT COUNT(*) AS n FROM mg_moderation_warnings WHERE chat_id=? AND user_id=?",
+                (str(chat_id), str(target_id)),
+            ).fetchone()
+        count = int(row["n"] or 0)
+        _say(bot, chat_id,
+            "『 <b>MASIH GUARD</b> 』\n📋 <b>پرونده اخطار عضو</b>\n"
+            f"👤 عضو: <b>{target_name}</b>\n🆔 شناسه: <code>{html.escape(str(target_id))}</code>\n"
+            f"⚠️ مجموع اخطارهای ثبت‌شده: <b>{count}</b>\n"
+            "📌 در اخطار سوم، محدودیت سکوت ۱۰ دقیقه‌ای به‌صورت خودکار تلاش می‌شود.")
+        return True
+    if action == "clear":
+        with connect() as db:
+            db.execute("DELETE FROM mg_moderation_warnings WHERE chat_id=? AND user_id=?",
+                       (str(chat_id), str(target_id)))
+        _say(bot, chat_id, f"『 <b>MASIH GUARD</b> 』\n✅ پرونده اخطارهای <b>{target_name}</b> پاک‌سازی شد.")
+        return True
+    with connect() as db:
+        db.execute(
+            "INSERT INTO mg_moderation_warnings(chat_id,user_id,actor_id,reason,created_at) VALUES(?,?,?,?,?)",
+            (str(chat_id), str(target_id), str(sender.get("id") or ""), str(reason or "")[:240],
+             datetime.now(TIMEZONE).isoformat()),
+        )
+        row = db.execute(
+            "SELECT COUNT(*) AS n FROM mg_moderation_warnings WHERE chat_id=? AND user_id=?",
+            (str(chat_id), str(target_id)),
+        ).fetchone()
+        count = int(row["n"] or 0)
+    muted = False
+    if count >= 3 and count % 3 == 0:
+        try:
+            bot.restrict_chat_member(chat_id, target_id, {
+                "can_send_messages": False, "can_send_media_messages": False,
+                "can_send_other_messages": False, "can_add_web_page_previews": False,
+            }, until_date=int(time.time()) + 600)
+            muted = True
+        except Exception:
+            _LOGGER.exception("Automatic warning escalation failed (chat_id=%s,user_id=%s)", chat_id, target_id)
+    detail = html.escape(str(reason or "بدون توضیح")[:240])
+    if count >= 3 and count % 3 == 0:
+        escalation = "\n🔇 محدودیت سکوت ۱۰ دقیقه‌ای اعمال شد." if muted else "\n⚠️ اعمال سکوت از سوی API بله تأیید نشد."
+    else:
+        escalation = ""
+    _say(bot, chat_id,
+        "『 <b>MASIH GUARD</b> 』\n⚠️ <b>اخطار در پرونده عضو ثبت شد</b>\n"
+        f"👤 عضو: <b>{target_name}</b>\n📌 علت: {detail}\n"
+        f"📊 تعداد اخطارها: <b>{count}</b>{escalation}")
+    return True
+
+
 def handle_group_message(bot, message):
     chat = message.get("chat") or {}
     sender = message.get("from") or message.get("from_user") or {}
@@ -444,7 +513,10 @@ def handle_group_message(bot, message):
     is_unban = normalized in ("آنبن", "آن‌بن", "رفع بن", "unban", "/unban")
     is_kick = normalized in ("اخراج", "اخراج کن", "بنداز بیرون", "kick", "/kick")
     is_unmute = normalized in ("رفع سکوت", "آزاد", "آزادش کن", "unmute")
-    if not (is_link_request or is_mute or is_ban or is_unban or is_kick or is_unmute):
+    is_warn = normalized == "اخطار" or normalized.startswith("اخطار ")
+    is_warnings = normalized in ("اخطارها", "پرونده اخطار")
+    is_clear_warnings = normalized in ("پاک کردن اخطار", "حذف اخطارها", "پاکسازی اخطار")
+    if not (is_link_request or is_mute or is_ban or is_unban or is_kick or is_unmute or is_warn or is_warnings or is_clear_warnings):
         return False
     # Group trial is per chat, not per member; ordinary chat messages are not blocked.
     if not _group_trial(bot, chat, sender):
@@ -486,6 +558,13 @@ def handle_group_message(bot, message):
     if target_admin is True:
         _say(bot, chat_id, "⛔ برای حفاظت از مدیران، این فرمان روی مدیر یا مالک گروه اجرا نمی‌شود.")
         return True
+
+    if is_warn:
+        return _warning_command(bot, chat, sender, target_id, target, "add", normalized[len("اخطار"):].strip())
+    if is_warnings:
+        return _warning_command(bot, chat, sender, target_id, target, "show")
+    if is_clear_warnings:
+        return _warning_command(bot, chat, sender, target_id, target, "clear")
 
     target_name = html.escape(str(target.get("first_name") or target.get("username") or target_id)[:80])
     reference = uuid.uuid4().hex[:12].upper()
