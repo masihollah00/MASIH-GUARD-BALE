@@ -16,6 +16,7 @@ GAME_LABELS = {
     "family": "اسم‌وفامیل",
     "draw": "نقاشی گروهی",
     "mines": "میدان مین",
+    "bang": "BANG",
 }
 
 @contextmanager
@@ -196,7 +197,7 @@ def handle_message(bot, message):
         return True
     if lowered.startswith("رتبه بازی "):
         requested = lowered[len("رتبه بازی "):].strip()
-        aliases = {"شطرنج":"chess", "نبرد دریایی":"battleship", "لودو":"ludo", "مار و پله":"snakes", "حکم":"hokm", "مافیا":"mafia", "پانتومیم":"panto", "اسم و فامیل":"family", "اسم‌وفامیل":"family", "نقاشی":"draw", "میدان مین":"mines", "مین":"mines"}
+        aliases = {"شطرنج":"chess", "نبرد دریایی":"battleship", "لودو":"ludo", "مار و پله":"snakes", "حکم":"hokm", "مافیا":"mafia", "پانتومیم":"panto", "اسم و فامیل":"family", "اسم‌وفامیل":"family", "نقاشی":"draw", "میدان مین":"mines", "مین":"mines", "بنگ":"bang"}
         key = aliases.get(requested)
         if not key:
             bot.send_message((message.get("chat") or {}).get("id"), "نام بازی را از فهرست بازی‌های ربات انتخاب کن.")
