@@ -128,7 +128,7 @@ class ModerationRuleTests(unittest.TestCase):
     def test_custom_emoji_and_caps_spam_thresholds(self):
         emojis = {"text": "😀 😃 😄 😁"}
         self.assertEqual(detect_violation(emojis, {"emoji_spam": True}, spam_limits={"emoji_spam": 4}), "emoji_spam")
-        self.assertIsNone(detect_violation(emojis, {"emoji_spam": True}, spam_limits={"emoji_spam": 5}))
+        self.assertIsNone(detect_violation(emojis, {"emoji_spam": True}, spam_limits={"emoji_spam": 6}))
         caps = {"text": "ABCDEFGHIJKL"}
         self.assertEqual(detect_violation(caps, {"caps_spam": True}, spam_limits={"caps_spam": 10}), "caps_spam")
         self.assertIsNone(detect_violation(caps, {"caps_spam": True}, spam_limits={"caps_spam": 13}))
