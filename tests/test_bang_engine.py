@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 import bang_engine
+import game_hub_service
 
 
 class FakeBot:
@@ -25,6 +26,9 @@ class BangEngineTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.db_patch = patch.object(bang_engine, "DB_PATH", os.path.join(self.tmp.name, "bang.sqlite3"))
         self.db_patch.start()
+        self.hub_db_patch = patch.object(game_hub_service, "DB_PATH", os.path.join(self.tmp.name, "bang.sqlite3"))
+        self.hub_db_patch.start()
+        self.addCleanup(self.hub_db_patch.stop)
         self.addCleanup(self.db_patch.stop)
         self.addCleanup(self.tmp.cleanup)
         bang_engine.init_bang_db()
@@ -264,6 +268,16 @@ class BangEngineTests(unittest.TestCase):
         self.assertEqual(target["hp"], 75)
         self.assertEqual(attacker["energy"], 0)
         self.assertTrue(attacker["overload_used"])
+
+    def test_completed_bang_match_syncs_once_to_global_game_hub(self):
+        bang_engine.create_room(self.bot, self.msg)
+        room = bang_engine._active(-123)
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{room['room_id']}", 11))
+        bang_engine._finish(bang_engine._get(room["room_id"]), "10")
+        bang_engine._finish(bang_engine._get(room["room_id"]), "10")
+        self.assertIn("برد: 1", game_hub_service.profile_text("10"))
+        self.assertIn("باخت: 1", game_hub_service.profile_text("11"))
+        self.assertIn("BANG", game_hub_service.leaderboard_text(game="bang"))
 
     def test_bang_guide_and_leaderboard_commands(self):
         guide = dict(self.msg, text="راهنمای بنگ")
