@@ -270,6 +270,15 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertIn("فقط برای مدیر",self.bot.sent[0][1])
 
 
+    def test_daily_missions_cover_ten_increasing_message_milestones(self):
+        from group_tools_service import DAILY_MISSIONS
+        targets = [target for _key, target, _points, _title in DAILY_MISSIONS]
+        self.assertEqual(len(DAILY_MISSIONS), 10)
+        self.assertEqual(targets, sorted(set(targets)))
+        self.assertEqual(targets[0], 5)
+        self.assertEqual(targets[-1], 150)
+        self.assertTrue(all(points > 0 for _key, _target, points, _title in DAILY_MISSIONS))
+
     @patch("group_tools_service._daily_mission_text", return_value="ماموریت آزمایشی")
     def test_daily_mission_commands_are_available_to_regular_members(self, mission_text):
         for command in ("ماموریت", "ماموریت روزانه", "جوایز من", "امتیاز من"):
