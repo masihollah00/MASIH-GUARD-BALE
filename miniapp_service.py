@@ -24,6 +24,10 @@ MAFIA_GAME_COMMANDS = {
     "mafia": "/mafia",
 }
 
+BANG_GAME_COMMANDS = {
+    "bang": "بنگ",
+}
+
 ADVANCED_GAME_COMMANDS = {
     "hokm": "حکم",
     "panto": "پانتومیم",
@@ -53,6 +57,8 @@ def parse_game_launch(raw):
         return "battleship", BATTLESHIP_GAME_COMMANDS[game_id], game_id
     if game_id in MAFIA_GAME_COMMANDS:
         return "mafia", MAFIA_GAME_COMMANDS[game_id], game_id
+    if game_id in BANG_GAME_COMMANDS:
+        return "bang", BANG_GAME_COMMANDS[game_id], game_id
     if game_id in BOARD_GAME_COMMANDS:
         return "board", BOARD_GAME_COMMANDS[game_id], game_id
     if game_id in ADVANCED_GAME_COMMANDS:
