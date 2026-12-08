@@ -38,6 +38,7 @@ from bot_responder import extract_addressed_text, reply_for_text
 from group_controls import handle_group_control_message
 from vip_security_service import handle_vip_filter_command, handle_vip_emergency_command
 from group_tools_service import record_group_activity, handle_group_tools_message, handle_group_tools_callback
+from topic_service import handle_topic_message
 from admin_center_service import handle_admin_center_message
 from member_rewards_service import handle_member_rewards_message
 from advanced_admin_service import handle_advanced_group_message
@@ -2349,6 +2350,14 @@ def handle_message(bot, message):
     if moderate_group_content(bot, message):
         log_action(uid, "content_moderation", f"chat_id={chat_id}; deleted inappropriate, advertising or duplicate message")
         return
+
+    # Per-member automatic topic labels are applied only after moderation.
+    if chat.get("type") in ("group", "supergroup"):
+        try:
+            if handle_topic_message(bot, message):
+                return
+        except Exception:
+            log.exception("Automatic topic handler failed")
 
     # Only accepted messages reach activity/XP accounting. Moderated spam and
     # commands already consumed by their handlers cannot farm member levels.
