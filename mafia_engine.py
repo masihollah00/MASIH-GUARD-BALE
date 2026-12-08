@@ -697,6 +697,17 @@ def handle_callback(bot, callback):
         if action == "vote" and uid in room["votes"]:
             _send(bot, uid, "🗳️ رأی تو قبلاً ثبت شده است؛ در هر مرحله فقط یک رأی مجاز است.")
             return True
+        # Each special role gets one locked action per night. This prevents
+        # callback-spam from silently replacing a previously submitted choice.
+        if action == "kill" and uid in room["actions"].get("mafia", {}):
+            _send(bot, uid, "🌑 انتخاب شبانه‌ات قبلاً ثبت شده است.")
+            return True
+        if action == "save" and "doctor" in room["actions"]:
+            _send(bot, uid, "🛡️ انتخاب پزشک برای این شب قبلاً ثبت شده است.")
+            return True
+        if action == "check" and "detective" in room["actions"]:
+            _send(bot, uid, "🔎 بررسی کارآگاه برای این شب قبلاً ثبت شده است.")
+            return True
         if action == "kill":
             room["actions"].setdefault("mafia", {})[uid] = target
             _send(bot, uid, "🌑 انتخابت محرمانه ثبت شد.")
