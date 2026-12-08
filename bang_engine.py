@@ -1282,7 +1282,7 @@ def _quick_bang_daily_report_text(chat_id, now=None):
                 f"{item['net']:+d} امتیاز | {item['wins']} برد | {item['losses']} باخت"
             )
     lines += ["", "<i>این گزارش فقط رویدادها و امتیازهای مجازی همین گروه را محاسبه می‌کند.</i>"]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 def _quick_bang_period_leaderboard_text(chat_id, period):
     labels = {"daily": "روزانه", "weekly": "هفتگی", "monthly": "ماهانه"}
