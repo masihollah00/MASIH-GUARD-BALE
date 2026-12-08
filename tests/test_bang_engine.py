@@ -364,6 +364,62 @@ class BangEngineTests(unittest.TestCase):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:join:{tid}", uid))
         self.assertEqual(len(bang_engine._tournament_get(tid)["data"]["players"]), 16)
 
+    def test_inter_clan_match_scores_weekly_monthly_leagues_and_xp(self):
+        bang_engine._create_clan("10", "ستارگان")
+        bang_engine._create_clan("11", "رقبا")
+        bang_engine._join_clan("12", 1)
+        bang_engine._join_clan("13", 2)
+        for uid, name in (("10", "میزبان"), ("12", "هم‌تیمی"), ("11", "رقیب"), ("13", "هم‌تیمی رقیب")):
+            bang_engine._profile(uid, name)
+        room = {"room_id": "league-test", "chat_id": "-123", "host_id": "10",
+                "state": "active", "created_at": 1,
+                "data": {"players": [{"id": uid, "name": name} for uid, name in
+                    (("10", "میزبان"), ("12", "هم‌تیمی"), ("11", "رقیب"), ("13", "هم‌تیمی رقیب"))]}}
+        bang_engine._finish(room, "10")
+        with bang_engine._db() as con:
+            weekly = con.execute("SELECT points,wins,xp FROM mg_bang_clan_seasons WHERE clan_id=1 AND season_type='weekly'").fetchone()
+            monthly = con.execute("SELECT points,wins FROM mg_bang_clan_seasons WHERE clan_id=1 AND season_type='monthly'").fetchone()
+            rival = con.execute("SELECT points,wins FROM mg_bang_clan_seasons WHERE clan_id=2 AND season_type='monthly'").fetchone()
+            xp = con.execute("SELECT xp FROM mg_bang_profiles WHERE user_id='10'").fetchone()["xp"]
+        self.assertEqual((weekly["points"], weekly["wins"], weekly["xp"]), (4, 1, 100))
+        self.assertEqual((monthly["points"], monthly["wins"]), (4, 1))
+        self.assertEqual((rival["points"], rival["wins"]), (1, 0))
+        self.assertEqual(xp, 200)
+
+    def test_same_clan_match_does_not_score_team_league(self):
+        bang_engine._create_clan("10", "هم‌تیمی‌ها")
+        bang_engine._join_clan("11", 1)
+        bang_engine._profile("10", "میزبان")
+        bang_engine._profile("11", "بازیکن")
+        room = {"room_id": "same-clan", "chat_id": "-123", "host_id": "10",
+                "state": "active", "created_at": 1,
+                "data": {"players": [{"id": "10", "name": "میزبان"}, {"id": "11", "name": "بازیکن"}]}}
+        bang_engine._finish(room, "10")
+        with bang_engine._db() as con:
+            count = con.execute("SELECT COUNT(*) FROM mg_bang_clan_seasons").fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_previous_season_champion_receives_permanent_badge(self):
+        bang_engine._create_clan("10", "قهرمانان")
+        with bang_engine._db() as con:
+            con.execute("""INSERT INTO mg_bang_clan_seasons
+                (clan_id,season_type,season_key,clan_name,played,wins,points,xp,updated_at)
+                VALUES(1,'weekly','2000-W01','قهرمانان',4,3,13,300,1)""")
+        bang_engine._finalize_clan_seasons()
+        with bang_engine._db() as con:
+            badge = con.execute("SELECT achievement_key FROM mg_bang_achievements WHERE user_id='10'").fetchone()
+        self.assertEqual(badge["achievement_key"], "clan_champion_weekly_2000-W01")
+        self.assertIn("قهرمان فصل هفتگی", bang_engine._achievement_text("10"))
+
+    def test_tournament_history_command_shows_champion(self):
+        bang_engine.create_tournament(self.bot, dict(self.msg, text="تورنمنت بنگ"))
+        tournament = bang_engine._tournament_active(-123)
+        tournament["status"] = "finished"
+        tournament["data"]["champion"] = {"id": "10", "name": "قهرمان"}
+        bang_engine._tournament_save(tournament)
+        self.assertTrue(bang_engine.handle_message(self.bot, dict(self.msg, text="تاریخچه تورنمنت بنگ")))
+        self.assertIn("قهرمان", self.bot.sent[-1][1])
+
 
 if __name__ == "__main__":
     unittest.main()
