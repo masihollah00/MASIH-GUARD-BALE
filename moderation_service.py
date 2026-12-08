@@ -287,7 +287,7 @@ def _duplicate_fingerprint(value):
     import unicodedata
     value = unicodedata.normalize("NFKC", str(value or "")).casefold()
     value = value.translate(str.maketrans({"ي": "ی", "ى": "ی", "ك": "ک", "ۀ": "ه", "ة": "ه"}))
-    value = re.sub(r"[\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff\\u064b-\\u065f\\u0670ـ]", "", value)
+    value = re.sub(r"[\u200b-\u200f\u202a-\u202e\u2060\ufeff\u064b-\u065f\u0670ـ]", "", value)
     return "".join(char for char in value if char.isalnum())
 
 
