@@ -540,7 +540,7 @@ def _season_leaderboard_text():
     for i, item in enumerate(ordered, 1):
         lines.append(f"{i}. <b>{html.escape(item['name'])}</b> — {item['points']} امتیاز | {item['wins']} برد | {item['played']} مسابقه")
     lines.append("امتیاز فصل: ۳ برای برد و ۱ برای حضور در مسابقه تکمیل‌شده.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _leaderboard_text():
