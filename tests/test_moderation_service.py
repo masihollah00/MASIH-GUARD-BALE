@@ -39,6 +39,19 @@ class ModerationTests(unittest.TestCase):
                 with database.connect() as db:
                     row = db.execute('SELECT chat_id,user_id,rule,removed FROM mg_moderation_events').fetchone()
                 self.assertEqual(tuple(row), ('-800', '42', 'phishing', 1))
+    def test_moderation_events_older_than_30_days_are_pruned(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch('database.DB_PATH', Path(folder) / 'moderation.sqlite3'):
+                with database.connect() as db:
+                    db.execute('''CREATE TABLE mg_moderation_events(
+                        id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
+                        user_id TEXT NOT NULL, rule TEXT NOT NULL,
+                        removed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL)''')
+                    db.execute("INSERT INTO mg_moderation_events(chat_id,user_id,rule,removed,created_at) VALUES('g','u','link',1,'2020-01-01T00:00:00+00:00')")
+                moderation_service._record_moderation_event('g', 'u2', 'phishing', False)
+                with database.connect() as db:
+                    rows = db.execute('SELECT user_id FROM mg_moderation_events ORDER BY id').fetchall()
+                self.assertEqual([row['user_id'] for row in rows], ['u2'])
     def test_same_message_from_different_users_is_not_duplicate(self):
         first=self.msg(1,1,"سلام به همه")
         second=self.msg(2,2,"سلام به همه")
