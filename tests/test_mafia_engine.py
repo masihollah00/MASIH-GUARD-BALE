@@ -133,5 +133,52 @@ class MafiaTests(unittest.TestCase):
                 self.assertIn("قبلاً ثبت",bot.sent[-1][1])
 
 
+    def test_doctor_save_prevents_night_elimination(self):
+        bot=FakeBot()
+        room={"room_id":"R","chat_id":"-100","players":[{"id":"1","name":"M"},{"id":"2","name":"D"},{"id":"3","name":"V"}],
+              "roles":{"1":"mafia","2":"doctor","3":"villager"},"alive":["1","2","3"],
+              "actions":{"mafia":{"1":"3"},"doctor":"3"},"phase":"night","round_no":1,
+              "state":"playing","deadline":100,"votes":{},"meta":{}}
+        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \\
+             patch.object(mafia_engine,"_end_game") as end, patch.object(mafia_engine.time,"time",return_value=50):
+            mafia_engine._finish_night(bot,room)
+        self.assertEqual(room["alive"],["1","2","3"])
+        self.assertEqual(room["phase"],"day")
+        end.assert_not_called()
+
+    def test_night_elimination_advances_to_day(self):
+        bot=FakeBot()
+        room={"room_id":"R","chat_id":"-100","players":[{"id":"1","name":"M"},{"id":"2","name":"V"},{"id":"3","name":"D"}],
+              "roles":{"1":"mafia","2":"villager","3":"doctor"},"alive":["1","2","3"],
+              "actions":{"mafia":{"1":"2"},"doctor":"3"},"phase":"night","round_no":1,
+              "state":"playing","deadline":100,"votes":{},"meta":{}}
+        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \\
+             patch.object(mafia_engine,"_end_game") as end, patch.object(mafia_engine.time,"time",return_value=50):
+            mafia_engine._finish_night(bot,room)
+        self.assertEqual(room["alive"],["1","3"])
+        self.assertEqual(room["phase"],"day")
+        end.assert_not_called()
+
+    def test_tied_vote_does_not_eliminate_and_starts_next_night(self):
+        bot=FakeBot()
+        room={"room_id":"R","chat_id":"-100","players":[{"id":"1","name":"A"},{"id":"2","name":"B"},{"id":"3","name":"C"}],
+              "roles":{"1":"mafia","2":"villager","3":"villager"},"alive":["1","2","3"],
+              "votes":{"1":"2","2":"3"},"actions":{},"phase":"vote","round_no":1,
+              "state":"playing","deadline":100,"meta":{}}
+        with patch.object(mafia_engine,"_save"), patch.object(mafia_engine,"_photo"), \\
+             patch.object(mafia_engine,"_end_game") as end, patch.object(mafia_engine,"_prompt_night") as prompt, \\
+             patch.object(mafia_engine.time,"time",return_value=50):
+            mafia_engine._finish_vote(bot,room)
+        self.assertEqual(room["alive"],["1","2","3"])
+        self.assertEqual(room["phase"],"night")
+        self.assertEqual(room["round_no"],2)
+        prompt.assert_called_once_with(bot,room)
+        end.assert_not_called()
+
+    def test_mafia_wins_when_team_reaches_parity(self):
+        room={"roles":{"1":"mafia","2":"mafia","3":"villager","4":"villager"},"alive":["1","2","3","4"]}
+        self.assertEqual(mafia_engine._winner(room),"mafia")
+
+
 if __name__=="__main__":
     unittest.main()
