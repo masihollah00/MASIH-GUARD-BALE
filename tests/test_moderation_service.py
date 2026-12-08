@@ -201,6 +201,14 @@ class ModerationTests(unittest.TestCase):
                 self.assertNotIn("41", report)
                 self.assertNotIn("42", report)
 
+    def test_security_report_empty_period_is_safe_and_persian(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("database.DB_PATH", Path(folder) / "empty-security.sqlite3"):
+                report = moderation_service._security_report_text(-800)
+        self.assertIn("گزارش امنیتی گروه", report)
+        self.assertIn("در هفت روز اخیر تخلف ثبت‌شده‌ای وجود ندارد", report)
+        self.assertIn("متن پیام‌ها و شناسه اعضا", report)
+
     def test_security_report_is_restricted_to_confirmed_group_admins(self):
         with patch.object(moderation_service, "resolve_custom_alias", return_value=None), \
              patch.object(moderation_service, "_group_trial", return_value=True), \
