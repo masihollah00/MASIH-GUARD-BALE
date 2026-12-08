@@ -163,9 +163,17 @@ def detect_violation(message, flags, allowed_domains=None, custom_ad_terms=None,
     if flags.get("phishing") and any(x in text for x in PHISH_WORDS): return "phishing"
     if flags.get("fake_support") and any(x in text for x in SUPPORT_WORDS): return "fake_support"
     if flags.get("referral") and any(x in text for x in REFERRAL_WORDS): return "referral"
-    if flags.get("phone_spam") and len(PHONE_RE.findall(text)) >= 3: return "phone_spam"
-    if flags.get("email_spam") and len(EMAIL_RE.findall(text)) >= 2: return "email_spam"
     spam_limits = spam_limits if isinstance(spam_limits, dict) else {}
+    try:
+        phone_limit = max(2, min(10, int(spam_limits.get("phone_spam", 3))))
+    except (TypeError, ValueError):
+        phone_limit = 3
+    try:
+        email_limit = max(2, min(10, int(spam_limits.get("email_spam", 2))))
+    except (TypeError, ValueError):
+        email_limit = 2
+    if flags.get("phone_spam") and len(PHONE_RE.findall(text)) >= phone_limit: return "phone_spam"
+    if flags.get("email_spam") and len(EMAIL_RE.findall(text)) >= email_limit: return "email_spam"
     try:
         emoji_limit = max(4, min(100, int(spam_limits.get("emoji_spam", 18))))
     except (TypeError, ValueError):
