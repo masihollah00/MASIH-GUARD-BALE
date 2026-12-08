@@ -79,5 +79,37 @@ class MafiaTests(unittest.TestCase):
         save.assert_not_called()
 
 
+    def test_mafia_cannot_target_another_mafia_member(self):
+        room={"room_id":"R","roles":{"1":"mafia","2":"mafia","3":"villager"},
+              "players":[{"id":"1","name":"A"},{"id":"2","name":"B"},{"id":"3","name":"C"}],
+              "alive":["1","2","3"]}
+        rows=mafia_engine._target_rows(room,"kill","1")
+        self.assertEqual([row[0]["callback_data"] for row in rows],["mf:kill:R:3"])
+
+    def test_duplicate_vote_is_rejected(self):
+        bot=FakeBot()
+        room={"room_id":"R","state":"playing","phase":"vote","deadline":0,
+              "alive":["1","2"],"roles":{"1":"villager","2":"mafia"},
+              "votes":{"1":"2"},"actions":{},"players":[{"id":"1"},{"id":"2"}]}
+        callback={"data":"mf:vote:R:2","id":"cb","from":{"id":1}}
+        with patch.object(mafia_engine,"_get",return_value=room), patch.object(mafia_engine,"_save") as save:
+            self.assertTrue(mafia_engine.handle_callback(bot,callback))
+        self.assertEqual(room["votes"],{"1":"2"})
+        save.assert_not_called()
+        self.assertIn("قبلاً ثبت",bot.sent[-1][1])
+
+    def test_expired_phase_callback_is_rejected_and_phase_advanced(self):
+        bot=FakeBot()
+        room={"room_id":"R","state":"playing","phase":"vote","deadline":1,
+              "alive":["1","2"],"roles":{"1":"villager","2":"mafia"},
+              "votes":{},"actions":{},"players":[{"id":"1"},{"id":"2"}]}
+        callback={"data":"mf:vote:R:2","id":"cb","from":{"id":1}}
+        with patch.object(mafia_engine,"_get",return_value=room), patch.object(mafia_engine,"tick") as tick, patch.object(mafia_engine.time,"time",return_value=2):
+            self.assertTrue(mafia_engine.handle_callback(bot,callback))
+        tick.assert_called_once_with(bot)
+        self.assertIn("مهلت",bot.sent[-1][1])
+        self.assertEqual(room["votes"],{})
+
+
 if __name__=="__main__":
     unittest.main()
