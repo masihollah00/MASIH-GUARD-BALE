@@ -112,16 +112,16 @@ class ModerationRuleTests(unittest.TestCase):
 
     def test_custom_mention_and_hashtag_spam_thresholds(self):
         message = {"text": "@a @b @c"}
-        self.assertEqual(moderation_rules.detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": 3}), "mention_spam")
-        self.assertIsNone(moderation_rules.detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": 4}))
+        self.assertEqual(detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": 3}), "mention_spam")
+        self.assertIsNone(detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": 4}))
         tags = {"text": "#a #b #c #d #e"}
-        self.assertEqual(moderation_rules.detect_violation(tags, {"hashtag_spam": True}, spam_limits={"hashtag_spam": 5}), "hashtag_spam")
-        self.assertIsNone(moderation_rules.detect_violation(tags, {"hashtag_spam": True}, spam_limits={"hashtag_spam": 6}))
+        self.assertEqual(detect_violation(tags, {"hashtag_spam": True}, spam_limits={"hashtag_spam": 5}), "hashtag_spam")
+        self.assertIsNone(detect_violation(tags, {"hashtag_spam": True}, spam_limits={"hashtag_spam": 6}))
 
     def test_spam_thresholds_are_clamped_and_invalid_values_fall_back(self):
         message = {"text": "@a @b @c"}
-        self.assertEqual(moderation_rules.detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": 1}), "mention_spam")
-        self.assertIsNone(moderation_rules.detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": "invalid"}))
+        self.assertEqual(detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": 1}), "mention_spam")
+        self.assertIsNone(detect_violation(message, {"mention_spam": True}, spam_limits={"mention_spam": "invalid"}))
 
 
 if __name__ == "__main__":
