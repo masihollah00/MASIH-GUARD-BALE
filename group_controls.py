@@ -28,11 +28,11 @@ def _parse_flood_command(text):
     if value in ("بازنشانی ضدفلود", "ضدفلود پیشفرض", "ضدفلود پیش فرض"):
         return ("set", 8, 6)
     match = re.fullmatch(
-        r"تنظیم ضدفلود\\s+(\\d+)\\s+(?:(?:پیام)\\s+)?(\\d+)(?:\\s*(?:ثانیه|ثانیه‌ای))?",
+        r"تنظیم ضدفلود\s+(\d+)\s+(?:(?:پیام)\s+)?(\d+)(?:\s*(?:ثانیه|ثانیه‌ای))?",
         value,
     )
     if not match:
-        match = re.fullmatch(r"ضدفلود\\s+(\\d+)\\s+پیام\\s+(\\d+)\\s+ثانیه", value)
+        match = re.fullmatch(r"ضدفلود\s+(\d+)\s+پیام\s+(\d+)\s+ثانیه", value)
     if not match:
         return None
     limit, window = map(int, match.groups())
