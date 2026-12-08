@@ -490,5 +490,86 @@ class GroupToolsAccessTests(unittest.TestCase):
         self.assertNotIn("db unavailable", rendered)
 
 
+
+    @patch("group_tools_service._ensure")
+    @patch("group_tools_service.connect")
+    def test_inactivity_report_uses_observed_last_seen_and_escapes_names(self, connect_mock, _ensure):
+        import sqlite3
+        from datetime import datetime, timezone, timedelta
+        from group_tools_service import _inactivity_report
+        connection = sqlite3.connect(":memory:")
+        connection.row_factory = sqlite3.Row
+        connection.execute("CREATE TABLE mg_group_members(chat_id TEXT,user_id TEXT,first_name TEXT,username TEXT,last_seen TEXT)")
+        old = (datetime.now(timezone.utc) - timedelta(days=12)).isoformat()
+        recent = (datetime.now(timezone.utc) - timedelta(days=2)).isoformat()
+        connection.execute("INSERT INTO mg_group_members VALUES(?,?,?,?,?)", ("-100","55","<Ali>","ali",old))
+        connection.execute("INSERT INTO mg_group_members VALUES(?,?,?,?,?)", ("-100","56","Sara","sara",recent))
+        connect_mock.return_value = connection
+        rendered = _inactivity_report(-100, 7)
+        self.assertIn("&lt;Ali&gt;", rendered)
+        self.assertIn("tg://user?id=55", rendered)
+        self.assertNotIn("Sara", rendered)
+        self.assertIn("فقط بر اساس پیام", rendered)
+        connection.close()
+
+    @patch("group_tools_service._inactivity_report", return_value="گزارش کم‌فعال‌ها")
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    @patch("group_tools_service.get_group_settings", return_value={"mg_inactivity_alert_enabled": True, "mg_inactivity_days": 14})
+    def test_admin_can_request_enabled_inactivity_report(self, _settings, _admin, report):
+        message = dict(self.message)
+        message["text"] = "گزارش کم‌فعال‌ها"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        report.assert_called_once_with(-100, 14)
+        self.assertIn("گزارش کم‌فعال‌ها", self.bot.sent[-1][1])
+
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    @patch("group_tools_service.get_group_settings", return_value={"mg_inactivity_alert_enabled": False})
+    def test_inactivity_report_is_disabled_by_default(self, _settings, _admin):
+        message = dict(self.message)
+        message["text"] = "گزارش کم‌فعال‌ها"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertIn("خاموش است", self.bot.sent[-1][1])
+
+    @patch("group_tools_service.is_group_admin", return_value=False)
+    def test_non_admin_cannot_request_inactivity_report(self, _admin):
+        message = dict(self.message)
+        message["text"] = "گزارش کم‌فعال‌ها"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertIn("فقط برای مدیران", self.bot.sent[-1][1])
+
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    @patch("group_tools_service.get_group_settings", return_value={})
+    @patch("group_tools_service.set_group_settings")
+    def test_admin_can_enable_inactivity_alert(self, save, settings, _admin):
+        message = dict(self.message)
+        message["text"] = "تنظیم هشدار فعالیت"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertTrue(settings.return_value["mg_inactivity_alert_enabled"])
+        save.assert_called_once()
+        self.assertIn("روشن شد", self.bot.sent[-1][1])
+
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    @patch("group_tools_service.get_group_settings", return_value={})
+    @patch("group_tools_service.set_group_settings")
+    def test_admin_can_set_supported_inactivity_window(self, save, settings, _admin):
+        message = dict(self.message)
+        message["text"] = "تنظیم هشدار فعالیت ۱۴"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertEqual(settings.return_value["mg_inactivity_days"], 14)
+        save.assert_called_once()
+        self.assertIn("۱۴ روز", self.bot.sent[-1][1])
+
+    @patch("group_tools_service.is_group_admin", return_value=True)
+    @patch("group_tools_service.get_group_settings", return_value={"mg_inactivity_alert_enabled": True})
+    @patch("group_tools_service.set_group_settings")
+    def test_admin_can_disable_inactivity_alert(self, save, settings, _admin):
+        message = dict(self.message)
+        message["text"] = "خاموشی هشدار فعالیت"
+        self.assertTrue(handle_group_tools_message(self.bot, message))
+        self.assertFalse(settings.return_value["mg_inactivity_alert_enabled"])
+        save.assert_called_once()
+        self.assertIn("خاموش شد", self.bot.sent[-1][1])
+
+
 if __name__=="__main__":
     unittest.main()
