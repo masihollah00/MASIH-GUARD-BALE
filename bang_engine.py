@@ -182,6 +182,16 @@ def _finish(room, winner_id=None):
     room["state"] = "finished"
     room["data"]["winner_id"] = winner
     _save(room)
+    try:
+        from game_hub_service import record_match
+        players = [{"id": str(p["id"]), "name": str(p.get("name", "بازیکن"))}
+                   for p in room["data"].get("players", [])]
+        record_match(
+            f"bang:{room['room_id']}", "bang", room["chat_id"], players,
+            winner_ids=[winner] if winner else [], draw=not bool(winner),
+        )
+    except Exception:
+        log.exception("Could not sync BANG result to cross-game hub")
     return True
 
 
