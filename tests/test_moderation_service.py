@@ -223,6 +223,35 @@ class ModerationTests(unittest.TestCase):
         self.assertIn("فقط برای مدیران تأییدشده", self.bot.sent[-1][1])
 
 
+    def test_auto_strike_commands_show_enable_and_disable_group_setting(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with patch("database.DB_PATH", Path(folder) / "auto-strike-settings.sqlite3"), \
+                 patch.object(moderation_service, "resolve_custom_alias", return_value=None), \
+                 patch.object(moderation_service, "_group_trial", return_value=True), \
+                 patch.object(moderation_service, "_admin", return_value=True):
+                status = self.msg(7, 710, "وضعیت اخطار خودکار")
+                self.assertTrue(moderation_service.handle_group_message(self.bot, status))
+                self.assertIn("وضعیت: <b>خاموش</b>", self.bot.sent[-1][1])
+
+                enable = self.msg(7, 711, "اخطار خودکار روشن")
+                self.assertTrue(moderation_service.handle_group_message(self.bot, enable))
+                self.assertIn("وضعیت: <b>روشن</b>", self.bot.sent[-1][1])
+                self.assertTrue(database.get_group_settings(-800)["mg_auto_moderation_strikes"])
+
+                disable = self.msg(7, 712, "اخطار خودکار خاموش")
+                self.assertTrue(moderation_service.handle_group_message(self.bot, disable))
+                self.assertIn("وضعیت: <b>خاموش</b>", self.bot.sent[-1][1])
+                self.assertFalse(database.get_group_settings(-800)["mg_auto_moderation_strikes"])
+
+    def test_auto_strike_commands_are_admin_only(self):
+        with patch.object(moderation_service, "resolve_custom_alias", return_value=None), \
+             patch.object(moderation_service, "_group_trial", return_value=True), \
+             patch.object(moderation_service, "_admin", return_value=False):
+            self.assertTrue(moderation_service.handle_group_message(
+                self.bot, self.msg(8, 713, "اخطار خودکار روشن")
+            ))
+        self.assertIn("فقط برای مدیران تأییدشده", self.bot.sent[-1][1])
+
     def test_auto_strikes_count_unique_messages_in_24_hours(self):
         with tempfile.TemporaryDirectory() as folder:
             with patch("database.DB_PATH", Path(folder) / "auto-strikes.sqlite3"):
