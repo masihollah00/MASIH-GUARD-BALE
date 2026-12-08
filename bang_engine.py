@@ -575,6 +575,26 @@ def handle_callback(bot, callback):
         create_room(bot, synthetic)
         _answer(bot, callback, "اتاق BANG آماده شد")
         return True
+    if action == "leaderboard":
+        _send(bot, (callback.get("message") or {}).get("chat", {}).get("id"), _leaderboard_text())
+        _answer(bot, callback, "رتبه‌بندی آماده شد")
+        return True
+    if len(parts) < 3:
+        _answer(bot, callback, "شناسه اتاق نامعتبر")
+        return True
+    room = _get(parts[2])
+    if not room:
+        _answer(bot, callback, "این اتاق دیگر وجود ندارد")
+        return True
+    callback_chat = (callback.get("message") or {}).get("chat") or {}
+    if callback_chat.get("id") is not None and str(callback_chat.get("id")) != str(room["chat_id"]):
+        _answer(bot, callback, "این دکمه متعلق به گفت‌وگوی دیگری است")
+        return True
+    d = room["data"]
+    if not isinstance(d, dict) or not isinstance(d.get("players"), list):
+        _answer(bot, callback, "اطلاعات اتاق ناسالم است؛ میزبان باید اتاق تازه‌ای بسازد")
+        return True
+    player = next((p for p in d["players"] if str(p["id"]) == uid), None)
     if action == "rematch":
         if room["state"] != "finished":
             _answer(bot, callback, "بازی دوباره فقط پس از پایان مسابقه فعال می‌شود")
@@ -603,26 +623,6 @@ def handle_callback(bot, callback):
         _publish(bot, new_room)
         _answer(bot, callback, "اتاق مسابقه دوباره ساخته شد")
         return True
-    if action == "leaderboard":
-        _send(bot, (callback.get("message") or {}).get("chat", {}).get("id"), _leaderboard_text())
-        _answer(bot, callback, "رتبه‌بندی آماده شد")
-        return True
-    if len(parts) < 3:
-        _answer(bot, callback, "شناسه اتاق نامعتبر")
-        return True
-    room = _get(parts[2])
-    if not room:
-        _answer(bot, callback, "این اتاق دیگر وجود ندارد")
-        return True
-    callback_chat = (callback.get("message") or {}).get("chat") or {}
-    if callback_chat.get("id") is not None and str(callback_chat.get("id")) != str(room["chat_id"]):
-        _answer(bot, callback, "این دکمه متعلق به گفت‌وگوی دیگری است")
-        return True
-    d = room["data"]
-    if not isinstance(d, dict) or not isinstance(d.get("players"), list):
-        _answer(bot, callback, "اطلاعات اتاق ناسالم است؛ میزبان باید اتاق تازه‌ای بسازد")
-        return True
-    player = next((p for p in d["players"] if str(p["id"]) == uid), None)
     if action == "refresh":
         _publish(bot, room)
         _answer(bot, callback, "وضعیت به‌روز شد")
