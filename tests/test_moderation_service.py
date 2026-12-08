@@ -154,7 +154,7 @@ class ModerationTests(unittest.TestCase):
             with patch("database.DB_PATH", Path(folder) / "warnings.sqlite3"):
                 with patch.object(moderation_service, "resolve_custom_alias", return_value=None):
                     with patch.object(moderation_service, "_group_trial", return_value=True):
-                        with patch.object(moderation_service, "_admin", side_effect=[True, False, True, False]):
+                        with patch.object(moderation_service, "_admin", side_effect=[True, False, True, False, True, False]):
                             moderation_service.handle_group_message(self.bot, self._warning_message("اخطار آزمایشی"))
                             moderation_service.handle_group_message(self.bot, self._warning_message("پاک کردن اخطار"))
                             moderation_service.handle_group_message(self.bot, self._warning_message("اخطارها"))
