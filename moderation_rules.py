@@ -116,12 +116,37 @@ def enabled_flags(settings):
         result["link"] = bool(old["link"])
     return result
 
-def detect_violation(message, flags):
+def _domain_allowed(domain, allowed_domains):
+    domain = str(domain or "").casefold().strip(".")
+    for allowed in allowed_domains or ():
+        allowed = str(allowed or "").casefold().strip(".")
+        if allowed and (domain == allowed or domain.endswith("." + allowed)):
+            return True
+    return False
+
+
+def _linked_domains(message, raw):
+    values = [raw]
+    for field in ("entities", "caption_entities"):
+        for entity in message.get(field) or []:
+            if isinstance(entity, dict) and entity.get("type") == "text_link" and entity.get("url"):
+                values.append(str(entity["url"]))
+    domains = []
+    for value in values:
+        domains.extend(match.group(1).casefold().removeprefix("www.") for match in URL_DOMAIN_RE.finditer(value))
+    return domains
+
+
+def detect_violation(message, flags, allowed_domains=None):
     raw = str(message.get("text") or message.get("caption") or "")
     text = normalize(raw)
     if flags.get("adult") and any(x in text for x in ADULT_WORDS): return "adult"
     if flags.get("profanity") and _contains_profanity(raw): return "profanity"
-    if flags.get("link") and (URL_RE.search(text) or any((e or {}).get("type") in ("url","text_link") for field in ("entities","caption_entities") for e in (message.get(field) or []))): return "link"
+    has_link = URL_RE.search(text) or any((e or {}).get("type") in ("url","text_link") for field in ("entities","caption_entities") for e in (message.get(field) or []))
+    if flags.get("link") and has_link:
+        domains = _linked_domains(message, raw)
+        if not domains or any(not _domain_allowed(domain, allowed_domains) for domain in domains):
+            return "link"
     if flags.get("invite") and INVITE_RE.search(text): return "invite"
     if flags.get("shortlink") and SHORT_URL_RE.search(text): return "shortlink"
     if flags.get("ads") and any(x in text for x in AD_WORDS): return "ads"
