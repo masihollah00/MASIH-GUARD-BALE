@@ -42,9 +42,10 @@ class ModerationRuleTests(unittest.TestCase):
             with self.subTest(sample=sample):
                 self.assertNotEqual(detect_violation(self.message(sample), flags), "profanity")
 
-    def test_profanity_filter_can_still_be_disabled_by_group_setting(self):
+    def test_profanity_filter_cannot_be_disabled_by_group_setting(self):
         flags = enabled_flags({"moderation_filters": {"profanity": False}})
-        self.assertIsNone(detect_violation(self.message("ک.ونی"), flags))
+        self.assertTrue(flags["profanity"])
+        self.assertEqual(detect_violation(self.message("ک.ونی"), flags), "profanity")
 
     def test_shortlinks_scams_and_bulk_mentions(self):
         flags = enabled_flags({"moderation_filters": {"link": False}})
