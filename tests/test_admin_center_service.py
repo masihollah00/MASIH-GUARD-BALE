@@ -147,7 +147,7 @@ class AdminCenterTests(unittest.TestCase):
             "from": {"id": 7}, "text": "سلامت گروه",
         }
         self.assertTrue(handle_admin_center_message(self.bot, message))
-        self.assertIn("فقط مدیر", self.bot.sent[-1][1])
+        self.assertIn("مدیر تأییدشده", self.bot.sent[-1][1])
 
     @patch("admin_center_service.OWNER_USERNAME", "masih_hack")
     def test_owner_can_open_multi_group_center(self):
