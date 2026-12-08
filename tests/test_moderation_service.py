@@ -234,11 +234,11 @@ class ModerationTests(unittest.TestCase):
 
     def test_auto_strike_restriction_is_off_by_default(self):
         message = self.msg(52, 520, "bad message")
-        with patch("database.get_group_settings", return_value={}), \\
-             patch("moderation_service._admin", return_value=False), \\
-             patch("moderation_service._remove_message", return_value=True), \\
-             patch("moderation_service._record_moderation_event"), \\
-             patch("moderation_rules.detect_violation", return_value="link"), \\
+        with patch("database.get_group_settings", return_value={}), \
+             patch("moderation_service._admin", return_value=False), \
+             patch("moderation_service._remove_message", return_value=True), \
+             patch("moderation_service._record_moderation_event"), \
+             patch("moderation_rules.detect_violation", return_value="link"), \
              patch("moderation_service._record_auto_violation") as strikes:
             self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
         strikes.assert_not_called()
@@ -246,11 +246,11 @@ class ModerationTests(unittest.TestCase):
 
     def test_auto_strike_restriction_triggers_at_third_unique_violation(self):
         message = self.msg(53, 530, "bad message")
-        with patch("database.get_group_settings", return_value={"mg_auto_moderation_strikes": True}), \\
-             patch("moderation_service._admin", return_value=False), \\
-             patch("moderation_service._remove_message", return_value=True), \\
-             patch("moderation_service._record_moderation_event"), \\
-             patch("moderation_rules.detect_violation", return_value="link"), \\
+        with patch("database.get_group_settings", return_value={"mg_auto_moderation_strikes": True}), \
+             patch("moderation_service._admin", return_value=False), \
+             patch("moderation_service._remove_message", return_value=True), \
+             patch("moderation_service._record_moderation_event"), \
+             patch("moderation_rules.detect_violation", return_value="link"), \
              patch("moderation_service._record_auto_violation", return_value=3) as strikes:
             self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
         strikes.assert_called_once_with(-800, "53", 530, "link")
