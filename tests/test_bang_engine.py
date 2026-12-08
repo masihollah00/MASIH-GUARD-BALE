@@ -580,6 +580,29 @@ class BangEngineTests(unittest.TestCase):
             target = con.execute("SELECT xp FROM mg_bang_profiles WHERE user_id='22'").fetchone()["xp"]
         self.assertEqual((source, target), (100, 5))
 
+    def test_reply_commands_show_the_replied_players_stats_and_achievements(self):
+        for uid in (10, 11, 12, 13):
+            bang_engine.observe_group_user({"chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"}})
+        with patch.object(bang_engine.random, "sample",
+                          return_value=[("10", "بازیکن10"), ("11", "بازیکن11"),
+                                        ("12", "بازیکن12"), ("13", "بازیکن13")]):
+            bang_engine.handle_message(self.bot, self.msg)
+        stats_msg = dict(self.msg, text="آمار شلیک",
+                         reply_to_message={"from": {"id": 10, "first_name": "بازیکن10"}})
+        self.assertTrue(bang_engine.handle_message(self.bot, stats_msg))
+        self.assertIn("بازیکن10", self.bot.sent[-1][1])
+        badge_msg = dict(self.msg, text="افتخارات شلیک",
+                         reply_to_message={"from": {"id": 10, "first_name": "بازیکن10"}})
+        self.assertTrue(bang_engine.handle_message(self.bot, badge_msg))
+        self.assertIn("افتخارات و رکوردهای BANG", self.bot.sent[-1][1])
+
+    def test_reply_profile_commands_require_a_real_member_target(self):
+        msg = dict(self.msg, text="آمار شلیک",
+                   reply_to_message={"from": {"id": 0, "is_bot": True}})
+        self.assertTrue(bang_engine.handle_message(self.bot, msg))
+        self.assertIn("در پاسخ به پیام یک عضو", self.bot.sent[-1][1])
+
     def test_group_hall_of_fame_aggregates_real_quick_bang_records(self):
         for uid in (10, 11, 12, 13):
             bang_engine.observe_group_user({"chat": self.msg["chat"],
