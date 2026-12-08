@@ -100,6 +100,35 @@ class NativeBotResponderTests(unittest.TestCase):
         self.assertIn("موتور پاسخ‌گوی داخلی", answer)
         self.assertIn("هوش مصنوعی", answer)
 
+    def test_group_stats_question_routes_to_real_documented_command(self):
+        answer = reply_for_text("آمار گروه رو می‌خوام")
+        self.assertIn("آمار گروه", answer)
+        self.assertIn("داده‌هایی", answer)
+
+    def test_reports_question_routes_to_group_report_commands(self):
+        answer = reply_for_text("گزارش روزانه گروه")
+        self.assertIn("داشبورد", answer)
+        self.assertIn("رشد گروه", answer)
+
+    def test_admin_panel_question_explains_group_scope_and_permissions(self):
+        answer = reply_for_text("پنل مدیریت رو باز کن")
+        self.assertIn("پنل", answer)
+        self.assertIn("مدیران", answer)
+
+    def test_troubleshooting_does_not_claim_a_fix(self):
+        answer = reply_for_text("این دکمه ارور میده")
+        self.assertIn("متن کامل خطا", answer)
+        self.assertIn("موفق اعلام نمی‌کنم", answer)
+
+    def test_feature_request_is_not_misrepresented_as_implemented(self):
+        answer = reply_for_text("یک قابلیت جدید اضافه کن")
+        self.assertIn("پیشنهادت", answer)
+        self.assertIn("پیاده‌سازی", answer)
+
+    def test_ai_answer_discloses_provider_configuration_requirement(self):
+        answer = reply_for_text("هوش مصنوعی داری؟")
+        self.assertIn("کلید API", answer)
+
 
 if __name__ == "__main__":
     unittest.main()
