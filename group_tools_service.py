@@ -144,8 +144,8 @@ def record_group_activity(bot, message):
         try:
             bot.send_message(
                 chat_id,
-                "🏆 <b>ارتقای سطح فعالیت!</b>\\n"
-                f"تبریک {mention}؛ به لِول <b>{level_up}</b> رسیدی.\\n"
+                "🏆 <b>ارتقای سطح فعالیت!</b>\n"
+                f"تبریک {mention}؛ به لِول <b>{level_up}</b> رسیدی.\n"
                 "هر ۳۰ پیام یکتای ثبت‌شده، یک سطح فعالیت اضافه می‌کند.",
                 parse_mode="HTML",
             )
