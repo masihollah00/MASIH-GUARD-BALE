@@ -35,10 +35,10 @@ def handle_message(bot,message):
     if not ensure_group_trial(bot,message):return True
     # Audio-only queue: ignore video, GIF/animation and video-note updates silently.
     media=None;kind=None;title=None
-    for key in ("audio","voice"):
+    for key in ("audio",):
         if isinstance(message.get(key),dict):
             media=message[key];kind="audio"
-            title=media.get("title") or media.get("file_name") or ("پیام صوتی" if key=="voice" else "فایل صوتی")
+            title=media.get("title") or media.get("file_name") or "فایل صوتی"
             break
     if media is None:
         doc=message.get("document") or {}
@@ -68,7 +68,7 @@ def _next(bot,chat_id):
     with _db() as db:
         row=db.execute("SELECT * FROM mg_media_queue WHERE chat_id=? AND status='queued' ORDER BY id LIMIT 1",(str(chat_id),)).fetchone()
         if not row:
-            _say(bot,chat_id,"فهرست پخش خالی است. یک فایل صوتی یا ویس در گروه ارسال کنید.")
+            _say(bot,chat_id,"فهرست پخش خالی است. یک فایل صوتی (Audio) در گروه ارسال کنید.")
             return True
         db.execute("UPDATE mg_media_queue SET status='sent' WHERE id=?",(row["id"],))
     try:
