@@ -188,6 +188,8 @@ class BangEngineTests(unittest.TestCase):
         self.assertIn("امتیازهای کسب‌شده: <b>4</b>", report)
         self.assertIn("امتیازهای ازدست‌رفته: <b>4</b>", report)
         self.assertIn("توزیع رویدادها در روزهای هفته", report)
+        self.assertIn("دوشنبه: <b>", report)
+        self.assertIn("یکشنبه: <b>", report)
         self.assertIn("در این هفته هنوز رویدادی ثبت نشده است",
                       bang_engine._quick_bang_weekly_report_text(-999))
         self.assertTrue(bang_engine.handle_message(
@@ -196,8 +198,8 @@ class BangEngineTests(unittest.TestCase):
 
     def test_achievement_report_uses_real_line_breaks(self):
         rendered = bang_engine._quick_bang_achievement_text(-123, 10)
-        self.assertIn("\\n", rendered)
-        self.assertNotIn(r"\\n", rendered)
+        self.assertIn("\n", rendered)
+        self.assertNotIn(r"\n", rendered)
         self.assertIn("افتخارات و رکوردهای BANG", rendered)
 
     def test_quick_bang_period_leaderboards_and_personal_stats(self):
