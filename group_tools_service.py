@@ -113,18 +113,44 @@ def record_group_activity(bot, message):
     sender = message.get("from") or message.get("from_user") or {}
     # Count each unique, human-authored message once. The event table deduplicates
     # repeated update delivery; moderation runs before this function in main.py.
+    level_up = None
     if event_recorded and sender.get("id") is not None and not sender.get("is_bot"):
         with connect() as db:
-            db.execute("""INSERT INTO mg_group_members
+            row = db.execute("""INSERT INTO mg_group_members
                 (chat_id,user_id,first_name,username,last_seen,message_count,last_xp_at)
                 VALUES(?,?,?,?,?,?,?)
                 ON CONFLICT(chat_id,user_id) DO UPDATE SET
                 first_name=excluded.first_name,username=excluded.username,
                 last_seen=excluded.last_seen,
                 message_count=mg_group_members.message_count+1,
-                last_xp_at=excluded.last_xp_at""",
+                last_xp_at=excluded.last_xp_at
+                RETURNING message_count""",
                 (str(chat_id),str(sender["id"]),str(sender.get("first_name") or "عضو"),
-                 str(sender.get("username") or ""),now,1,now))
+                 str(sender.get("username") or ""),now,1,now)).fetchone()
+            count = int(row["message_count"] if hasattr(row, "keys") else row[0])
+            if count > 0 and count % 30 == 0:
+                level_up = count // 30
+    if level_up is not None:
+        display = " ".join(
+            part for part in (
+                str(sender.get("first_name") or "").strip(),
+                str(sender.get("last_name") or "").strip(),
+            ) if part
+        ) or "عضو"
+        mention = (
+            f'<a href="tg://user?id={html.escape(str(sender["id"]), quote=True)}">'
+            f'{html.escape(display[:70])}</a>'
+        )
+        try:
+            bot.send_message(
+                chat_id,
+                "🏆 <b>ارتقای سطح فعالیت!</b>\\n"
+                f"تبریک {mention}؛ به لِول <b>{level_up}</b> رسیدی.\\n"
+                "هر ۳۰ پیام یکتای ثبت‌شده، یک سطح فعالیت اضافه می‌کند.",
+                parse_mode="HTML",
+            )
+        except Exception:
+            log.exception("Could not send level-up notice in chat %s", chat_id)
     settings = get_group_settings(chat_id)
     for member in message.get("new_chat_members") or []:
         if member.get("is_bot"):
