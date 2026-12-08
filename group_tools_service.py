@@ -790,7 +790,7 @@ def handle_group_tools_message(bot, message):
                 settings = get_group_settings(chat.get("id"))
                 settings["mg_inactivity_days"] = days
                 set_group_settings(chat.get("id"), settings)
-                _send(bot, chat.get("id"), f"✅ بازه بررسی کم‌فعالیتی روی <b>{days}</b> روز تنظیم شد.")
+                _send(bot, chat.get("id"), f"✅ بازه بررسی کم‌فعالیتی روی <b>{str(days).translate(str.maketrans('0123456789', '۰۱۲۳۴۵۶۷۸۹'))}</b> روز تنظیم شد.")
         return True
     if text in inactivity_report_commands:
         if uid is None or not _admin(bot, chat.get("id"), uid):
