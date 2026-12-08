@@ -243,7 +243,7 @@ def _keyboard(room):
         for p in targets:
             rows.append([_btn("⚡ پالس به: " + p["name"][:20], f"bang:target:{rid}:{p['id']}")])
         return rows
-    return [[_btn("🏆 آمار بازیکنان", "bang:leaderboard")]]
+    return [[_btn("🏆 آمار بازیکنان", "bang:leaderboard"), _btn("🔁 بازی دوباره", f"bang:rematch:{rid}")]]
 
 
 def create_room(bot, message):
@@ -329,8 +329,12 @@ def _claim_daily(user_id):
             return False
         if int(row["claimed"]):
             return False
-        con.execute("UPDATE mg_bang_daily SET claimed=1 WHERE user_id=? AND mission_date=?",
-                    (str(user_id), _mission_date()))
+        claimed = con.execute(
+            "UPDATE mg_bang_daily SET claimed=1 WHERE user_id=? AND mission_date=? AND claimed=0",
+            (str(user_id), _mission_date()),
+        )
+        if claimed.rowcount != 1:
+            return False
         con.execute("""INSERT INTO mg_bang_profiles(user_id,display_name,played,wins,losses,xp,updated_at)
                        VALUES(?, 'بازیکن',0,0,0,30,?)
                        ON CONFLICT(user_id) DO UPDATE SET xp=xp+30,updated_at=excluded.updated_at""",
@@ -378,7 +382,7 @@ def _clan_text(user_id):
 
 def _create_clan(user_id, name):
     name = " ".join(str(name or "").split()).strip()[:24]
-    if len(name) < 3 or any(ch in name for ch in "<>\\n\\r"):
+    if len(name) < 3 or any(ch in name for ch in "<>\n\r"):
         return False, "نام کلن باید ۳ تا ۲۴ نویسهٔ ساده باشد."
     with _db() as con:
         existing = con.execute("SELECT clan_id FROM mg_bang_clan_members WHERE user_id=?", (str(user_id),)).fetchone()
@@ -395,6 +399,28 @@ def _create_clan(user_id, name):
     return True, f"کلن «{html.escape(name)}» با شناسه {clan_id} ساخته شد."
 
 
+def _leave_clan(user_id):
+    with _db() as con:
+        row = con.execute(
+            "SELECT c.clan_id,c.owner_id FROM mg_bang_clans c JOIN mg_bang_clan_members m ON m.clan_id=c.clan_id WHERE m.user_id=?",
+            (str(user_id),),
+        ).fetchone()
+        if not row:
+            return False, "عضو هیچ کلنی نیستی."
+        members = con.execute(
+            "SELECT user_id FROM mg_bang_clan_members WHERE clan_id=? ORDER BY joined_at,user_id",
+            (row["clan_id"],),
+        ).fetchall()
+        con.execute("DELETE FROM mg_bang_clan_members WHERE user_id=?", (str(user_id),))
+        if str(row["owner_id"]) == str(user_id):
+            successor = next((m["user_id"] for m in members if str(m["user_id"]) != str(user_id)), None)
+            if successor:
+                con.execute("UPDATE mg_bang_clans SET owner_id=? WHERE clan_id=?", (successor, row["clan_id"]))
+            else:
+                con.execute("DELETE FROM mg_bang_clans WHERE clan_id=?", (row["clan_id"],))
+    return True, "از کلن خارج شدی."
+
+
 def _join_clan(user_id, clan_id):
     try:
         clan_id = int(clan_id)
@@ -408,6 +434,52 @@ def _join_clan(user_id, clan_id):
         con.execute("INSERT INTO mg_bang_clan_members(user_id,clan_id,joined_at) VALUES(?,?,?)",
                     (str(user_id), clan_id, time.time()))
     return True, "با موفقیت به کلن پیوستی."
+
+
+def _history_text(user_id):
+    with _db() as con:
+        rows = con.execute(
+            "SELECT room_id,winner_id,finished_at,payload_json FROM mg_bang_results ORDER BY finished_at DESC LIMIT 200"
+        ).fetchall()
+    own = []
+    for row in rows:
+        try:
+            players = json.loads(row["payload_json"]).get("players", [])
+        except (TypeError, ValueError):
+            continue
+        if any(str(p.get("id")) == str(user_id) for p in players):
+            own.append((row, str(row["winner_id"]) == str(user_id)))
+        if len(own) >= 10:
+            break
+    lines = ["🗂️ <b>تاریخچه مسابقات BANG</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    if not own:
+        lines.append("هنوز مسابقه تکمیل‌شده‌ای برای این حساب ثبت نشده است.")
+    for row, won in own:
+        date = time.strftime("%Y-%m-%d %H:%M", time.gmtime(row["finished_at"]))
+        lines.append(f"{'🏆 برد' if won else '🎮 حضور'} | {date} | اتاق {html.escape(row['room_id'])}")
+    return "\n".join(lines)
+
+
+def _profile_text(user_id):
+    with _db() as con:
+        row = con.execute("SELECT * FROM mg_bang_profiles WHERE user_id=?", (str(user_id),)).fetchone()
+        rank = con.execute(
+            "SELECT COUNT(*)+1 AS rank FROM mg_bang_profiles WHERE wins>(SELECT wins FROM mg_bang_profiles WHERE user_id=?) OR (wins=(SELECT wins FROM mg_bang_profiles WHERE user_id=?) AND xp>(SELECT xp FROM mg_bang_profiles WHERE user_id=?))",
+            (str(user_id), str(user_id), str(user_id)),
+        ).fetchone() if row else None
+    if not row:
+        return "هنوز آماری ثبت نشده؛ یک مسابقه BANG بازی کن."
+    p = dict(row)
+    level = int(p["xp"]) // 250 + 1
+    rate = (100.0 * p["wins"] / p["played"]) if p["played"] else 0.0
+    return (
+        "💠 <b>پروفایل رقابتی BANG</b>\n━━━━━━━━━━━━━━━━━━━━\n"
+        f"👤 {html.escape(p['display_name'])}\n"
+        f"🏅 سطح {level} | {level * 250 - int(p['xp'])} XP تا سطح بعد\n"
+        f"🏆 رتبه کلی: {rank['rank']}\n"
+        f"🎮 مسابقات: {p['played']} | برد: {p['wins']} | باخت: {p['losses']}\n"
+        f"📊 نرخ برد: {rate:.1f}%\n✨ تجربه کل: {p['xp']} XP"
+    )
 
 
 def _leaderboard_text():
@@ -463,16 +535,15 @@ def handle_message(bot, message):
         ok, result = _join_clan(uid, text[len("عضویت کلن بنگ "):])
         _send(bot, chat.get("id"), ("✅ " if ok else "⚠️ ") + result)
         return True
+    if text in {"تاریخچه بنگ", "مسابقات من"}:
+        _send(bot, chat.get("id"), _history_text(uid))
+        return True
+    if text in {"خروج از کلن بنگ", "ترک کلن بنگ"}:
+        ok, result = _leave_clan(uid)
+        _send(bot, chat.get("id"), ("✅ " if ok else "⚠️ ") + result)
+        return True
     if text in {"آمار بنگ", "پروفایل بنگ"}:
-        uid = str((message.get("from") or {}).get("id", ""))
-        with _db() as con:
-            row = con.execute("SELECT * FROM mg_bang_profiles WHERE user_id=?", (uid,)).fetchone()
-        if not row:
-            _send(bot, chat.get("id"), "هنوز آماری ثبت نشده؛ یک مسابقه BANG بازی کن.")
-        else:
-            p = dict(row)
-            level = int(p["xp"]) // 250 + 1
-            _send(bot, chat.get("id"), f"💠 <b>پروفایل BANG</b>\n👤 {html.escape(p['display_name'])}\n🏅 سطح: <b>{level}</b>\n🎮 مسابقه: {p['played']}\n🏆 برد: {p['wins']}\n📈 تجربه: {p['xp']}")
+        _send(bot, chat.get("id"), _profile_text(uid))
         return True
     return False
 
@@ -503,6 +574,34 @@ def handle_callback(bot, callback):
         synthetic = {"chat": source.get("chat") or {}, "from": callback.get("from") or {}}
         create_room(bot, synthetic)
         _answer(bot, callback, "اتاق BANG آماده شد")
+        return True
+    if action == "rematch":
+        if room["state"] != "finished":
+            _answer(bot, callback, "بازی دوباره فقط پس از پایان مسابقه فعال می‌شود")
+            return True
+        if uid != str(room["host_id"]):
+            _answer(bot, callback, "فقط میزبان می‌تواند مسابقه دوباره بسازد")
+            return True
+        if _active(room["chat_id"]):
+            _answer(bot, callback, "در این گروه یک اتاق فعال دیگر وجود دارد")
+            return True
+        old_players = room["data"].get("players", [])
+        if not any(str(p.get("id")) == uid for p in old_players):
+            _answer(bot, callback, "میزبان در فهرست مسابقه قبلی نیست")
+            return True
+        rid = uuid.uuid4().hex[:8]
+        new_room = {
+            "room_id": rid, "chat_id": room["chat_id"], "host_id": uid,
+            "state": "lobby", "created_at": time.time(),
+            "data": {"players": [
+                {"id": str(p["id"]), "name": str(p.get("name", "بازیکن"))[:48],
+                 "hp": 100, "shield": 0, "energy": 3, "wins": 0}
+                for p in old_players[:MAX_PLAYERS]
+            ], "turn": 0, "round": 1, "last_target": "", "history": []}
+        }
+        _save(new_room)
+        _publish(bot, new_room)
+        _answer(bot, callback, "اتاق مسابقه دوباره ساخته شد")
         return True
     if action == "leaderboard":
         _send(bot, (callback.get("message") or {}).get("chat", {}).get("id"), _leaderboard_text())
