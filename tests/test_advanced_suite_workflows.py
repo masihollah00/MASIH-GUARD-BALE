@@ -78,6 +78,7 @@ class AdvancedSuiteWorkflowTests(unittest.TestCase):
                 with patch.object(group_tools, "_ensure"), \
                      patch.object(group_tools, "connect", side_effect=connect), \
                      patch.object(group_tools, "get_group_settings", return_value={}), \
+                     patch.object(group_tools, "_record_daily_missions", return_value=(0, [])), \
                      patch.object(group_tools, "record_message_event", side_effect=[True, False, True]):
                     group_tools.record_group_activity(FakeBot(), message)
                     group_tools.record_group_activity(FakeBot(), message)
