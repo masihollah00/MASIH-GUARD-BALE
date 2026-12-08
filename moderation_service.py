@@ -366,9 +366,9 @@ def moderate_group_content(bot, message):
         return False
 
     sender = message.get("from") or message.get("from_user") or {}
-    # Do not moderate group admins; if role lookup fails, filters still protect members.
-    if _admin(bot, chat.get("id"), sender.get("id")) is True:
-        return False
+    # Admins bypass ordinary moderation, but the profanity filter still applies
+    # when enabled so no group role becomes a profanity-filter escape hatch.
+    is_admin = _admin(bot, chat.get("id"), sender.get("id")) is True
 
     from database import get_group_settings
     from moderation_rules import enabled_flags, detect_violation, label
@@ -416,7 +416,7 @@ def moderate_group_content(bot, message):
 
     raw_text = (message.get("text") or message.get("caption") or "").strip()
     normalized = "" if raw_text.startswith("/") else _norm(raw_text)
-    if reason is None and raw_text and not raw_text.startswith("/"):
+    if reason is None and raw_text and not raw_text.startswith("/") and not is_admin:
         try:
             from vip_security_service import custom_violation
             if custom_violation(chat.get("id"), raw_text):
@@ -425,6 +425,8 @@ def moderate_group_content(bot, message):
             _LOGGER.exception("VIP custom phrase filter unavailable")
     if reason is None:
         reason = detect_violation(message, flags)
+    if is_admin and reason != "profanity":
+        return False
 
     now = time.monotonic()
     sender_id = str(sender.get("id") or "unknown")
