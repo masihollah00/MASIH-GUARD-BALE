@@ -103,7 +103,7 @@ def _settings_history_text(chat_id):
             (f"%chat_id={str(chat_id)};%",)
         ).fetchall()
     if not rows:
-        return "🧾 <b>تاریخچه تنظیمات گروه</b>\\n━━━━━━━━━━━━━━━━━━\\nهنوز تغییری در تنظیمات این گروه ثبت نشده است."
+        return "🧾 <b>تاریخچه تنظیمات گروه</b>\n━━━━━━━━━━━━━━━━━━\nهنوز تغییری در تنظیمات این گروه ثبت نشده است."
     labels = {
         "welcome_enabled": "خوشامدگویی",
         "weekly_challenge_enabled": "چالش هفتگی",
@@ -122,11 +122,11 @@ def _settings_history_text(chat_id):
         new_value = "روشن" if fields.get("new") == "1" else "خاموش"
         stamp = str(row["created_at"] or "").replace("T", " ")[:16]
         lines.append(
-            f"• <b>{html.escape(name)}</b>: {old_value} ← {new_value}\\n"
+            f"• <b>{html.escape(name)}</b>: {old_value} ← {new_value}\n"
             f"مدیر: <code>{html.escape(str(row['actor_id']))}</code> | {html.escape(stamp)}"
         )
-    lines.append("\\nحداکثر ۲۰ تغییر اخیر نمایش داده می‌شود.")
-    return "\\n".join(lines)
+    lines.append("\nحداکثر ۲۰ تغییر اخیر نمایش داده می‌شود.")
+    return "\n".join(lines)
 
 
 def _group_ai_context(chat_id, title):
