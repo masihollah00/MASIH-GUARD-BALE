@@ -3,6 +3,7 @@
 A fictional, turn-based energy game. All actions are abstract game mechanics;
 there are no real-world weapon instructions or real-money stakes.
 """
+import calendar
 import html
 import json
 import logging
@@ -381,15 +382,20 @@ def _clan_text(user_id):
                              FROM mg_bang_clans c JOIN mg_bang_clan_members m ON m.clan_id=c.clan_id
                              WHERE c.clan_id=(SELECT clan_id FROM mg_bang_clan_members WHERE user_id=?)
                              GROUP BY c.clan_id""", (str(user_id),)).fetchone()
-        top = con.execute("""SELECT c.clan_id,c.name,COUNT(m.user_id) AS members
-                             FROM mg_bang_clans c LEFT JOIN mg_bang_clan_members m ON m.clan_id=c.clan_id
-                             GROUP BY c.clan_id ORDER BY members DESC,c.clan_id ASC LIMIT 5""").fetchall()
+        top = con.execute("""SELECT c.clan_id,c.name,COUNT(m.user_id) AS members,
+                                    COALESCE(SUM(p.wins),0) AS wins,
+                                    COALESCE(SUM(p.xp),0) AS xp
+                             FROM mg_bang_clans c
+                             LEFT JOIN mg_bang_clan_members m ON m.clan_id=c.clan_id
+                             LEFT JOIN mg_bang_profiles p ON p.user_id=m.user_id
+                             GROUP BY c.clan_id
+                             ORDER BY wins DESC,xp DESC,members DESC,c.clan_id ASC LIMIT 5""").fetchall()
     if row:
         current = f"🏷️ کلن تو: <b>{html.escape(row['name'])}</b> | شناسه {row['clan_id']} | اعضا {row['members']}"
     else:
         current = "هنوز عضو کلنی نیستی. برای ساخت: «ساخت کلن بنگ نام‌کلن»"
     lines = ["👥 <b>کلن‌های BANG</b>", current, "━━━━━━━━━━━━━━━━━━━━"]
-    lines.extend(f"{i}. {html.escape(x['name'])} — {x['members']} عضو | شناسه {x['clan_id']}"
+    lines.extend(f"{i}. {html.escape(x['name'])} — {x['wins']} برد تیمی | {x['members']} عضو | شناسه {x['clan_id']}"
                  for i, x in enumerate(top, 1))
     return "\n".join(lines)
 
@@ -445,6 +451,9 @@ def _join_clan(user_id, clan_id):
             return False, "در حال حاضر عضو یک کلن هستی."
         if not con.execute("SELECT 1 FROM mg_bang_clans WHERE clan_id=?", (clan_id,)).fetchone():
             return False, "کلن موردنظر پیدا نشد."
+        members = con.execute("SELECT COUNT(*) FROM mg_bang_clan_members WHERE clan_id=?", (clan_id,)).fetchone()[0]
+        if members >= 20:
+            return False, "ظرفیت کلن (۲۰ عضو) تکمیل است."
         con.execute("INSERT INTO mg_bang_clan_members(user_id,clan_id,joined_at) VALUES(?,?,?)",
                     (str(user_id), clan_id, time.time()))
     return True, "با موفقیت به کلن پیوستی."
@@ -496,6 +505,44 @@ def _profile_text(user_id):
     )
 
 
+def _season_leaderboard_text():
+    now = time.gmtime()
+    start = calendar.timegm((now.tm_year, now.tm_mon, 1, 0, 0, 0))
+    with _db() as con:
+        rows = con.execute(
+            "SELECT winner_id,payload_json FROM mg_bang_results WHERE finished_at>=? ORDER BY finished_at DESC",
+            (start,),
+        ).fetchall()
+    scores = {}
+    for result in rows:
+        try:
+            players = json.loads(result["payload_json"]).get("players", [])
+        except (TypeError, ValueError):
+            continue
+        winner = str(result["winner_id"])
+        for player in players:
+            uid = str(player.get("id", ""))
+            if not uid:
+                continue
+            item = scores.setdefault(uid, {"name": str(player.get("name", "بازیکن"))[:48],
+                                           "played": 0, "wins": 0, "points": 0})
+            item["played"] += 1
+            if uid == winner:
+                item["wins"] += 1
+                item["points"] += 3
+            else:
+                item["points"] += 1
+    ordered = sorted(scores.values(), key=lambda x: (x["points"], x["wins"], -x["played"]), reverse=True)[:10]
+    month = f"{now.tm_year:04d}-{now.tm_mon:02d}"
+    lines = [f"🏅 <b>لیگ ماهانه BANG | {month}</b>", "━━━━━━━━━━━━━━━━━━━━"]
+    if not ordered:
+        lines.append("در فصل جاری هنوز مسابقه تکمیل‌شده‌ای ثبت نشده است.")
+    for i, item in enumerate(ordered, 1):
+        lines.append(f"{i}. <b>{html.escape(item['name'])}</b> — {item['points']} امتیاز | {item['wins']} برد | {item['played']} مسابقه")
+    lines.append("امتیاز فصل: ۳ برای برد و ۱ برای حضور در مسابقه تکمیل‌شده.")
+    return "\\n".join(lines)
+
+
 def _leaderboard_text():
     with _db() as con:
         rows = con.execute("SELECT display_name,wins,played,xp FROM mg_bang_profiles ORDER BY wins DESC,xp DESC,played ASC LIMIT 10").fetchall()
@@ -516,6 +563,9 @@ def handle_message(bot, message):
         return create_room(bot, message)
     if text in {"راهنمای بنگ", "راهنما بنگ"}:
         _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\n۱) با «بنگ» اتاق بساز.\n۲) بازیکنان با دکمه ورود عضو شوند.\n۳) میزبان مسابقه را آغاز کند.\n۴) در نوبت خود سپر بساز، انرژی شارژ کن یا پالس مجازی را به یکی از رقبا بفرست.\n۵) آخرین بازیکن باقی‌مانده برنده است.\n\nتمام امتیازها و تجهیزات مجازی‌اند.")
+        return True
+    if text in {"لیگ بنگ", "فصل بنگ", "رتبه فصل بنگ"}:
+        _send(bot, chat.get("id"), _season_leaderboard_text())
         return True
     if text in {"رتبه بنگ", "رنک بنگ", "جدول بنگ"}:
         _send(bot, chat.get("id"), _leaderboard_text())
