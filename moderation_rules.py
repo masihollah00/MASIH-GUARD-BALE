@@ -42,7 +42,43 @@ RULES = {
 }
 DEFAULTS = {key: True for key in RULES}
 
-BAD_WORDS = ("احمق","بی شعور","بی‌شعور","عوضی","کثافت","حرومزاده","بی ادب","بی‌ادب","گمشو","خفه شو","گوه","کسکش")
+BAD_WORDS = (
+    "احمق", "بی شعور", "بی‌شعور", "عوضی", "کثافت", "حرومزاده",
+    "بی ادب", "بی‌ادب", "گمشو", "خفه شو", "گوه", "کسکش",
+    "کونی", "کون", "کیر", "کص", "کس", "جنده", "سیکتیر",
+    "لاشی", "ریدی", "ریدم", "مادرجنده", "پدرسگ", "حرومی",
+    "بی ناموس", "بی‌ناموس", "گایید", "گاییدن", "گاییده",
+)
+
+_ZERO_WIDTH_RE = re.compile("[\\u200b-\\u200f\\u202a-\\u202e\\u2060\\ufeff]")
+_DIACRITICS_RE = re.compile("[\\u064b-\\u065f\\u0670]")
+_PROFANITY_CHAR_MAP = str.maketrans({
+    "ي": "ی", "ى": "ی", "ك": "ک", "ۀ": "ه", "ة": "ه",
+    "أ": "ا", "إ": "ا", "آ": "ا",
+})
+
+
+def _profanity_text(value):
+    value = unicodedata.normalize("NFKC", str(value or "")).translate(_PROFANITY_CHAR_MAP).casefold()
+    value = _ZERO_WIDTH_RE.sub("", value)
+    value = _DIACRITICS_RE.sub("", value)
+    return value
+
+
+def _contains_profanity(value):
+    # Match normal words and obfuscated spellings such as inserted dots,
+    # spaces, underscores, diacritics, or repeated characters.
+    value = _profanity_text(value)
+    for word in BAD_WORDS:
+        letters = [re.escape(char) for char in word if char.isalnum() or "\\u0600" <= char <= "\\u06ff"]
+        if not letters:
+            continue
+        pattern = r"(?<![\\u0600-\\u06ff])" + r"[\\W_]*".join(
+            char + "+" for char in letters
+        ) + r"(?![\\u0600-\\u06ff])"
+        if re.search(pattern, value, flags=re.IGNORECASE):
+            return True
+    return False
 ADULT_WORDS = ("پورن","porn","xxx","سکسی","سکس","فیلم مستهجن","عکس مستهجن","محتوای بزرگسال","۱۸+","18+","نود","برهنه","لخت","فیلم غیراخلاقی")
 AD_WORDS = ("تبلیغ","تبليغ","فروش ویژه","فروش فوری","تبلیغات رایگان","سابسکرایب کنید","فالو کنید","کسب درآمد تضمینی","درآمد میلیونی","کانال من","پیج من","ثبت سفارش","پورسانت ویژه")
 SCAM_WORDS = ("سود تضمینی","پولدار شو","برداشت فوری","سرمایه گذاری تضمینی","واریز کن تا برداشت","درآمد تضمینی","بدون ریسک واریز","دو برابر شدن پول")
@@ -74,7 +110,7 @@ def detect_violation(message, flags):
     raw = str(message.get("text") or message.get("caption") or "")
     text = normalize(raw)
     if flags.get("adult") and any(x in text for x in ADULT_WORDS): return "adult"
-    if flags.get("profanity") and any(x in text for x in BAD_WORDS): return "profanity"
+    if flags.get("profanity") and _contains_profanity(raw): return "profanity"
     if flags.get("link") and (URL_RE.search(text) or any((e or {}).get("type") in ("url","text_link") for field in ("entities","caption_entities") for e in (message.get(field) or []))): return "link"
     if flags.get("invite") and INVITE_RE.search(text): return "invite"
     if flags.get("shortlink") and SHORT_URL_RE.search(text): return "shortlink"
