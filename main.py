@@ -26,6 +26,7 @@ from mafia_engine import (
     init_mafia_db, handle_callback as handle_mafia_callback,
     handle_message as handle_mafia_message, tick as mafia_tick,
 )
+from bang_engine import init_bang_db, handle_callback as handle_bang_callback, handle_message as handle_bang_message
 from moderation_service import handle_group_message, handle_private_font_message, handle_font_request, handle_font_callback, ensure_group_trial, is_group_admin, moderate_group_content, handle_unmute_callback, handle_muted_member_attempt, handle_ban_callback
 from bio_service import handle_bio_request
 from assistant_service import knowledge_text, detect_mafia_start, normalize, local_answer
@@ -2601,10 +2602,13 @@ def handle_message(bot, message):
             if not ensure_group_trial(bot, message):
                 return
             from games import games_menu, games_keyboard
-            rows = board_games_keyboard() + battleship_keyboard() + chess_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}], [{"text": "💣 میدان مین", "callback_data": "ms:new"}], PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
+            rows = board_games_keyboard() + battleship_keyboard() + chess_keyboard() + extended_games_keyboard()[:-1] + [[{"text": "💠 BANG | میدان انرژی", "callback_data": "bang:open"}], [{"text": "🎭 مافیای آنلاین", "callback_data": "mf:new"}], [{"text": "💣 میدان مین", "callback_data": "ms:new"}], PANEL_BACK_KEYBOARD["inline_keyboard"][0]]
             bot.send_message(chat_id, games_menu() + "\n\n" + board_games_menu() + "\n\n" + battleship_menu() + "\n\n" + chess_menu() + "\n\n" + extended_games_menu(),
                              parse_mode="HTML", reply_markup={"inline_keyboard": rows})
             log_action(uid, "open_games_menu", "advanced board games, Hokm and group games panel")
+            return
+        if handle_bang_message(bot, message):
+            log_action(uid, "bang_game", text[:100])
             return
         if handle_media_message(bot, message):
             log_action(uid, "media_queue", "audio/video added to group queue")
@@ -2754,6 +2758,7 @@ def main():
     init_support()
     init_origin_registry()
     init_mafia_db()
+    init_bang_db()
     init_game_hub()
     health_server = start_health_server()
     bot = BaleClient()
@@ -2859,6 +2864,8 @@ def main():
                         if handle_battleship_callback(bot, callback):
                             continue
                         if handle_board_games_callback(bot, callback):
+                            continue
+                        if handle_bang_callback(bot, callback):
                             continue
                         if handle_extended_games_callback(bot, callback):
                             continue
