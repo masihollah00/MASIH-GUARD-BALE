@@ -273,7 +273,7 @@ def _clan_season_leaderboard_text():
                 lines.append(f"{medal} <b>{html.escape(row['clan_name'])}</b> — {row['points']} امتیاز | {row['wins']} برد | {row['played']} مسابقه | {row['xp']} XP تیمی")
     lines += ["", "🎖️ قهرمان هر فصل پس از پایان فصل نشان افتخار می‌گیرد.",
               "🎁 پاداش هر مسابقه بین‌کلنی: ۲۵ XP حضور و ۷۵ XP اضافه برای اعضای کلن برنده."]
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _tournament_history_text(chat_id):
