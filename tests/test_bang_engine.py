@@ -532,6 +532,9 @@ class BangEngineTests(unittest.TestCase):
         self.assertTrue(bang_engine.handle_message(self.bot, ranks))
         self.assertIn("رتبه‌بندی BANG", self.bot.sent[-1][1])
 
+        self.assertIn("گزارش روزانه بنگ", self.bot.sent[-1][1])
+        self.assertIn("گزارش هفتگی بنگ", self.bot.sent[-1][1])
+        self.assertIn("تورنمنت بنگ", self.bot.sent[-1][1])
     def test_bang_status_command_handles_missing_room(self):
         status = dict(self.msg, text="وضعیت بنگ")
         self.assertTrue(bang_engine.handle_message(self.bot, status))
