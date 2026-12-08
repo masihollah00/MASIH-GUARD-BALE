@@ -504,6 +504,7 @@ def _warning_command(bot, chat, sender, target_id, target, action, reason=""):
 
 def _security_report_text(chat_id):
     """Build a privacy-conscious seven-day moderation summary for group admins."""
+    from moderation_rules import label
     now = datetime.now().astimezone()
     day_start = (now - timedelta(days=1)).isoformat()
     week_start = (now - timedelta(days=7)).isoformat()
