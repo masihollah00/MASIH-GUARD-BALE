@@ -111,5 +111,27 @@ class MafiaTests(unittest.TestCase):
         self.assertEqual(room["votes"],{})
 
 
+    def test_special_roles_cannot_replace_night_action(self):
+        cases = [
+            ("kill", "mafia", {"mafia": {"1": "3"}}),
+            ("save", "doctor", {"doctor": "3"}),
+            ("check", "detective", {"detective": {"actor": "1", "target": "3"}}),
+        ]
+        for action, role, actions in cases:
+            with self.subTest(action=action):
+                bot=FakeBot()
+                room={"room_id":"R","state":"playing","phase":"night","deadline":9999999999,
+                      "alive":["1","2","3"],"roles":{"1":role,"2":"villager","3":"villager"},
+                      "votes":{},"actions":actions,"players":[{"id":"1"},{"id":"2"},{"id":"3"}]}
+                callback={"data":f"mf:{action}:R:2","id":"cb","from":{"id":1}}
+                with patch.object(mafia_engine,"_get",return_value=room), \\
+                     patch.object(mafia_engine,"_save") as save, \\
+                     patch.object(mafia_engine.time,"time",return_value=100):
+                    self.assertTrue(mafia_engine.handle_callback(bot,callback))
+                self.assertEqual(room["actions"],actions)
+                save.assert_not_called()
+                self.assertIn("قبلاً ثبت",bot.sent[-1][1])
+
+
 if __name__=="__main__":
     unittest.main()
