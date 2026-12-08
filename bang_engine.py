@@ -1358,7 +1358,7 @@ def _quick_bang_hall_text(chat_id):
             player["best_streak"] = max(player["best_streak"], player["streak"])
             player["last_seen"] = float(row["created_at"])
     if not players:
-        return "🏛️ <b>تالار افتخارات BANG</b>\\n━━━━━━━━━━━━━━━━━━━━\\nهنوز رکوردی برای این گروه ثبت نشده است."
+        return "🏛️ <b>تالار افتخارات BANG</b>\n━━━━━━━━━━━━━━━━━━━━\nهنوز رکوردی برای این گروه ثبت نشده است."
     def badge_count(p):
         return (int(p["played"] > 0) + int(p["played"] >= 10) +
                 int(p["played"] >= 25) + int(p["wins"] >= 5) +
@@ -1381,7 +1381,7 @@ def _quick_bang_hall_text(chat_id):
         )
     lines.append("━━━━━━━━━━━━━━━━━━━━")
     lines.append("امتیازها و رتبه‌ها صرفاً مجازی و مختص همین گروه‌اند.")
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def _quick_bang_achievement_text(chat_id, user_id):
