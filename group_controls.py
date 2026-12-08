@@ -145,10 +145,10 @@ def handle_group_control_message(bot, message):
         domains = list(settings.get("moderation_allowed_domains") or [])
         if action == "list":
             if not domains:
-                _send(bot, chat_id, "📋 <b>دامنه مجاز ثبت نشده است.</b>\\nبرای افزودن: <code>مجاز کردن دامنه example.com</code>")
+                _send(bot, chat_id, "📋 <b>دامنه مجاز ثبت نشده است.</b>\nبرای افزودن: <code>مجاز کردن دامنه example.com</code>")
             else:
-                items = "\\n".join(f"• <code>{html.escape(item)}</code>" for item in domains)
-                _send(bot, chat_id, "🌐 <b>دامنه‌های مجاز این گروه</b>\\n" + items)
+                items = "\n".join(f"• <code>{html.escape(item)}</code>" for item in domains)
+                _send(bot, chat_id, "🌐 <b>دامنه‌های مجاز این گروه</b>\n" + items)
             return True
         domain = _normalize_domain(raw_domain)
         if not domain:
@@ -186,10 +186,10 @@ def handle_group_control_message(bot, message):
             extra = settings.get("moderation_extra_filters") or {}
             enabled = bool(extra.get("flood", (settings.get("moderation_filters") or {}).get("flood", True)))
             _send(bot, chat_id,
-                  "🛡️ <b>تنظیمات ضدفلود مسیح گارد</b>\\n"
-                  f"وضعیت: <b>{'فعال' if enabled else 'خاموش'}</b>\\n"
-                  f"حد مجاز: <b>{current_limit}</b> پیام\\n"
-                  f"بازه زمانی: <b>{current_window}</b> ثانیه\\n"
+                  "🛡️ <b>تنظیمات ضدفلود مسیح گارد</b>\n"
+                  f"وضعیت: <b>{'فعال' if enabled else 'خاموش'}</b>\n"
+                  f"حد مجاز: <b>{current_limit}</b> پیام\n"
+                  f"بازه زمانی: <b>{current_window}</b> ثانیه\n"
                   "برای تغییر: <code>تنظیم ضدفلود ۵ ۱۰</code>")
             return True
         settings["moderation_flood_limit"] = limit
@@ -206,7 +206,7 @@ def handle_group_control_message(bot, message):
         log_action(user_id, "group_flood_limit_changed",
                    f"chat_id={chat_id}; limit={limit}; window={window}")
         _send(bot, chat_id,
-              "✅ <b>تنظیم ضدفلود ذخیره شد.</b>\\n"
+              "✅ <b>تنظیم ضدفلود ذخیره شد.</b>\n"
               f"حد مجاز: <b>{str(limit).translate(str.maketrans('0123456789','۰۱۲۳۴۵۶۷۸۹'))}</b> پیام در "
               f"<b>{str(window).translate(str.maketrans('0123456789','۰۱۲۳۴۵۶۷۸۹'))}</b> ثانیه")
         return True
