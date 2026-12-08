@@ -1,11 +1,14 @@
 """Mandatory, live-verified guide-channel membership gate for group admins."""
 import logging
+import os
 
 log = logging.getLogger("masih-guard-subscription")
 
 GUIDE_CHANNEL = "@masih_coder"
 GUIDE_CHANNEL_URL = "https://ble.ir/masih_coder"
 CALLBACK_PREFIX = "mgjoin:"
+# Temporary switch: re-enable later by setting GUIDE_MEMBERSHIP_ENABLED=1.
+GUIDE_MEMBERSHIP_ENABLED = os.getenv("GUIDE_MEMBERSHIP_ENABLED", "0").strip().casefold() in {"1", "true", "yes", "on"}
 
 
 def _member_status(member):
@@ -71,6 +74,8 @@ def send_join_prompt(bot, chat_id, user_id=None, state="not_joined"):
 
 
 def require_guide_membership(bot, chat_id, user_id):
+    if not GUIDE_MEMBERSHIP_ENABLED:
+        return True
     joined, state = check_guide_membership(bot, user_id)
     if joined:
         return True
@@ -82,6 +87,14 @@ def handle_join_callback(bot, callback, is_group_admin, open_panel=None):
     data = str(callback.get("data") or "")
     if not data.startswith(CALLBACK_PREFIX):
         return False
+    if not GUIDE_MEMBERSHIP_ENABLED:
+        callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
+        if callback_id:
+            try:
+                bot.answer_callback(callback_id, "عضویت اجباری فعلاً غیرفعال است.", show_alert=False)
+            except Exception:
+                log.exception("Could not answer disabled guide membership callback")
+        return True
     callback_id = callback.get("id") or callback.get("callback_id") or callback.get("callback_query_id")
     actor = callback.get("from") or callback.get("from_user") or callback.get("user") or {}
     user_id = actor.get("id")
