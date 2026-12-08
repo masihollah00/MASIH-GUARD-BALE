@@ -314,6 +314,21 @@ class ModerationTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(first, third)
 
+
+    def test_forwarded_location_and_contact_locks_remove_messages(self):
+        cases = [
+            ({"forward_from": {"id": 99}}, "forward"),
+            ({"location": {"latitude": 50.0, "longitude": 8.0}}, "location"),
+            ({"contact": {"phone_number": "000", "first_name": "Test"}}, "contact"),
+        ]
+        for index, (extra, key) in enumerate(cases, 1):
+            message = self.msg(55, 550 + index, "محتوا")
+            message.update(extra)
+            settings = {"moderation_media_locks": {key: True}}
+            with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value=settings), patch("vip_security_service.custom_violation", return_value=None), patch.object(moderation_service, "_remove_message", return_value=True), patch.object(moderation_service, "_record_moderation_event"), patch.object(moderation_service, "_security_notice"):
+                self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
+
+
 if __name__=="__main__":
     unittest.main()
     def test_advertising_report_counts_only_ads_for_requested_group(self):
