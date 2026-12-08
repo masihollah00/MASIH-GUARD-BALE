@@ -93,6 +93,42 @@ def _group_summary(chat_id, title):
     )
 
 
+def _settings_history_text(chat_id):
+    """Show only settings changes explicitly audited for this group."""
+    with connect() as db:
+        rows = db.execute(
+            "SELECT actor_id,detail,created_at FROM audit_logs "
+            "WHERE action='group_setting_changed' AND detail LIKE ? "
+            "ORDER BY id DESC LIMIT 20",
+            (f"%chat_id={str(chat_id)};%",)
+        ).fetchall()
+    if not rows:
+        return "🧾 <b>تاریخچه تنظیمات گروه</b>\\n━━━━━━━━━━━━━━━━━━\\nهنوز تغییری در تنظیمات این گروه ثبت نشده است."
+    labels = {
+        "welcome_enabled": "خوشامدگویی",
+        "weekly_challenge_enabled": "چالش هفتگی",
+    }
+    lines = ["🧾 <b>تاریخچه تغییرات تنظیمات گروه</b>", "━━━━━━━━━━━━━━━━━━"]
+    for row in rows:
+        detail = str(row["detail"] or "")
+        fields = {}
+        for part in detail.split(";"):
+            if "=" in part:
+                key, value = part.split("=", 1)
+                fields[key.strip()] = value.strip()
+        key = fields.get("key", "تنظیم نامشخص")
+        name = labels.get(key, key.replace("moderation_filters.", "فیلتر: "))
+        old_value = "روشن" if fields.get("old") == "1" else "خاموش"
+        new_value = "روشن" if fields.get("new") == "1" else "خاموش"
+        stamp = str(row["created_at"] or "").replace("T", " ")[:16]
+        lines.append(
+            f"• <b>{html.escape(name)}</b>: {old_value} ← {new_value}\\n"
+            f"مدیر: <code>{html.escape(str(row['actor_id']))}</code> | {html.escape(stamp)}"
+        )
+    lines.append("\\nحداکثر ۲۰ تغییر اخیر نمایش داده می‌شود.")
+    return "\\n".join(lines)
+
+
 def _group_ai_context(chat_id, title):
     """Build a privacy-preserving prompt from aggregates only; never reads raw chat messages."""
     cutoff = (datetime.now(timezone.utc) - timedelta(days=7)).isoformat()
@@ -312,7 +348,7 @@ def handle_admin_center_message(bot, message, ai_callback=None):
         _send(bot, chat_id, report, parse_mode="HTML")
         log_action(uid, "group_health_reported", f"chat_id={chat_id}; command={normalized}")
         return True
-    commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
+    commands = {"پشتیبان گروه", "بازیابی تنظیمات", "گزارش رویدادهای گروه", "تاریخچه تنظیمات گروه", "تحلیل مدیریتی گروه", "تحلیل هوشمند گروه"}
     if normalized not in commands:
         return False
     if uid is None or is_group_admin(bot, chat_id, uid) is not True:
@@ -336,6 +372,9 @@ def handle_admin_center_message(bot, message, ai_callback=None):
     elif normalized == "گزارش رویدادهای گروه":
         _send(bot, chat_id, _audit_text(chat_id))
         log_action(uid, "group_audit_viewed", detail)
+    elif normalized == "تاریخچه تنظیمات گروه":
+        _send(bot, chat_id, _settings_history_text(chat_id))
+        log_action(uid, "group_settings_history_viewed", detail)
     elif normalized == "تحلیل هوشمند گروه":
         prompt = _group_ai_context(chat_id, chat.get("title"))
         if callable(ai_callback):
