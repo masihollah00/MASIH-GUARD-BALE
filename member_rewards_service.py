@@ -137,10 +137,10 @@ def _history(chat_id, user_id, limit=10):
             date = str(row["created_at"] or "")[:16]
             lines.append(
                 f"• {html.escape(description)}: <b>{sign}{amount}</b>"
-                + (f" <text>{html.escape(date)}</text>" if date else "")
+                + (f" <code>{html.escape(date)}</code>" if date else "")
             )
     lines.extend(["", "امتیازها مجازی‌اند و فقط در همین گروه اعتبار دارند."])
-    return "\\n".join(lines)
+    return "\n".join(lines)
 
 
 def handle_member_rewards_message(bot, message):
