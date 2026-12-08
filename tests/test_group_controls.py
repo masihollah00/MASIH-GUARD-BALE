@@ -269,5 +269,32 @@ class GroupFloodControlTests(unittest.TestCase):
         self.assertNotIn("moderation_spam_limits", state)
 
 
+
+    def test_admin_can_configure_emoji_and_caps_thresholds(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            for command, key, value in (("تنظیم ضدایموجی ۱۲", "emoji_spam", 12), ("تنظیم ضدکپس ۱۰", "caps_spam", 10)):
+                self.message["text"] = command
+                self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+                self.assertEqual(state["moderation_spam_limits"][key], value)
+            self.message["text"] = "وضعیت ضدایموجی"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("12", self.bot.sent[-1][1])
+            self.message["text"] = "بازنشانی ضدکپس"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(state["moderation_spam_limits"]["caps_spam"], 20)
+
+    def test_emoji_and_caps_threshold_commands_validate_and_require_admin(self):
+        state = {}
+        with patch.object(group_controls, "is_group_admin", return_value=True), patch.object(group_controls, "get_group_settings", return_value={}), patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), patch.object(group_controls, "log_action"):
+            self.message["text"] = "تنظیم ضدایموجی ۲"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("بین 5 تا 100", self.bot.sent[-1][1])
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "تنظیم ضدکپس ۱۲"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertNotIn("moderation_spam_limits", state)
+
+
 if __name__ == "__main__":
     unittest.main()
