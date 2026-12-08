@@ -284,6 +284,8 @@ class ModerationTests(unittest.TestCase):
             self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
         strikes.assert_called_once_with(-800, "53", 530, "link")
         self.assertEqual(len(self.bot.restrictions), 1)
+        self.assertIn("تخلف شماره 3", self.bot.sent[-1][1])
+        self.assertIn("محدودیت سکوت ۱۰ دقیقه‌ای نیز اعمال شد", self.bot.sent[-1][1])
 
     def test_200_font_outputs_are_unique(self):
         variants=font_variants("Masih Hackring")
