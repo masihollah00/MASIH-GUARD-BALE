@@ -87,6 +87,22 @@ def _send(bot, chat_id, text, rows=None):
     return bot.send_message(chat_id, text, **kwargs)
 
 
+def _publish(bot, room):
+    kwargs = {"parse_mode": "HTML", "reply_markup": {"inline_keyboard": _keyboard(room)}}
+    message_id = room["data"].get("message_id")
+    if message_id:
+        try:
+            bot.edit_message_text(room["chat_id"], message_id, _room_text(room), **kwargs)
+            _save(room)
+            return
+        except Exception:
+            log.info("BANG lobby edit unavailable; sending replacement message", exc_info=True)
+    sent = _send(bot, room["chat_id"], _room_text(room), _keyboard(room))
+    if isinstance(sent, dict) and sent.get("message_id") is not None:
+        room["data"]["message_id"] = str(sent["message_id"])
+        _save(room)
+
+
 def _answer(bot, callback, text):
     try:
         bot.answer_callback(callback.get("id") or callback.get("callback_query_id"), text)
@@ -198,7 +214,7 @@ def create_room(bot, message):
                                   "shield": 0, "energy": 3, "wins": 0}],
                      "turn": 0, "round": 1, "last_target": "", "history": []}}
     _save(room)
-    _send(bot, chat_id, _room_text(room), _keyboard(room))
+    _publish(bot, room)
     return True
 
 
@@ -288,7 +304,7 @@ def handle_callback(bot, callback):
     d = room["data"]
     player = next((p for p in d["players"] if str(p["id"]) == uid), None)
     if action == "refresh":
-        _send(bot, room["chat_id"], _room_text(room), _keyboard(room))
+        _publish(bot, room)
         _answer(bot, callback, "وضعیت به‌روز شد")
         return True
     if action == "join":
@@ -382,7 +398,7 @@ def handle_callback(bot, callback):
         _answer(bot, callback, "عملیات ناشناخته")
         return True
     _save(room)
-    _send(bot, room["chat_id"], _room_text(room), _keyboard(room))
+    _publish(bot, room)
     if room["state"] == "finished":
         _send(bot, room["chat_id"], "🏆 مسابقه تمام شد؛ نتیجه در پروفایل بازیکنان ثبت شد.")
     _answer(bot, callback, "حرکت ثبت شد")
