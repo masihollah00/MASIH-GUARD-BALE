@@ -1,0 +1,363 @@
+"""BANG strategy arena for MASIH GUARD.
+
+A fictional, turn-based energy game. All actions are abstract game mechanics;
+there are no real-world weapon instructions or real-money stakes.
+"""
+import html
+import json
+import logging
+import random
+import sqlite3
+import time
+import uuid
+from config import DB_PATH
+
+log = logging.getLogger("masih-bang")
+MIN_PLAYERS = 2
+MAX_PLAYERS = 6
+MAX_ENERGY = 5
+MAX_SHIELD = 60
+TURN_ACTIONS = ("pulse", "shield", "charge")
+
+
+def _db():
+    con = sqlite3.connect(str(DB_PATH), timeout=30)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA journal_mode=WAL")
+    return con
+
+
+def init_bang_db():
+    with _db() as con:
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_rooms(
+            room_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, host_id TEXT NOT NULL,
+            state TEXT NOT NULL, data_json TEXT NOT NULL,
+            created_at REAL NOT NULL, updated_at REAL NOT NULL)""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_bang_chat_state ON mg_bang_rooms(chat_id,state)")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_profiles(
+            user_id TEXT PRIMARY KEY, display_name TEXT NOT NULL,
+            played INTEGER NOT NULL DEFAULT 0, wins INTEGER NOT NULL DEFAULT 0,
+            losses INTEGER NOT NULL DEFAULT 0, xp INTEGER NOT NULL DEFAULT 0,
+            updated_at REAL NOT NULL)""")
+
+
+def _save(room):
+    now = time.time()
+    with _db() as con:
+        con.execute("""INSERT INTO mg_bang_rooms
+            (room_id,chat_id,host_id,state,data_json,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?)
+            ON CONFLICT(room_id) DO UPDATE SET state=excluded.state,
+            data_json=excluded.data_json,updated_at=excluded.updated_at""",
+            (room["room_id"], str(room["chat_id"]), str(room["host_id"]),
+             room["state"], json.dumps(room["data"], ensure_ascii=False),
+             room.get("created_at", now), now))
+
+
+def _get(room_id):
+    with _db() as con:
+        row = con.execute("SELECT * FROM mg_bang_rooms WHERE room_id=?", (room_id,)).fetchone()
+    if not row:
+        return None
+    room = dict(row)
+    room["data"] = json.loads(room.pop("data_json"))
+    return room
+
+
+def _active(chat_id):
+    with _db() as con:
+        row = con.execute("""SELECT * FROM mg_bang_rooms WHERE chat_id=?
+            AND state IN ('lobby','active') ORDER BY updated_at DESC LIMIT 1""",
+            (str(chat_id),)).fetchone()
+    if not row:
+        return None
+    room = dict(row)
+    room["data"] = json.loads(room.pop("data_json"))
+    return room
+
+
+def _btn(label, payload):
+    return {"text": label, "callback_data": payload}
+
+
+def _send(bot, chat_id, text, rows=None):
+    kwargs = {"parse_mode": "HTML"}
+    if rows is not None:
+        kwargs["reply_markup"] = {"inline_keyboard": rows}
+    return bot.send_message(chat_id, text, **kwargs)
+
+
+def _answer(bot, callback, text):
+    try:
+        bot.answer_callback(callback.get("id") or callback.get("callback_query_id"), text)
+    except Exception:
+        log.debug("BANG callback acknowledgement failed", exc_info=True)
+
+
+def _profile(user_id, name, played=0, wins=0, losses=0, xp=0):
+    with _db() as con:
+        con.execute("""INSERT INTO mg_bang_profiles(user_id,display_name,played,wins,losses,xp,updated_at)
+            VALUES(?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET
+            display_name=excluded.display_name,played=played+excluded.played,
+            wins=wins+excluded.wins,losses=losses+excluded.losses,
+            xp=xp+excluded.xp,updated_at=excluded.updated_at""",
+            (str(user_id), str(name)[:48], played, wins, losses, xp, time.time()))
+
+
+def _finish(room, winner_id=None):
+    room["state"] = "finished"
+    room["data"]["winner_id"] = str(winner_id) if winner_id is not None else ""
+    for p in room["data"]["players"]:
+        won = str(p["id"]) == str(winner_id)
+        _profile(p["id"], p["name"], played=1, wins=int(won),
+                 losses=int(not won), xp=100 if won else 25)
+    _save(room)
+
+
+def _living(room):
+    return [p for p in room["data"]["players"] if p["hp"] > 0]
+
+
+def _turn_player(room):
+    players = _living(room)
+    if not players:
+        return None
+    idx = int(room["data"].get("turn", 0)) % len(players)
+    return players[idx]
+
+
+def _room_text(room):
+    d = room["data"]
+    players = d["players"]
+    lines = ["💠 <b>MASIH BANG | میدان انرژی</b>",
+             "━━━━━━━━━━━━━━━━━━━━",
+             "🎮 وضعیت: " + ("اتاق انتظار" if room["state"] == "lobby" else "مسابقه فعال" if room["state"] == "active" else "پایان‌یافته"),
+             f"👥 بازیکنان: <b>{len(players)}/{MAX_PLAYERS}</b>"]
+    for i, p in enumerate(players, 1):
+        status = "حذف‌شده" if p["hp"] <= 0 else f"سلامت {p['hp']} | سپر {p['shield']} | انرژی {p['energy']}"
+        lines.append(f"{i}. {html.escape(p['name'])} — {status}")
+    if room["state"] == "active":
+        current = _turn_player(room)
+        if current:
+            lines += ["━━━━━━━━━━━━━━━━━━━━",
+                      f"⚡ نوبت: <b>{html.escape(current['name'])}</b>",
+                      f"🔁 دور: <b>{d.get('round', 1)}</b>",
+                      "حرکت‌ها فقط با دکمه‌های همین اتاق انجام می‌شوند."]
+    elif room["state"] == "finished":
+        winner = d.get("winner_id")
+        name = next((p["name"] for p in players if str(p["id"]) == str(winner)), "")
+        lines += ["━━━━━━━━━━━━━━━━━━━━", f"🏆 برنده: <b>{html.escape(name) if name else 'بدون برنده'}</b>"]
+    else:
+        lines += ["━━━━━━━━━━━━━━━━━━━━", "برای پیوستن، دکمه ورود را بزنید. میزبان پس از حضور حداقل دو نفر بازی را آغاز می‌کند."]
+    lines += ["", "<i>تمام تجهیزات و امتیازها مجازی‌اند؛ هیچ پول یا جایزه مالی در بازی وجود ندارد.</i>"]
+    return "\n".join(lines)
+
+
+def _keyboard(room):
+    rid = room["room_id"]
+    d = room["data"]
+    if room["state"] == "lobby":
+        rows = [[_btn("➕ ورود به مسابقه", f"bang:join:{rid}"),
+                 _btn("🚪 خروج", f"bang:leave:{rid}")],
+                [_btn("▶️ شروع مسابقه", f"bang:start:{rid}"),
+                 _btn("🔄 تازه‌سازی", f"bang:refresh:{rid}")]]
+        return rows
+    if room["state"] == "active":
+        current = _turn_player(room)
+        if not current:
+            return []
+        rows = [[_btn("⚡ پالس انرژی", f"bang:act:{rid}:pulse"),
+                 _btn("🛡️ سپر انرژی", f"bang:act:{rid}:shield"),
+                 _btn("🔋 شارژ", f"bang:act:{rid}:charge")]]
+        targets = [p for p in _living(room) if str(p["id"]) != str(current["id"])]
+        for p in targets:
+            rows.append([_btn("🎯 هدف: " + p["name"][:20], f"bang:target:{rid}:{p['id']}")])
+        return rows
+    return [[_btn("🏆 آمار بازیکنان", "bang:leaderboard")]]
+
+
+def create_room(bot, message):
+    chat = message.get("chat") or {}
+    sender = message.get("from") or {}
+    chat_id = chat.get("id")
+    uid = str(sender.get("id", ""))
+    if chat.get("type") not in ("group", "supergroup"):
+        _send(bot, chat_id, "💠 بازی BANG را از داخل گروه ایجاد کن.")
+        return True
+    existing = _active(chat_id)
+    if existing:
+        _send(bot, chat_id, "⚠️ در این گروه یک اتاق BANG فعال است. ابتدا همان مسابقه را تمام کنید.")
+        return True
+    from moderation_service import ensure_group_trial
+    if not ensure_group_trial(bot, message):
+        return True
+    name = sender.get("first_name") or sender.get("username") or "بازیکن"
+    rid = uuid.uuid4().hex[:8]
+    room = {"room_id": rid, "chat_id": str(chat_id), "host_id": uid,
+            "state": "lobby", "created_at": time.time(),
+            "data": {"players": [{"id": uid, "name": name[:48], "hp": 100,
+                                  "shield": 0, "energy": 3, "wins": 0}],
+                     "turn": 0, "round": 1, "last_target": "", "history": []}}
+    _save(room)
+    _send(bot, chat_id, _room_text(room), _keyboard(room))
+    return True
+
+
+def handle_message(bot, message):
+    chat = message.get("chat") or {}
+    text = (message.get("text") or "").strip().casefold()
+    if chat.get("type") not in ("group", "supergroup"):
+        return False
+    if text in {"بنگ", "شروع بنگ", "bang", "/bang"} or text.startswith("/bang@"):
+        return create_room(bot, message)
+    if text in {"آمار بنگ", "پروفایل بنگ"}:
+        uid = str((message.get("from") or {}).get("id", ""))
+        with _db() as con:
+            row = con.execute("SELECT * FROM mg_bang_profiles WHERE user_id=?", (uid,)).fetchone()
+        if not row:
+            _send(bot, chat.get("id"), "هنوز آماری ثبت نشده؛ یک مسابقه BANG بازی کن.")
+        else:
+            p = dict(row)
+            level = int(p["xp"]) // 250 + 1
+            _send(bot, chat.get("id"), f"💠 <b>پروفایل BANG</b>\n👤 {html.escape(p['display_name'])}\n🏅 سطح: <b>{level}</b>\n🎮 مسابقه: {p['played']}\n🏆 برد: {p['wins']}\n📈 تجربه: {p['xp']}")
+        return True
+    return False
+
+
+def _advance_turn(room):
+    living = _living(room)
+    if len(living) <= 1:
+        _finish(room, living[0]["id"] if living else None)
+        return
+    room["data"]["turn"] = (room["data"].get("turn", 0) + 1) % len(living)
+    if room["data"]["turn"] == 0:
+        room["data"]["round"] = int(room["data"].get("round", 1)) + 1
+
+
+def handle_callback(bot, callback):
+    data = str(callback.get("data") or "")
+    parts = data.split(":")
+    if not parts or parts[0] != "bang":
+        return False
+    uid = str((callback.get("from") or {}).get("id", ""))
+    if len(parts) < 2:
+        _answer(bot, callback, "درخواست نامعتبر")
+        return True
+    action = parts[1]
+    if action == "leaderboard":
+        with _db() as con:
+            rows = con.execute("SELECT display_name,wins,played,xp FROM mg_bang_profiles ORDER BY wins DESC,xp DESC LIMIT 10").fetchall()
+        body = ["🏆 <b>رتبه‌بندی BANG</b>"]
+        body += [f"{i}. {html.escape(r['display_name'])} — {r['wins']} برد / {r['played']} مسابقه" for i, r in enumerate(rows, 1)]
+        _send(bot, (callback.get("message") or {}).get("chat", {}).get("id"), "\n".join(body))
+        _answer(bot, callback, "رتبه‌بندی آماده شد")
+        return True
+    if len(parts) < 3:
+        _answer(bot, callback, "شناسه اتاق نامعتبر")
+        return True
+    room = _get(parts[2])
+    if not room:
+        _answer(bot, callback, "این اتاق دیگر وجود ندارد")
+        return True
+    d = room["data"]
+    player = next((p for p in d["players"] if str(p["id"]) == uid), None)
+    if action == "refresh":
+        _send(bot, room["chat_id"], _room_text(room), _keyboard(room))
+        _answer(bot, callback, "وضعیت به‌روز شد")
+        return True
+    if action == "join":
+        if room["state"] != "lobby":
+            _answer(bot, callback, "ثبت‌نام این مسابقه بسته شده")
+            return True
+        if player:
+            _answer(bot, callback, "قبلاً وارد اتاق شده‌ای")
+            return True
+        if len(d["players"]) >= MAX_PLAYERS:
+            _answer(bot, callback, "ظرفیت اتاق تکمیل است")
+            return True
+        msg = callback.get("from") or {}
+        name = msg.get("first_name") or msg.get("username") or "بازیکن"
+        d["players"].append({"id": uid, "name": name[:48], "hp": 100, "shield": 0, "energy": 3, "wins": 0})
+    elif action == "leave":
+        if room["state"] != "lobby" or not player:
+            _answer(bot, callback, "خروج از این اتاق ممکن نیست")
+            return True
+        if uid == str(room["host_id"]):
+            room["state"] = "cancelled"
+            _save(room)
+            _send(bot, room["chat_id"], "اتاق BANG توسط میزبان لغو شد.")
+            _answer(bot, callback, "اتاق لغو شد")
+            return True
+        d["players"] = [p for p in d["players"] if str(p["id"]) != uid]
+    elif action == "start":
+        if uid != str(room["host_id"]):
+            _answer(bot, callback, "فقط میزبان می‌تواند مسابقه را آغاز کند")
+            return True
+        if room["state"] != "lobby" or len(d["players"]) < MIN_PLAYERS:
+            _answer(bot, callback, "برای شروع حداقل دو بازیکن لازم است")
+            return True
+        random.shuffle(d["players"])
+        d["turn"] = 0
+        d["round"] = 1
+        room["state"] = "active"
+    elif action == "act":
+        if room["state"] != "active" or not player:
+            _answer(bot, callback, "این حرکت در دسترس نیست")
+            return True
+        current = _turn_player(room)
+        if not current or str(current["id"]) != uid:
+            _answer(bot, callback, "هنوز نوبت تو نیست")
+            return True
+        move = parts[3] if len(parts) > 3 else ""
+        if move == "shield":
+            if player["energy"] < 1 or player["shield"] >= MAX_SHIELD:
+                _answer(bot, callback, "انرژی یا ظرفیت سپر کافی نیست")
+                return True
+            player["energy"] -= 1
+            player["shield"] = min(MAX_SHIELD, player["shield"] + 30)
+            d["history"].append(f"{player['name']} سپر انرژی را تقویت کرد")
+        elif move == "charge":
+            if player["energy"] >= MAX_ENERGY:
+                _answer(bot, callback, "انرژی کامل است")
+                return True
+            player["energy"] = min(MAX_ENERGY, player["energy"] + 2)
+            d["history"].append(f"{player['name']} انرژی را بازیابی کرد")
+        elif move == "pulse":
+            _answer(bot, callback, "ابتدا هدف را از دکمه‌های هدف انتخاب کن")
+            return True
+        else:
+            _answer(bot, callback, "حرکت ناشناخته")
+            return True
+        _advance_turn(room)
+    elif action == "target":
+        if room["state"] != "active" or not player:
+            _answer(bot, callback, "مسابقه فعال نیست")
+            return True
+        current = _turn_player(room)
+        if not current or str(current["id"]) != uid:
+            _answer(bot, callback, "هنوز نوبت تو نیست")
+            return True
+        target_id = parts[3] if len(parts) > 3 else ""
+        target = next((p for p in _living(room) if str(p["id"]) == target_id and str(p["id"]) != uid), None)
+        if not target:
+            _answer(bot, callback, "هدف معتبر نیست")
+            return True
+        if player["energy"] < 2:
+            _answer(bot, callback, "برای پالس انرژی به دو واحد انرژی نیاز داری")
+            return True
+        player["energy"] -= 2
+        absorbed = min(target["shield"], 25)
+        target["shield"] -= absorbed
+        damage = 25 - absorbed
+        target["hp"] = max(0, target["hp"] - damage)
+        d["history"].append(f"{player['name']} پالس انرژی را به {target['name']} فرستاد")
+        _advance_turn(room)
+    else:
+        _answer(bot, callback, "عملیات ناشناخته")
+        return True
+    _save(room)
+    _send(bot, room["chat_id"], _room_text(room), _keyboard(room))
+    if room["state"] == "finished":
+        _send(bot, room["chat_id"], "🏆 مسابقه تمام شد؛ نتیجه در پروفایل بازیکنان ثبت شد.")
+    _answer(bot, callback, "حرکت ثبت شد")
+    return True
