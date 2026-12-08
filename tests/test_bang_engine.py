@@ -63,13 +63,14 @@ class BangEngineTests(unittest.TestCase):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", uid))
         self.assertEqual(len(bang_engine._get(rid)["data"]["players"]), bang_engine.MAX_PLAYERS)
 
-    def test_only_host_can_start_and_two_players_required(self):
+    def test_only_host_can_start_and_three_players_required(self):
         bang_engine.create_room(self.bot, self.msg)
         room = bang_engine._active(-123)
         rid = room["room_id"]
         bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
         self.assertEqual(bang_engine._get(rid)["state"], "lobby")
         bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 12, "بازیکن سوم"))
         with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
         self.assertEqual(bang_engine._get(rid)["state"], "active")
@@ -79,6 +80,7 @@ class BangEngineTests(unittest.TestCase):
         room = bang_engine._active(-123)
         rid = room["room_id"]
         bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 12, "بازیکن سوم"))
         with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
         bang_engine.handle_callback(self.bot, self.callback(f"bang:act:{rid}:shield", 10))
@@ -94,6 +96,7 @@ class BangEngineTests(unittest.TestCase):
         room = bang_engine._active(-123)
         rid = room["room_id"]
         bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 12, "بازیکن سوم"))
         with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
         saved = bang_engine._get(rid)
@@ -114,6 +117,7 @@ class BangEngineTests(unittest.TestCase):
         room = bang_engine._active(-123)
         rid = room["room_id"]
         bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 12, "بازیکن سوم"))
         with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
         bang_engine.handle_callback(self.bot, self.callback(f"bang:act:{rid}:shield", 11))
@@ -231,6 +235,7 @@ class BangEngineTests(unittest.TestCase):
         room = bang_engine._active(-123)
         rid = room["room_id"]
         bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 12, "بازیکن سوم"))
         with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
         room = bang_engine._get(rid)
@@ -251,6 +256,7 @@ class BangEngineTests(unittest.TestCase):
         room = bang_engine._active(-123)
         rid = room["room_id"]
         bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 11))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 12, "بازیکن سوم"))
         with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:start:{rid}", 10))
         room = bang_engine._get(rid)
@@ -332,6 +338,7 @@ class BangEngineTests(unittest.TestCase):
         tid = tournament["tournament_id"]
         for uid in (11, 12, 13, 14):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:join:{tid}", uid, f"بازیکن{uid}"))
+        bang_engine.handle_callback(self.bot, self.callback(f"bang:join:{rid}", 12, "بازیکن سوم"))
         with patch.object(bang_engine.random, "shuffle", side_effect=lambda values: None):
             bang_engine.handle_callback(self.bot, self.callback(f"bang:tourney:start:{tid}", 10))
             for _ in range(10):
@@ -419,6 +426,35 @@ class BangEngineTests(unittest.TestCase):
         bang_engine._tournament_save(tournament)
         self.assertTrue(bang_engine.handle_message(self.bot, dict(self.msg, text="تاریخچه تورنمنت بنگ")))
         self.assertIn("قهرمان", self.bot.sent[-1][1])
+
+    def test_owner_can_transfer_bang_xp_with_reason_and_audit(self):
+        bang_engine._profile("21", "مبدا", xp=100)
+        bang_engine._profile("22", "مقصد", xp=5)
+        with patch.object(bang_engine, "OWNER_USERNAME", "masih_hack"):
+            message = {"chat": {"id": -123, "type": "supergroup"},
+                       "from": {"id": 999, "username": "masih_Hack"},
+                       "text": "انتقال بنگ 21 22 30 دلیل اصلاح امتیاز مسابقه"}
+            self.assertTrue(bang_engine.handle_message(self.bot, message))
+        with bang_engine._db() as con:
+            source = con.execute("SELECT xp FROM mg_bang_profiles WHERE user_id='21'").fetchone()["xp"]
+            target = con.execute("SELECT xp FROM mg_bang_profiles WHERE user_id='22'").fetchone()["xp"]
+            event = con.execute("SELECT event_type,payload_json FROM mg_bang_events").fetchone()
+        self.assertEqual((source, target), (70, 35))
+        self.assertEqual(event["event_type"], "xp_transfer")
+        self.assertIn("اصلاح امتیاز مسابقه", event["payload_json"])
+
+    def test_non_owner_cannot_transfer_bang_xp(self):
+        bang_engine._profile("21", "مبدا", xp=100)
+        bang_engine._profile("22", "مقصد", xp=5)
+        with patch.object(bang_engine, "OWNER_USERNAME", "masih_hack"):
+            message = {"chat": {"id": -123, "type": "supergroup"},
+                       "from": {"id": 998, "username": "someone_else"},
+                       "text": "انتقال بنگ 21 22 30 دلیل اصلاح امتیاز"}
+            self.assertTrue(bang_engine.handle_message(self.bot, message))
+        with bang_engine._db() as con:
+            source = con.execute("SELECT xp FROM mg_bang_profiles WHERE user_id='21'").fetchone()["xp"]
+            target = con.execute("SELECT xp FROM mg_bang_profiles WHERE user_id='22'").fetchone()["xp"]
+        self.assertEqual((source, target), (100, 5))
 
 
 if __name__ == "__main__":
