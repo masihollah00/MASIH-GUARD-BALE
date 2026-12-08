@@ -114,5 +114,19 @@ class BangEngineTests(unittest.TestCase):
         self.assertEqual(saved["data"]["players"][1]["energy"], 3)
 
 
+    def test_bang_guide_and_leaderboard_commands(self):
+        guide = dict(self.msg, text="راهنمای بنگ")
+        self.assertTrue(bang_engine.handle_message(self.bot, guide))
+        self.assertIn("راهنمای BANG", self.bot.sent[-1][1])
+        ranks = dict(self.msg, text="رتبه بنگ")
+        self.assertTrue(bang_engine.handle_message(self.bot, ranks))
+        self.assertIn("رتبه‌بندی BANG", self.bot.sent[-1][1])
+
+    def test_bang_status_command_handles_missing_room(self):
+        status = dict(self.msg, text="وضعیت بنگ")
+        self.assertTrue(bang_engine.handle_message(self.bot, status))
+        self.assertIn("اتاق BANG فعالی وجود ندارد", self.bot.sent[-1][1])
+
+
 if __name__ == "__main__":
     unittest.main()
