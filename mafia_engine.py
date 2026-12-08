@@ -233,6 +233,7 @@ def _lobby_update(bot, room, message_id=None):
     rows = []
     if len(room["players"]) < room["capacity"]:
         rows.append([_button("🎭 شرکت در بازی", f"mf:join:{room['room_id']}")])
+    rows.append([_button("🚪 خروج از اتاق", f"mf:leave:{room['room_id']}")])
     rows.append([_button("🔄 تازه‌سازی", f"mf:refresh:{room['room_id']}")])
     message_id = room.get("message_id")
     if message_id:
@@ -590,19 +591,23 @@ def handle_callback(bot, callback):
             return True
         create_lobby(bot, chat.get("id"), uid, actor.get("first_name", ""))
         return True
-    if action in ("size", "join", "refresh", "cancel", "start"):
+    if action in ("size", "join", "refresh", "cancel", "start", "leave"):
         room = _get(parts[2]) if len(parts) > 2 else None
         if not room:
             return True
         if action == "size":
             if str(room["creator_id"]) != uid or room["state"] != "choosing":
                 return True
-            room["capacity"] = int(parts[3])
+            try:
+                capacity = int(parts[3])
+            except (IndexError, TypeError, ValueError):
+                return True
+            if capacity not in (6, 8, 10):
+                return True
+            room["capacity"] = capacity
             callback_message = callback.get("message") or {}
             if callback_message.get("message_id") is not None:
                 room["message_id"] = str(callback_message["message_id"])
-            if room["capacity"] not in (6, 8, 10):
-                return True
             room["state"] = "lobby"
             _save(room)
             _lobby_update(bot, room)
@@ -628,7 +633,23 @@ def handle_callback(bot, callback):
                        "✅ <b>ظرفیت تکمیل شد!</b> همه بازیکنان ثبت‌نام کردند؛ گردانندهٔ خودکار بازی را آغاز می‌کند.")
                 _start_game(bot, room)
         elif action == "refresh":
+            if room["state"] == "lobby":
+                _lobby_update(bot, room)
+        elif action == "leave":
+            if room["state"] != "lobby":
+                return True
+            player = _player(room, uid)
+            if not player:
+                return True
+            if uid == str(room["creator_id"]):
+                room["state"] = "cancelled"
+                _save(room)
+                _send(bot, room["chat_id"], "🚪 سازنده از اتاق خارج شد؛ اتاق مافیا لغو شد.")
+                return True
+            room["players"] = [p for p in room["players"] if str(p["id"]) != uid]
+            _save(room)
             _lobby_update(bot, room)
+            _send(bot, uid, "از اتاق مافیا خارج شدی.")
         elif action == "cancel":
             if uid != str(room["creator_id"]):
                 return True
