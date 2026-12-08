@@ -338,3 +338,15 @@ if __name__=="__main__":
             self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
 
 
+    def test_slowmode_blocks_early_messages_and_exempts_admins(self):
+        moderation_service._SLOWMODE.clear()
+        settings = {"moderation_slowmode_seconds": 10}
+        with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value=settings), patch("vip_security_service.custom_violation", return_value=None), patch.object(moderation_service, "_remove_message", return_value=True), patch.object(moderation_service.time, "monotonic", side_effect=[100.0, 104.0]):
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(42, 1, "پیام اول")))
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, self.msg(42, 2, "پیام دوم")))
+        self.assertEqual(self.bot.deleted[-1], (-800, 2))
+        moderation_service._SLOWMODE.clear()
+        with patch.object(moderation_service, "_admin", return_value=True), patch("database.get_group_settings", return_value=settings), patch("vip_security_service.custom_violation", return_value=None):
+            self.assertFalse(moderation_service.moderate_group_content(self.bot, self.msg(42, 3, "پیام مدیر")))
+
+
