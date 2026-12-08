@@ -64,6 +64,11 @@ def init_bang_db():
             user_id TEXT PRIMARY KEY, clan_id INTEGER NOT NULL,
             joined_at REAL NOT NULL,
             FOREIGN KEY(clan_id) REFERENCES mg_bang_clans(clan_id) ON DELETE CASCADE)""")
+        con.execute("""CREATE TABLE IF NOT EXISTS mg_bang_tournaments(
+            tournament_id TEXT PRIMARY KEY, chat_id TEXT NOT NULL, host_id TEXT NOT NULL,
+            status TEXT NOT NULL, data_json TEXT NOT NULL,
+            created_at REAL NOT NULL, updated_at REAL NOT NULL)""")
+        con.execute("CREATE INDEX IF NOT EXISTS idx_bang_tournaments_chat ON mg_bang_tournaments(chat_id,status)")
 
 
 def _save(room):
@@ -193,6 +198,10 @@ def _finish(room, winner_id=None):
         )
     except Exception:
         log.exception("Could not sync BANG result to cross-game hub")
+    try:
+        _tournament_match_finished(room, winner)
+    except Exception:
+        log.exception("Could not advance BANG tournament after match")
     return True
 
 
@@ -554,6 +563,217 @@ def _leaderboard_text():
     return "\n".join(lines)
 
 
+
+
+# ----------------------- Competitive tournament system -----------------------
+
+def _tournament_get(tournament_id):
+    with _db() as con:
+        row = con.execute("SELECT * FROM mg_bang_tournaments WHERE tournament_id=?",
+                          (str(tournament_id),)).fetchone()
+    if not row:
+        return None
+    item = dict(row)
+    item["data"] = json.loads(item.pop("data_json"))
+    return item
+
+
+def _tournament_save(tournament):
+    now = time.time()
+    with _db() as con:
+        con.execute("""INSERT INTO mg_bang_tournaments
+            (tournament_id,chat_id,host_id,status,data_json,created_at,updated_at)
+            VALUES(?,?,?,?,?,?,?) ON CONFLICT(tournament_id) DO UPDATE SET
+            status=excluded.status,data_json=excluded.data_json,updated_at=excluded.updated_at""",
+            (tournament["tournament_id"], str(tournament["chat_id"]), str(tournament["host_id"]),
+             tournament["status"], json.dumps(tournament["data"], ensure_ascii=False),
+             tournament.get("created_at", now), now))
+
+
+def _tournament_active(chat_id):
+    with _db() as con:
+        row = con.execute("""SELECT tournament_id FROM mg_bang_tournaments
+            WHERE chat_id=? AND status IN ('registration','running')
+            ORDER BY created_at DESC LIMIT 1""", (str(chat_id),)).fetchone()
+    return _tournament_get(row["tournament_id"]) if row else None
+
+
+def _tournament_text(tournament):
+    data = tournament["data"]
+    players = data.get("players", [])
+    status = {"registration": "ثبت‌نام باز", "running": "در حال برگزاری",
+              "finished": "پایان‌یافته", "cancelled": "لغوشده"}.get(tournament["status"], tournament["status"])
+    lines = ["🏆 <b>MASIH BANG | تورنمنت حذفی</b>",
+             "━━━━━━━━━━━━━━━━━━━━",
+             f"شناسه: <code>{html.escape(tournament['tournament_id'])}</code>",
+             f"وضعیت: <b>{status}</b>",
+             f"شرکت‌کنندگان: {len(players)}/۱۶"]
+    for i, player in enumerate(players, 1):
+        lines.append(f"{i}. {html.escape(str(player.get('name', 'بازیکن')))}")
+    if tournament["status"] == "running":
+        rounds = data.get("rounds", [])
+        if rounds:
+            lines += ["", f"مرحله جاری: {len(rounds)}"]
+            for match in rounds[-1]:
+                a = match.get("p1") or "استراحت"
+                b = match.get("p2") or "استراحت"
+                winner = match.get("winner")
+                lines.append(f"• {html.escape(str(a.get('name','؟') if isinstance(a,dict) else a))} × "
+                             f"{html.escape(str(b.get('name','؟') if isinstance(b,dict) else b))}"
+                             + (f" — برنده: {html.escape(str(winner.get('name','؟')))}" if isinstance(winner, dict) else ""))
+    if tournament["status"] == "finished":
+        champion = data.get("champion") or {}
+        lines += ["", f"🥇 قهرمان: <b>{html.escape(str(champion.get('name', 'نامشخص')))}</b>"]
+    lines.append("امتیازها فقط مجازی‌اند و هیچ شرط مالی یا جایزه نقدی وجود ندارد.")
+    return "\\n".join(lines)
+
+
+def _tournament_keyboard(tournament):
+    tid = tournament["tournament_id"]
+    if tournament["status"] == "registration":
+        return [[_btn("➕ ثبت‌نام در تورنمنت", f"bang:tourney:join:{tid}")],
+                [_btn("▶️ بستن ثبت‌نام و شروع", f"bang:tourney:start:{tid}"),
+                 _btn("🔄 تازه‌سازی", f"bang:tourney:refresh:{tid}")]]
+    return [[_btn("📊 مشاهده جدول تورنمنت", f"bang:tourney:refresh:{tid}")]]
+
+    
+def create_tournament(bot, message):
+    chat = message.get("chat") or {}
+    sender = message.get("from") or {}
+    chat_id = chat.get("id")
+    if chat.get("type") not in ("group", "supergroup"):
+        _send(bot, chat_id, "🏆 تورنمنت BANG را از داخل گروه ایجاد کن.")
+        return True
+    existing = _tournament_active(chat_id)
+    if existing:
+        _send(bot, chat_id, _tournament_text(existing), _tournament_keyboard(existing))
+        return True
+    from moderation_service import ensure_group_trial
+    if not ensure_group_trial(bot, message):
+        return True
+    uid = str(sender.get("id", ""))
+    name = sender.get("first_name") or sender.get("username") or "بازیکن"
+    tid = uuid.uuid4().hex[:8]
+    tournament = {"tournament_id": tid, "chat_id": str(chat_id), "host_id": uid,
+                  "status": "registration", "created_at": time.time(),
+                  "data": {"players": [{"id": uid, "name": str(name)[:48]}], "rounds": []}}
+    _tournament_save(tournament)
+    _send(bot, chat_id, _tournament_text(tournament), _tournament_keyboard(tournament))
+    return True
+
+
+def _start_tournament_match(bot, tournament, match):
+    if _active(tournament["chat_id"]):
+        return False
+    p1, p2 = match.get("p1"), match.get("p2")
+    if not p1 or not p2:
+        return False
+    rid = uuid.uuid4().hex[:8]
+    players = [{"id": str(p["id"]), "name": str(p.get("name", "بازیکن"))[:48],
+                "hp": 100, "shield": 0, "energy": 3, "wins": 0} for p in (p1, p2)]
+    room = {"room_id": rid, "chat_id": str(tournament["chat_id"]),
+            "host_id": str(tournament["host_id"]), "state": "active",
+            "created_at": time.time(),
+            "data": {"players": players, "turn": 0, "round": 1, "last_target": "",
+                     "history": [], "tournament_id": tournament["tournament_id"],
+                     "tournament_round": len(tournament["data"]["rounds"]),
+                     "tournament_match": match["match_no"]}}
+    random.shuffle(room["data"]["players"])
+    _save(room)
+    match["room_id"] = rid
+    match["status"] = "active"
+    _tournament_save(tournament)
+    _publish(bot, room)
+    _send(bot, tournament["chat_id"],
+          f"⚔️ مسابقه مرحله {room['data']['tournament_round']} تورنمنت آغاز شد: "
+          f"<b>{html.escape(p1['name'])}</b> در برابر <b>{html.escape(p2['name'])}</b>")
+    return True
+
+
+def _advance_tournament(bot, tournament):
+    if tournament["status"] != "running":
+        return
+    while True:
+        rounds = tournament["data"].setdefault("rounds", [])
+        if not rounds:
+            return
+        current = rounds[-1]
+        pending = next((m for m in current if m["status"] == "pending"), None)
+        if pending:
+            if _active(tournament["chat_id"]):
+                _tournament_save(tournament)
+                return
+            _start_tournament_match(bot, tournament, pending)
+            return
+        if any(m["status"] == "active" for m in current):
+            _tournament_save(tournament)
+            return
+        winners = [m.get("winner") for m in current if m.get("winner")]
+        if len(winners) == 1:
+            tournament["status"] = "finished"
+            tournament["data"]["champion"] = winners[0]
+            _tournament_save(tournament)
+            _send(bot, tournament["chat_id"],
+                  f"🏆 تورنمنت BANG به پایان رسید! قهرمان: <b>{html.escape(winners[0]['name'])}</b>")
+            return
+        if not winners:
+            tournament["status"] = "cancelled"
+            _tournament_save(tournament)
+            _send(bot, tournament["chat_id"], "⚠️ تورنمنت به دلیل نبود نتیجه معتبر متوقف شد.")
+            return
+        next_round = []
+        for index in range(0, len(winners), 2):
+            p1 = winners[index]
+            p2 = winners[index + 1] if index + 1 < len(winners) else None
+            match = {"match_no": len(next_round) + 1, "p1": p1, "p2": p2,
+                     "winner": p1 if p2 is None else None,
+                     "status": "complete" if p2 is None else "pending", "room_id": None}
+            next_round.append(match)
+        rounds.append(next_round)
+        _tournament_save(tournament)
+
+
+def _tournament_match_finished(room, winner_id):
+    tournament_id = room.get("data", {}).get("tournament_id")
+    if not tournament_id:
+        return
+    tournament = _tournament_get(tournament_id)
+    if not tournament or tournament["status"] != "running":
+        return
+    round_index = int(room["data"].get("tournament_round", 0)) - 1
+    match_no = int(room["data"].get("tournament_match", 0))
+    rounds = tournament["data"].get("rounds", [])
+    if round_index < 0 or round_index >= len(rounds):
+        return
+    match = next((m for m in rounds[round_index] if int(m.get("match_no", 0)) == match_no), None)
+    if not match or match["status"] == "complete":
+        return
+    winner = next((p for p in (match.get("p1"), match.get("p2"))
+                   if p and str(p.get("id")) == str(winner_id)), None)
+    if not winner:
+        tournament["status"] = "cancelled"
+        _tournament_save(tournament)
+        _send(bot=None, chat_id=None, text="") if False else None
+        return
+    match["winner"] = winner
+    match["status"] = "complete"
+    _tournament_save(tournament)
+    # A match has ended; the next one is launched by the tick handler or
+    # immediately when this chat has no other active BANG room.
+    tournament["_needs_advance"] = True
+
+
+def tournament_tick(bot):
+    with _db() as con:
+        rows = con.execute("""SELECT tournament_id FROM mg_bang_tournaments
+            WHERE status='running' ORDER BY created_at ASC""").fetchall()
+    for row in rows:
+        tournament = _tournament_get(row["tournament_id"])
+        if tournament:
+            tournament.pop("_needs_advance", None)
+            _advance_tournament(bot, tournament)
+
+
 def handle_message(bot, message):
     chat = message.get("chat") or {}
     text = (message.get("text") or "").strip().casefold()
@@ -561,6 +781,15 @@ def handle_message(bot, message):
         return False
     if text in {"بنگ", "شروع بنگ", "bang", "/bang"} or text.startswith("/bang@"):
         return create_room(bot, message)
+    if text in {"تورنمنت بنگ", "ساخت تورنمنت بنگ", "مسابقات حذفی بنگ"}:
+        return create_tournament(bot, message)
+    if text in {"وضعیت تورنمنت بنگ", "جدول تورنمنت بنگ"}:
+        tournament = _tournament_active(chat.get("id"))
+        if tournament:
+            _send(bot, chat.get("id"), _tournament_text(tournament), _tournament_keyboard(tournament))
+        else:
+            _send(bot, chat.get("id"), "در این گروه تورنمنت فعالی وجود ندارد.")
+        return True
     if text in {"راهنمای بنگ", "راهنما بنگ"}:
         _send(bot, chat.get("id"), "💠 <b>راهنمای BANG</b>\n۱) با «بنگ» اتاق بساز.\n۲) بازیکنان با دکمه ورود عضو شوند.\n۳) میزبان مسابقه را آغاز کند.\n۴) در نوبت خود سپر بساز، انرژی شارژ کن یا پالس مجازی را به یکی از رقبا بفرست.\n۵) آخرین بازیکن باقی‌مانده برنده است.\n\nتمام امتیازها و تجهیزات مجازی‌اند.")
         return True
@@ -633,6 +862,72 @@ def handle_callback(bot, callback):
         _answer(bot, callback, "درخواست نامعتبر")
         return True
     action = parts[1]
+    if action == "tourney":
+        if len(parts) < 4:
+            _answer(bot, callback, "شناسه تورنمنت نامعتبر است")
+            return True
+        subaction, tournament_id = parts[2], parts[3]
+        tournament = _tournament_get(tournament_id)
+        if not tournament:
+            _answer(bot, callback, "این تورنمنت دیگر وجود ندارد")
+            return True
+        callback_chat = (callback.get("message") or {}).get("chat") or {}
+        if callback_chat.get("id") is not None and str(callback_chat.get("id")) != str(tournament["chat_id"]):
+            _answer(bot, callback, "این دکمه متعلق به گروه دیگری است")
+            return True
+        if subaction == "refresh":
+            _send(bot, tournament["chat_id"], _tournament_text(tournament), _tournament_keyboard(tournament))
+            _answer(bot, callback, "جدول به‌روزرسانی شد")
+            return True
+        if subaction == "join":
+            if tournament["status"] != "registration":
+                _answer(bot, callback, "ثبت‌نام این تورنمنت بسته شده است")
+                return True
+            if any(str(p["id"]) == uid for p in tournament["data"]["players"]):
+                _answer(bot, callback, "قبلاً ثبت‌نام کرده‌ای")
+                return True
+            if len(tournament["data"]["players"]) >= 16:
+                _answer(bot, callback, "ظرفیت ۱۶ نفر تکمیل شده است")
+                return True
+            user = callback.get("from") or {}
+            tournament["data"]["players"].append({"id": uid,
+                "name": str(user.get("first_name") or user.get("username") or "بازیکن")[:48]})
+            _tournament_save(tournament)
+            _send(bot, tournament["chat_id"], _tournament_text(tournament), _tournament_keyboard(tournament))
+            _answer(bot, callback, "ثبت‌نام تورنمنت انجام شد")
+            return True
+        if subaction == "start":
+            if uid != str(tournament["host_id"]):
+                _answer(bot, callback, "فقط سازنده تورنمنت می‌تواند ثبت‌نام را ببندد")
+                return True
+            if tournament["status"] != "registration":
+                _answer(bot, callback, "این تورنمنت قبلاً شروع شده یا بسته شده است")
+                return True
+            players = list(tournament["data"]["players"])
+            if len(players) < 4:
+                _answer(bot, callback, "برای شروع تورنمنت حداقل ۴ شرکت‌کننده لازم است")
+                return True
+            random.shuffle(players)
+            size = 1
+            while size < len(players):
+                size *= 2
+            players += [None] * (size - len(players))
+            first_round = []
+            for index in range(0, size, 2):
+                p1, p2 = players[index], players[index + 1]
+                first_round.append({"match_no": len(first_round) + 1, "p1": p1, "p2": p2,
+                    "winner": p1 if p2 is None else None,
+                    "status": "complete" if p2 is None else "pending", "room_id": None})
+            tournament["data"]["players"] = [p for p in tournament["data"]["players"]]
+            tournament["data"]["rounds"] = [first_round]
+            tournament["status"] = "running"
+            _tournament_save(tournament)
+            _advance_tournament(bot, tournament)
+            _send(bot, tournament["chat_id"], _tournament_text(tournament))
+            _answer(bot, callback, "جدول حذفی ساخته شد")
+            return True
+        _answer(bot, callback, "عملیات تورنمنت ناشناخته است")
+        return True
     if action == "open":
         source = callback.get("message") or {}
         synthetic = {"chat": source.get("chat") or {}, "from": callback.get("from") or {}}
