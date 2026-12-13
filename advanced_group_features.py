@@ -424,7 +424,7 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
         d.rectangle(box, fill=fill)
 
     # Date and group-specific greeting.
-    cover((70, 49, 239, 93), "#030916")
+    # Preserve the original date-card heading and clock artwork; replace only dynamic text.
     try:
         import jdatetime
         gdate = datetime.strptime(str(report_date), "%Y/%m/%d").date()
@@ -432,10 +432,14 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
         shown_date = f"{jd.day} {jd.strftime('%B')} {jd.year}"
     except Exception:
         shown_date = str(report_date)
-    put(154, 72, shown_date, 15, white)
-    cover((72, 163, 303, 224), "#03111c")
-    put(187, 184, f"سلام مدیران {str(title)[:22]}!", 16, white)
-    put(187, 211, "گزارش فعالیت ثبت‌شده همین گروه", 13, muted, False)
+    cover((73, 62, 237, 88), "#030916")
+    put(154, 75, shown_date, 14, white)
+    cover((74, 94, 237, 117), "#030916")
+    put(154, 106, f"ساعت: {datetime.now(TIMEZONE):%H:%M:%S}", 12, muted, False)
+    # Replace the full greeting text region without touching the robot illustration.
+    cover((29, 162, 307, 225), "#03111c")
+    put(170, 184, f"سلام مدیران {str(title)[:22]}!", 16, white)
+    put(170, 211, "گزارش فعالیت ثبت‌شده همین گروه", 13, muted, False)
 
     # Six KPI cards: all values come from the current chat's database rows.
     vals = [
