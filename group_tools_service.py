@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 from database import connect, get_group_settings, set_group_settings
 from config import TIMEZONE
 from moderation_service import is_group_admin
-from advanced_group_features import record_message_event, alias_list_text, group_vip_active, send_daily_group_report, _report_metrics, _top_chatters
+from advanced_group_features import record_message_event, alias_list_text, group_vip_active, send_daily_group_report, send_group_stats_report, _report_metrics, _top_chatters
 
 GROUP_TYPES = ("group", "supergroup")
 log = logging.getLogger("masih-guard-group-tools")
@@ -786,8 +786,12 @@ def handle_group_tools_message(bot, message):
     sender = message.get("from") or message.get("from_user") or {}
     uid = sender.get("id")
     # Read-only group statistics are available to every member by the short command.
-    if text in {"آمار", "امار"}:
-        _send(bot, chat.get("id"), _stats(chat.get("id")))
+    if text in {"آمار", "امار", "آمار گروه", "امار گروه", "آمار گپ", "امار گپ"}:
+        try:
+            send_group_stats_report(bot, chat.get("id"))
+        except Exception:
+            log.exception("Reference-style group report failed for chat %s", chat.get("id"))
+            _send(bot, chat.get("id"), "⚠️ گزارش تصویری آماده نشد؛ خطا ثبت شد و داده‌های گروه تغییر نکرد.")
         return True
     tag_commands = {"تگ فعال": "active", "تگ اعضای فعال": "active", "تگ همه": "all", "تگ همه اعضا": "all", "تگ مدیران": "admins"}
     if text in tag_commands:
