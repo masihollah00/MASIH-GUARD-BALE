@@ -8,7 +8,7 @@ import database
 from advanced_group_features import (
     add_alias, alias_limit, create_daily_report_card,
     group_vip_active, handle_alias_admin_command, handle_vip_analytics_command, record_message_event, remove_alias,
-    resolve_custom_alias, _report_metrics, _top_chatters,
+    resolve_custom_alias, _report_metrics, _top_chatters, _dashboard_data,
 )
 
 
@@ -145,6 +145,23 @@ class AdvancedGroupFeatureTests(unittest.TestCase):
         self.assertEqual([item["user_id"] for item in result], ["11", "22", "33"])
         self.assertEqual([item["messages"] for item in result], [3, 2, 1])
         self.assertEqual(result[0]["name"], "کاربر اول")
+
+    def test_dashboard_metrics_are_isolated_per_group(self):
+        now = datetime.now(timezone.utc)
+        start = now - timedelta(hours=24)
+        for chat_id, user_id, message_id in [(-100, 11, 1), (-200, 22, 2), (-100, 33, 3)]:
+            record_message_event({
+                "chat": {"id": chat_id, "type": "supergroup"},
+                "from": {"id": user_id, "first_name": f"member-{user_id}"},
+                "message_id": message_id,
+                "date": now.timestamp(),
+            })
+        first = _dashboard_data(-100, start, now, start - timedelta(hours=24))
+        second = _dashboard_data(-200, start, now, start - timedelta(hours=24))
+        self.assertEqual(first["messages"], 2)
+        self.assertEqual(first["active"], 2)
+        self.assertEqual(second["messages"], 1)
+        self.assertEqual(second["active"], 1)
 
     def test_report_card_is_real_png_and_contains_requested_dimensions(self):
         path = create_daily_report_card("گروه آزمایشی", "1405/09/12", 12, 4, [0] * 23 + [12])
