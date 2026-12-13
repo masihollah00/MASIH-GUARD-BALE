@@ -459,15 +459,15 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     d.ellipse((355,193,363,201),fill="#36d6ee")
     d.rounded_rectangle((337,218,365,232),radius=7,fill="#e8f1f8")
     txt(785,179,"وضعیت کلی گروه",15,white)
-    growth = "رشد فعالیت" if messages >= int(dashboard.get("previous_messages",0)) else "کاهش فعالیت"
-    txt(785,215,growth,25,green if growth=="رشد فعالیت" else red,True)
+    growth = "رشد عالی" if messages > int(dashboard.get("previous_messages",0)) else ("فعالیت ثابت" if messages == int(dashboard.get("previous_messages",0)) else "کاهش فعالیت")
+    txt(785,215,growth,25,green if growth in ("رشد عالی","فعالیت ثابت") else red,True)
     txt(955,215,"●",24,green)
 
     # Six KPI cards, right-to-left like the reference.
     kpis = [
-        ("کاربران فعال", f"{active_users:,}", f"{active_users:,} ثبت‌شده", cyan),
+        ("کاربران فعال", f"{active_users:,}", "در ۲۴ ساعت اخیر", cyan),
         ("پیام‌های ارسال‌شده", f"{messages:,}", f"{int(dashboard.get('message_delta',0)):+,} نسبت به قبل", orange),
-        ("رشد خالص پیام‌ها", (f"{dashboard['message_pct']:+.1f}٪" if dashboard.get("message_pct") is not None else "—"), "مقایسه با ۲۴ ساعت قبل", blue),
+        ("رشد خالص پیام‌ها", f"{int(dashboard.get('message_delta',0)):+,}", (f"{dashboard['message_pct']:+.1f}٪ نسبت به قبل" if dashboard.get("message_pct") is not None else "بدون داده مقایسه"), blue),
         ("اعضای خروجی", "ثبت نشده", "داده خروج اعضا موجود نیست", red),
         ("اعضای جدید", f"{int(dashboard.get('new_members',0)):,}", "ورودهای ثبت‌شده توسط ربات", green),
         ("اعضای ثبت‌شده", f"{int(dashboard.get('known_total',0)):,}", "اعضای مشاهده‌شده توسط ربات", purple),
@@ -522,17 +522,17 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     panel_title(boxes[1],"آمار مدیریت و نظارت")
     panel_title(boxes[2],"سه کاربر برتر از نظر فعالیت","🏆")
     comparisons=[
-        ("اعضای ثبت‌شده",f"{int(dashboard.get('known_total',0)):,}","—"),
-        ("اعضای جدید",f"{int(dashboard.get('new_members',0)):,}","ثبت‌شده"),
-        ("اعضای خروجی","—","ثبت نمی‌شود"),
-        ("پیام‌های ارسال‌شده",f"{messages:,}",f"{int(dashboard.get('message_delta',0)):+,}"),
-        ("کاربران فعال",f"{active_users:,}","۲۴ ساعت"),
+        ("اعضای ثبت‌شده",f"{int(dashboard.get('known_total',0)):,}","تعداد مشاهده‌شده"),
+        ("اعضای جدید",f"{int(dashboard.get('new_members',0)):,}","ورود ثبت‌شده"),
+        ("اعضای خروجی","ثبت نشده","رویداد خروج ذخیره نمی‌شود"),
+        ("پیام‌های ارسال‌شده",f"{messages:,}",f"{int(dashboard.get('message_delta',0)):+,} نسبت به قبل"),
+        ("کاربران فعال",f"{active_users:,}","در ۲۴ ساعت"),
     ]
     for i,(label,value,delta) in enumerate(comparisons):
         y=790+i*48
         txt(42,y,label,12,white,False,"lm")
         txt(236,y,value,13,white,True,"rm")
-        txt(336,y,fit(delta,10),10,green if delta.startswith("+") else muted,False,"rm")
+        txt(336,y,fit(delta,15),9,green if delta.startswith("+") else muted,False,"rm")
         line((29,y+23,340,y+23),"#1a293c",1)
     mods=[
         ("پیام‌های حذف‌شده",dashboard.get("deleted",0),"🗑"),
