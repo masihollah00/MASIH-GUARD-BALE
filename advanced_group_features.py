@@ -517,6 +517,7 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     for idx, (label, value) in enumerate(comparison):
         yy = 815 + idx * 43
         put(44, yy, label, 12, white, False, "lm")
+        put(157, yy, "ثبت نشده", 10, muted, False, "rm")
         put(225, yy, "ثبت نشده" if value is None else fa(f"{value:,}"), 13, muted if value is None else white, True, "rm")
         if idx == 3:
             put(330, yy, fa(f"{int(messages)-previous:+,}"), 10, green if messages >= previous else red, True, "rm")
