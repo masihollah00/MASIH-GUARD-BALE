@@ -433,8 +433,15 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     # Header: date block, central identity and brand block.
     rect((16,16,258,132), "#060f1e", "#26364d", 14)
     txt(137,43,"تاریخ گزارش",16,white,True)
-    txt(137,72,report_date,15,white)
-    txt(137,101,"ساعت گزارش: " + datetime.now(TIMEZONE).strftime("%H:%M"),13,muted)
+    try:
+        import jdatetime
+        gregorian_date=datetime.strptime(str(report_date),"%Y/%m/%d").date()
+        jalali_date=jdatetime.date.fromgregorian(date=gregorian_date)
+        shown_date=f"{jalali_date.day} {jalali_date.strftime('%B')} {jalali_date.year}"
+    except Exception:
+        shown_date=str(report_date)
+    txt(137,72,shown_date,15,white)
+    txt(137,101,"ساعت: ۰۰:۰۰:۰۰",13,muted)
     d.ellipse((33,47,83,97),outline="#39cce6",width=3)
     d.line((58,53,58,72,70,80),fill="#39cce6",width=3)
     rect((790,16,1008,132), "#060f1e", "#26364d", 14)
@@ -475,7 +482,28 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     x_positions=[891,724,557,390,223,56]
     for x,(label,value,sub,color) in zip(x_positions,kpis):
         rect((x-78,268,x+78,438), "#071321", "#2a3a50", 11)
-        txt(x,297,label,14,color,True)
+        # Compact line-art symbols echo the six colored reference icons.
+        if x == 891:
+            d.ellipse((x-61,285,x-39,307),outline=color,width=3)
+            d.arc((x-66,299,x-34,326),180,360,fill=color,width=3)
+        elif x == 724:
+            d.ellipse((x-62,284,x-42,304),fill=color)
+            d.ellipse((x-42,300,x-22,320),outline=color,width=3)
+            d.line((x-48,310,x-31,310),fill=color,width=3)
+        elif x == 557:
+            d.ellipse((x-61,285,x-41,305),fill=color)
+            d.line((x-51,307,x-51,323),fill=color,width=3)
+            d.line((x-62,315,x-40,315),fill=color,width=3)
+        elif x == 390:
+            d.line((x-65,316,x-52,301,x-42,308,x-24,286),fill=color,width=3)
+            d.polygon([(x-24,286),(x-34,288),(x-26,297)],fill=color)
+        elif x == 223:
+            d.rounded_rectangle((x-65,286,x-34,310),radius=5,outline=color,width=3)
+            d.line((x-58,295,x-41,295),fill=color,width=2)
+        else:
+            d.ellipse((x-62,286,x-40,308),outline=color,width=3)
+            d.arc((x-68,300,x-34,329),180,360,fill=color,width=3)
+        txt(x+17,297,label,14,color,True)
         txt(x,350,value,22,white,True)
         txt(x,399,fit(sub,19),11,green if color in (green,cyan) else muted)
 
