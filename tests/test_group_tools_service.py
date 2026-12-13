@@ -197,13 +197,14 @@ class GroupToolsAccessTests(unittest.TestCase):
 
 
 
-    @patch("group_tools_service._stats", return_value="📊 گزارش آزمایشی")
-    def test_bare_stats_command_is_available_to_regular_members(self, _stats):
+    @patch("group_tools_service.send_group_stats_report")
+    def test_bare_stats_command_sends_reference_dashboard_to_regular_members(self, send_report):
         message=dict(self.message)
         message["text"]="آمار"
         with patch("group_tools_service.is_group_admin", return_value=False):
             self.assertTrue(handle_group_tools_message(self.bot,message))
-        self.assertIn("گزارش آزمایشی",self.bot.sent[0][1])
+        send_report.assert_called_once_with(self.bot, self.message["chat"]["id"])
+        self.assertEqual(self.bot.sent, [])
 
     @patch("group_tools_service._targets")
     @patch("group_tools_service.get_group_settings")
