@@ -579,11 +579,16 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
         for i,item in enumerate(top_chatters):
             y=817+i*67
             rect((682,y-25,996,y+28),"#0a1a2a","#24364b",8)
-            medal=("🥇","🥈","🥉")[i]
+            medal_colors=("#e6b83f","#b9c5d1","#c58a59")
+            d.ellipse((688,y-15,713,y+15),fill=medal_colors[i],outline="#f1d78b",width=1)
+            txt(700,y,str(i+1),14,"#172131",True)
+            # Circular neutral avatar placeholder; never reuse another group's profile.
+            d.ellipse((724,y-20,764,y+20),fill="#10263a",outline="#42607b",width=2)
+            d.ellipse((738,y-14,750,y-2),fill="#7ea0bc")
+            d.rounded_rectangle((732,y+1,756,y+16),radius=7,fill="#29435e")
             username=str(item.get("username") or "").strip()
             who=("@" + username) if username else fit(item.get("name") or "عضو",18)
-            txt(701,y,medal,18,orange)
-            txt(737,y,fit(who,18),13,blue,True,"lm")
+            txt(777,y,fit(who,18),13,blue,True,"lm")
             txt(978,y,f"{int(item.get('messages') or 0):,}",13,white,True,"rm")
     else:
         txt(835,885,"هنوز فعالیتی ثبت نشده است",13,muted)
