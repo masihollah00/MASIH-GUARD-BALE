@@ -442,13 +442,14 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     put(170, 211, "گزارش فعالیت ثبت‌شده همین گروه", 13, muted, False)
 
     # Six KPI cards: all values come from the current chat's database rows.
+    # Card centers aligned to the original screenshot's six KPI columns.
     vals = [
-        (916, active_users, "کاربران فعال"),
-        (750, messages, "پیام‌های ارسال‌شده"),
-        (583, dashboard.get("message_delta", 0), "رشد خالص پیام‌ها"),
-        (416, None, "اعضای خروجی"),
-        (249, dashboard.get("new_members", 0), "اعضای جدید"),
-        (82, dashboard.get("known_total", 0), "اعضای ثبت‌شده"),
+        (949, active_users, "کاربران فعال"),
+        (802, messages, "پیام‌های ارسال‌شده"),
+        (637, dashboard.get("message_delta", 0), "رشد خالص پیام‌ها"),
+        (452, None, "اعضای خروجی"),
+        (269, dashboard.get("new_members", 0), "اعضای جدید"),
+        (102, dashboard.get("known_total", 0), "اعضای ثبت‌شده"),
     ]
     for x, value, label in vals:
         cover((x-60, 326, x+60, 377), "#030b18")
@@ -462,12 +463,12 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     delta = int(dashboard.get("message_delta", 0))
     pct = dashboard.get("message_pct")
     subs = [
-        (916, f"{int(active_users):+,} کاربر ثبت‌شده در این بازه"),
-        (750, f"{delta:+,} نسبت به بازه قبل"),
-        (583, f"{pct:+.1f}٪ نسبت به قبل" if pct is not None else "بدون داده مقایسه"),
-        (416, "داده خروج اعضا ثبت نمی‌شود"),
-        (249, "ورودهای ثبت‌شده توسط ربات"),
-        (82, "اعضای مشاهده‌شده توسط ربات"),
+        (949, f"{int(active_users):+,} کاربر ثبت‌شده در این بازه"),
+        (802, f"{delta:+,} نسبت به بازه قبل"),
+        (637, f"{pct:+.1f}٪ نسبت به قبل" if pct is not None else "بدون داده مقایسه"),
+        (452, "داده خروج اعضا ثبت نمی‌شود"),
+        (269, "ورودهای ثبت‌شده توسط ربات"),
+        (102, "اعضای مشاهده‌شده توسط ربات"),
     ]
     for x, value in subs:
         cover((x-70, 385, x+70, 418), "#030b18")
