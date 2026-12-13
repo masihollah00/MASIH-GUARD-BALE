@@ -148,16 +148,18 @@ class AdvancedGroupFeatureTests(unittest.TestCase):
 
     def test_dashboard_metrics_are_isolated_per_group(self):
         now = datetime.now(timezone.utc)
+        event_time = now - timedelta(seconds=2)
+        end = now + timedelta(seconds=2)
         start = now - timedelta(hours=24)
         for chat_id, user_id, message_id in [(-100, 11, 1), (-200, 22, 2), (-100, 33, 3)]:
             record_message_event({
                 "chat": {"id": chat_id, "type": "supergroup"},
                 "from": {"id": user_id, "first_name": f"member-{user_id}"},
                 "message_id": message_id,
-                "date": now.timestamp(),
+                "date": event_time.timestamp(),
             })
-        first = _dashboard_data(-100, start, now, start - timedelta(hours=24))
-        second = _dashboard_data(-200, start, now, start - timedelta(hours=24))
+        first = _dashboard_data(-100, start, end, start - timedelta(hours=24))
+        second = _dashboard_data(-200, start, end, start - timedelta(hours=24))
         self.assertEqual(first["messages"], 2)
         self.assertEqual(first["active"], 2)
         self.assertEqual(second["messages"], 1)
