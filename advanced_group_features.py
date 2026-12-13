@@ -310,54 +310,307 @@ def _font(size, bold=False):
     return ImageFont.load_default()
 
 
-def create_daily_report_card(title, report_date, messages, active_users, hourly, top_chatters=None):
-    top_chatters = list(top_chatters or [])[:3]
-    width, height = 1200, 760
-    image = Image.new("RGB", (width, height), "#090D18")
-    draw = ImageDraw.Draw(image)
-    draw.rounded_rectangle((24, 24, width-24, height-24), radius=34, fill="#111A2B", outline="#39D8D0", width=3)
-    draw.text((width-65, 60), _shape("گزارش روزانهٔ فعالیت گروه"), font=_font(34, True), fill="#F4F7FF", anchor="ra")
-    draw.text((width-65, 116), _shape(str(title)[:48]), font=_font(26, True), fill="#48DED4", anchor="ra")
-    draw.text((width-65, 166), _shape(f"بازهٔ گزارش: {report_date} | زمان ارسال: ۰۰:۰۰"), font=_font(18), fill="#B9C5D8", anchor="ra")
-    cards = [
-        (55, 225, 390, 350, "تعداد پیام‌ها", f"{messages:,}", "#49DED4"),
-        (430, 225, 765, 350, "تعداد اعضای فعال", f"{active_users:,}", "#B59BFF"),
-        (805, 225, 1145, 350, "ساعت اوج فعالیت", f"{hourly.index(max(hourly)):02d}:00" if any(hourly) else "داده‌ای نیست", "#FFD27A"),
+def _dashboard_data(chat_id, start_utc, end_utc, previous_start_utc=None):
+    """Collect only metrics that are actually persisted for this group."""
+    _ensure()
+    start, end = start_utc.isoformat(), end_utc.isoformat()
+    with connect() as db:
+        member_rows = db.execute(
+            """SELECT user_id,first_name,username,joined_at,last_seen,message_count
+               FROM mg_group_members WHERE chat_id=?""", (str(chat_id),)
+        ).fetchall()
+        moderation = db.execute(
+            """SELECT rule,COUNT(*) AS total,COALESCE(SUM(removed),0) AS removed
+               FROM mg_moderation_events WHERE chat_id=? AND datetime(created_at)>=datetime(?)
+                 AND datetime(created_at)<datetime(?) GROUP BY rule""",
+            (str(chat_id), start, end),
+        ).fetchall()
+        previous = db.execute(
+            """SELECT COUNT(*) AS n FROM mg_group_message_events
+               WHERE chat_id=? AND event_at>=? AND event_at<?""",
+            (str(chat_id), previous_start_utc.isoformat() if previous_start_utc else start, start),
+        ).fetchone()
+        current = db.execute(
+            """SELECT COUNT(*) AS n,COUNT(DISTINCT user_id) AS active
+               FROM mg_group_message_events WHERE chat_id=? AND event_at>=? AND event_at<?""",
+            (str(chat_id), start, end),
+        ).fetchone()
+    members = list(member_rows)
+    known_total = len(members)
+    new_members = 0
+    active30 = 0
+    for row in members:
+        try:
+            if row["joined_at"] and datetime.fromisoformat(row["joined_at"]) >= start_utc:
+                new_members += 1
+        except (TypeError, ValueError):
+            pass
+        try:
+            if row["last_seen"] and datetime.fromisoformat(row["last_seen"]) >= end_utc - timedelta(days=30):
+                active30 += 1
+        except (TypeError, ValueError):
+            pass
+    moderation_map = {str(r["rule"]): (int(r["total"] or 0), int(r["removed"] or 0)) for r in moderation}
+    deleted = sum(v[1] for v in moderation_map.values())
+    warnings = 0
+    try:
+        with connect() as db:
+            warnings = int(db.execute(
+                """SELECT COUNT(*) FROM mg_moderation_warnings
+                   WHERE chat_id=? AND datetime(created_at)>=datetime(?)
+                     AND datetime(created_at)<datetime(?)""", (str(chat_id), start, end)
+            ).fetchone()[0] or 0)
+    except Exception:
+        warnings = 0
+    top = _top_chatters(chat_id, start_utc, end_utc, limit=3)
+    messages = int(current["n"] or 0)
+    active = int(current["active"] or 0)
+    previous_messages = int(previous["n"] or 0)
+    delta = messages - previous_messages
+    pct = (delta * 100.0 / previous_messages) if previous_messages else None
+    hourly = [0] * 24
+    with connect() as db:
+        rows = db.execute(
+            "SELECT event_at FROM mg_group_message_events WHERE chat_id=? AND event_at>=? AND event_at<?",
+            (str(chat_id), start, end),
+        ).fetchall()
+    for row in rows:
+        try:
+            hourly[datetime.fromisoformat(row["event_at"]).astimezone(TIMEZONE).hour] += 1
+        except Exception:
+            pass
+    return {
+        "known_total": known_total, "new_members": new_members, "active30": active30,
+        "messages": messages, "active": active, "previous_messages": previous_messages,
+        "message_delta": delta, "message_pct": pct, "hourly": hourly, "top": top,
+        "deleted": deleted, "warnings": warnings,
+        "blocked": moderation_map.get("ban", (0, 0))[0],
+        "muted": moderation_map.get("mute", (0, 0))[0],
+        "links": moderation_map.get("link", (0, 0))[1],
+        "moderation": moderation_map,
+    }
+
+
+def create_daily_report_card(title, report_date, messages, active_users, hourly, top_chatters=None, dashboard=None):
+    """Render the full 1024x1536 reference-style group report, with per-group live values."""
+    dashboard = dashboard or {}
+    top_chatters = list(top_chatters or dashboard.get("top") or [])[:3]
+    width, height = 1024, 1536
+    bg, panel, border = "#030916", "#071321", "#26364d"
+    white, muted, blue, cyan = "#eef4ff", "#9aaac0", "#72aaff", "#37d6df"
+    green, red, orange, purple = "#58d77d", "#f06b77", "#ffb34e", "#a68cff"
+    image = Image.new("RGB", (width, height), bg)
+    d = ImageDraw.Draw(image)
+
+    def rect(box, fill=panel, outline=border, radius=12, w=1):
+        d.rounded_rectangle(box, radius=radius, fill=fill, outline=outline, width=w)
+
+    def txt(x, y, value, size=16, color=white, bold=False, anchor="mm"):
+        value = str(value)
+        d.text((x, y), _shape(value), font=_font(size, bold), fill=color, anchor=anchor)
+
+    def line(points, fill=border, w=1):
+        d.line(points, fill=fill, width=w)
+
+    def fit(value, limit=23):
+        value = str(value or "")
+        return value if len(value) <= limit else value[:limit-1] + "…"
+
+    def fa_num(value):
+        return str(value).translate(str.maketrans("0123456789", "۰۱۲۳۴۵۶۷۸۹"))
+
+    def panel_title(box, title, icon=""):
+        x1,y1,x2,_=box
+        txt((x1+x2)//2,y1+27,(icon+"  "+title).strip(),18,blue,True)
+        line((x1+12,y1+51,x2-12,y1+51),border,1)
+
+    # Header: date block, central identity and brand block.
+    rect((16,16,258,132), "#060f1e", "#26364d", 14)
+    txt(137,43,"تاریخ گزارش",16,white,True)
+    txt(137,72,report_date,15,white)
+    txt(137,101,"گزارش ۲۴ ساعت اخیر",13,muted)
+    rect((790,16,1008,132), "#060f1e", "#26364d", 14)
+    txt(899,48,"MASIH",20,blue,True)
+    txt(899,76,"GUARD BALE",17,blue,True)
+    txt(899,105,"نسخه پیشرفته  •  آنلاین",12,green)
+    txt(524,42,"گزارش آماری روزانه گروه",29,white,True)
+    txt(524,82,"MASIH HACKERING",28,blue,True)
+    txt(524,113,"گزارش خودکار ربات MASIH GUARD BALE",14,muted)
+
+    # Greeting and group health.
+    rect((16,148,1008,254), "#071b25", "#26364d", 14)
+    rect((17,149,23,253), green, green, 3)
+    txt(290,183,"سلام مدیران گروه!",20,white,True)
+    txt(290,218,"گزارش فعالیت ثبت‌شده گروه آماده است.",15,muted)
+    txt(785,179,"وضعیت کلی گروه",15,white)
+    growth = "رشد فعالیت" if messages >= int(dashboard.get("previous_messages",0)) else "کاهش فعالیت"
+    txt(785,215,growth,25,green if growth=="رشد فعالیت" else red,True)
+    txt(955,215,"●",24,green)
+
+    # Six KPI cards, right-to-left like the reference.
+    kpis = [
+        ("کاربران فعال", f"{active_users:,}", f"{active_users:,} ثبت‌شده", cyan),
+        ("پیام‌های ارسال‌شده", f"{messages:,}", f"{int(dashboard.get('message_delta',0)):+,} نسبت به قبل", orange),
+        ("رشد خالص پیام‌ها", (f"{dashboard['message_pct']:+.1f}٪" if dashboard.get("message_pct") is not None else "—"), "مقایسه با ۲۴ ساعت قبل", blue),
+        ("اعضای خروجی", "ثبت نشده", "داده خروج اعضا موجود نیست", red),
+        ("اعضای جدید", f"{int(dashboard.get('new_members',0)):,}", "ورودهای ثبت‌شده توسط ربات", green),
+        ("اعضای ثبت‌شده", f"{int(dashboard.get('known_total',0)):,}", "اعضای مشاهده‌شده توسط ربات", purple),
     ]
-    for x1, y1, x2, y2, label, value, accent in cards:
-        draw.rounded_rectangle((x1, y1, x2, y2), radius=22, fill="#18243A", outline=accent, width=2)
-        draw.text((x2-22, y1+22), _shape(label), font=_font(19), fill="#C5D0E2", anchor="ra")
-        draw.text((x2-22, y1+62), value, font=_font(35, True), fill=accent, anchor="ra")
-    draw.text((width-65, 382), _shape("سه عضو پُرفعال در این بازه"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
+    x_positions=[891,724,557,390,223,56]
+    for x,(label,value,sub,color) in zip(x_positions,kpis):
+        rect((x-78,268,x+78,438), "#071321", "#2a3a50", 11)
+        txt(x,297,label,14,color,True)
+        txt(x,350,value,22,white,True)
+        txt(x,399,fit(sub,19),11,green if color in (green,cyan) else muted)
+
+    # Two charts.
+    left=(16,452,507,718); right=(520,452,1008,718)
+    rect(left); rect(right)
+    panel_title(left,"نمودار فعالیت ۲۴ ساعته","")
+    panel_title(right,"منابع ورود اعضا","")
+    # Hourly line chart with local-time buckets.
+    lx1,ly1,lx2,ly2=58,526,485,675
+    for tick in range(5):
+        y=ly2-int((ly2-ly1)*tick/4)
+        line((lx1,y,lx2,y),"#1c2b40",1)
+        txt(lx1-9,y,str(int(max(hourly or [0])*tick/4)),10,muted,"", "rm")
+    vals=list(hourly or [0]*24)
+    vmax=max(vals) if max(vals)>0 else 1
+    pts=[]
+    for i,v in enumerate(vals[:24]):
+        x=lx1+int((lx2-lx1)*i/23)
+        y=ly2-int((ly2-ly1-8)*v/vmax)
+        pts.append((x,y))
+    if len(pts)>1:
+        line(pts,blue,3)
+        for x,y in pts:
+            d.ellipse((x-4,y-4,x+4,y+4),fill=blue)
+    for h in range(0,24,3):
+        x=lx1+int((lx2-lx1)*h/23)
+        txt(x,696,f"{h:02d}:00",10,muted)
+    # Sources cannot be inferred from stored data; show an explicit no-data state.
+    cx,cy=625,590
+    d.ellipse((cx-72,cy-72,cx+72,cy+72),outline="#34465f",width=22)
+    txt(cx,cy-5,"ورود اعضا",15,white,True)
+    txt(cx,cy+20,"ثبت نشده",12,muted)
+    for i,label in enumerate(("دعوت کاربران","لینک گروه","جستجو در تلگرام","سایر گروه‌ها","سایر")):
+        y=530+i*34
+        d.ellipse((750,y-5,762,y+7),fill=(blue,green,orange,purple,muted)[i])
+        txt(775,y,label,13,white,False,"lm")
+        txt(982,y,"—",13,muted,False,"rm")
+
+    # Three middle panels.
+    boxes=[(16,732,353,1046),(366,732,657,1046),(670,732,1008,1046)]
+    for b in boxes: rect(b)
+    panel_title(boxes[0],"مقایسه با بازه قبل")
+    panel_title(boxes[1],"آمار مدیریت و نظارت")
+    panel_title(boxes[2],"سه کاربر برتر از نظر فعالیت","🏆")
+    comparisons=[
+        ("اعضای ثبت‌شده",f"{int(dashboard.get('known_total',0)):,}","—"),
+        ("اعضای جدید",f"{int(dashboard.get('new_members',0)):,}","ثبت‌شده"),
+        ("اعضای خروجی","—","ثبت نمی‌شود"),
+        ("پیام‌های ارسال‌شده",f"{messages:,}",f"{int(dashboard.get('message_delta',0)):+,}"),
+        ("کاربران فعال",f"{active_users:,}","۲۴ ساعت"),
+    ]
+    for i,(label,value,delta) in enumerate(comparisons):
+        y=790+i*48
+        txt(42,y,label,12,white,False,"lm")
+        txt(236,y,value,13,white,True,"rm")
+        txt(336,y,fit(delta,10),10,green if delta.startswith("+") else muted,False,"rm")
+        line((29,y+23,340,y+23),"#1a293c",1)
+    mods=[
+        ("پیام‌های حذف‌شده",dashboard.get("deleted",0),"🗑"),
+        ("کاربران اخطار داده‌شده",dashboard.get("warnings",0),"⚠"),
+        ("کاربران مسدودشده",dashboard.get("blocked",0),"⛔"),
+        ("کاربران muted شده",dashboard.get("muted",0),"🔕"),
+        ("لینک‌های حذف‌شده",dashboard.get("links",0),"🔗"),
+    ]
+    for i,(label,value,icon) in enumerate(mods):
+        y=790+i*48
+        txt(394,y,icon,16,orange)
+        txt(422,y,label,12,white,False,"lm")
+        txt(638,y,f"{int(value):,}",13,white,True,"rm")
+        line((380,y+23,644,y+23),"#1a293c",1)
     if top_chatters:
-        for index, member in enumerate(top_chatters):
-            y = 418 + index * 38
-            display = str(member.get("name") or "عضو")[:28]
-            username = str(member.get("username") or "").strip()
-            label = display + (f" (@{username})" if username else "")
-            draw.text((width-70, y), _shape(f"{index + 1}. {label}"), font=_font(17, True), fill="#DCE8F5", anchor="ra")
-            draw.text((75, y), _shape(f"{int(member.get('messages') or 0):,} پیام"), font=_font(16), fill="#49DED4", anchor="la")
+        for i,item in enumerate(top_chatters):
+            y=817+i*67
+            rect((682,y-25,996,y+28),"#0a1a2a","#24364b",8)
+            medal=("🥇","🥈","🥉")[i]
+            username=str(item.get("username") or "").strip()
+            who=("@" + username) if username else fit(item.get("name") or "عضو",18)
+            txt(701,y,medal,18,orange)
+            txt(737,y,fit(who,18),13,blue,True,"lm")
+            txt(978,y,f"{int(item.get('messages') or 0):,}",13,white,True,"rm")
     else:
-        draw.text((width-70, 430), _shape("در این بازه پیامی ثبت نشده است."), font=_font(16), fill="#B9C5D8", anchor="ra")
-    draw.text((width-65, 548), _shape("توزیع پیام‌ها در طول شبانه‌روز"), font=_font(21, True), fill="#F4F7FF", anchor="ra")
-    chart_left, chart_top, chart_right, chart_bottom = 65, 585, 1135, 700
-    draw.line((chart_left, chart_bottom, chart_right, chart_bottom), fill="#52627A", width=2)
-    maximum = max(hourly) if hourly and max(hourly) > 0 else 1
-    slot = (chart_right-chart_left)/24
-    for hour, total in enumerate(hourly):
-        bar_h = int((chart_bottom-chart_top-12) * total / maximum)
-        x1 = int(chart_left + hour*slot + 5)
-        x2 = int(chart_left + (hour+1)*slot - 5)
-        draw.rounded_rectangle((x1, chart_bottom-bar_h, x2, chart_bottom), radius=5, fill="#38CFC8" if total else "#26364E")
-        if hour % 3 == 0:
-            draw.text(((x1+x2)//2, chart_bottom+9), f"{hour:02d}", font=_font(12), fill="#C5D0E2", anchor="ma")
-    draw.text((width-65, 735), _shape("این آمار فقط بر پایهٔ پیام‌های دریافت‌شده و ثبت‌شده توسط ربات است."), font=_font(15), fill="#9AAAC2", anchor="ra")
-    draw.text((65, 735), _shape("『 Masih Hackring 』"), font=_font(15, True), fill="#39D8D0", anchor="la")
-    handle, path = tempfile.mkstemp(prefix="mg-daily-", suffix=".png")
+        txt(835,885,"هنوز فعالیتی ثبت نشده است",13,muted)
+
+    # Bottom panels: topic counts, peak hours, and real group settings.
+    bottom=[(16,1060,353,1298),(366,1060,657,1298),(670,1060,1008,1298)]
+    for b in bottom: rect(b)
+    panel_title(bottom[0],"محبوب‌ترین موضوعات امروز","🔥")
+    txt(184,1175,"داده موضوعی در سامانه ثبت نمی‌شود",13,muted)
+    panel_title(bottom[1],"ساعات اوج فعالیت","👑")
+    ranked=sorted(enumerate(vals[:24]),key=lambda item:item[1],reverse=True)[:5]
+    for i,(hour,count) in enumerate(ranked):
+        y=1122+i*34
+        txt(390,y,f"{hour:02d}:00 - {((hour+1)%24):02d}:00",12,white,False,"lm")
+        txt(635,y,f"{count:,}",12,blue,True,"rm")
+        line((382,y+15,642,y+15),"#1a293c",1)
+    panel_title(bottom[2],"وضعیت گروه","🛡")
+    settings={}
+    try:
+        settings=get_group_settings(chat_id) or {}
+    except Exception:
+        settings={}
+    status=[
+        ("ربات","فعال"),
+        ("فیلتر تلگرام","اطلاعات در دسترس نیست"),
+        ("قوانین گروه","ثبت نشده"),
+        ("لینک گروه","نامشخص"),
+        ("حالت گروه","عمومی/خصوصی نامشخص"),
+    ]
+    for i,(label,value) in enumerate(status):
+        y=1122+i*34
+        txt(697,y,label,13,white,False,"lm")
+        txt(987,y,fit(value,18),11,green if value=="فعال" else muted,False,"rm")
+        line((684,y+15,994,y+15),"#1a293c",1)
+
+    # Congratulatory footer, preserving the reference composition.
+    rect((16,1314,1008,1450),"#071321","#29415e",14)
+    txt(512,1356,"گزارش روزانه گروه شما آماده شد",25,"#f3c86b",True)
+    txt(512,1400,"با ادامه فعالیت اعضا، آمار دقیق‌تری ثبت خواهد شد.",16,white)
+    txt(512,1480,"گزارش خودکار ربات MASIH GUARD BALE  •  『 Masih Hackring 』",14,muted)
+    txt(512,1507,"گزارش بر پایه داده‌های واقعی ثبت‌شده توسط ربات است.",11,muted)
+    handle,path=tempfile.mkstemp(prefix="mg-group-dashboard-",suffix=".png")
     os.close(handle)
-    image.save(path, format="PNG", optimize=True)
+    image.save(path,"PNG",optimize=True)
     return path
 
+
+def send_group_stats_report(bot, chat_id):
+    """Send the same full report layout for every group, populated only from that group's data."""
+    _ensure()
+    end_local=datetime.now(TIMEZONE)
+    start_local=end_local-timedelta(hours=24)
+    start_utc=start_local.astimezone(timezone.utc)
+    end_utc=end_local.astimezone(timezone.utc)
+    data=_dashboard_data(chat_id,start_utc,end_utc,start_utc-timedelta(hours=24))
+    title=_group_title(chat_id)
+    path=create_daily_report_card(
+        title,start_local.strftime("%Y/%m/%d"),data["messages"],data["active"],
+        data["hourly"],data["top"],data,
+    )
+    try:
+        bot.send_photo(chat_id,path,caption=(
+            f"📊 <b>گزارش آماری گروه {html.escape(title)}</b>\n"
+            f"بازه: {start_local:%Y/%m/%d %H:%M} تا {end_local:%Y/%m/%d %H:%M}\n"
+            f"پیام‌های ثبت‌شده: <b>{data['messages']:,}</b> | کاربران فعال: <b>{data['active']:,}</b>\n"
+            "این گزارش فقط از داده‌های واقعی همین گروه ساخته شده؛ بخش‌هایی که ربات ثبت نمی‌کند با «ثبت نشده» مشخص شده‌اند.",
+        ),parse_mode="HTML")
+        return True
+    finally:
+        try: os.remove(path)
+        except OSError: pass
 
 def send_daily_group_report(bot, chat_id, report_date=None, mark_sent=True):
     if not group_vip_active(chat_id):
