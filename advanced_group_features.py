@@ -315,6 +315,11 @@ def _dashboard_data(chat_id, start_utc, end_utc, previous_start_utc=None):
     _ensure()
     start, end = start_utc.isoformat(), end_utc.isoformat()
     with connect() as db:
+        db.execute("""CREATE TABLE IF NOT EXISTS mg_moderation_events(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL,
+            user_id TEXT NOT NULL, rule TEXT NOT NULL,
+            removed INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL
+        )""")
         member_rows = db.execute(
             """SELECT user_id,first_name,username,joined_at,last_seen,message_count
                FROM mg_group_members WHERE chat_id=?""", (str(chat_id),)
@@ -623,10 +628,11 @@ def send_daily_group_report(bot, chat_id, report_date=None, mark_sent=True):
     start_local = end_local - timedelta(days=1)
     start_utc = start_local.astimezone(timezone.utc)
     end_utc = end_local.astimezone(timezone.utc)
-    messages, active_users, hourly = _report_metrics(chat_id, start_utc, end_utc)
-    top_chatters = _top_chatters(chat_id, start_utc, end_utc, limit=3)
+    dashboard = _dashboard_data(chat_id, start_utc, end_utc, start_utc-timedelta(days=1))
+    messages, active_users, hourly = dashboard["messages"], dashboard["active"], dashboard["hourly"]
+    top_chatters = dashboard["top"]
     title = _group_title(chat_id)
-    path = create_daily_report_card(title, start_local.strftime("%Y/%m/%d"), messages, active_users, hourly, top_chatters)
+    path = create_daily_report_card(title, start_local.strftime("%Y/%m/%d"), messages, active_users, hourly, top_chatters, dashboard)
     try:
         bot.send_photo(
             chat_id,
