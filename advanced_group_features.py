@@ -393,6 +393,7 @@ def _dashboard_data(chat_id, start_utc, end_utc, previous_start_utc=None):
         "muted": moderation_map.get("mute", (0, 0))[0],
         "links": moderation_map.get("link", (0, 0))[1],
         "moderation": moderation_map,
+        "settings": get_group_settings(chat_id) or {},
     }
 
 
@@ -433,11 +434,15 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     rect((16,16,258,132), "#060f1e", "#26364d", 14)
     txt(137,43,"تاریخ گزارش",16,white,True)
     txt(137,72,report_date,15,white)
-    txt(137,101,"گزارش ۲۴ ساعت اخیر",13,muted)
+    txt(137,101,"ساعت گزارش: " + datetime.now(TIMEZONE).strftime("%H:%M"),13,muted)
+    d.ellipse((33,47,83,97),outline="#39cce6",width=3)
+    d.line((58,53,58,72,70,80),fill="#39cce6",width=3)
     rect((790,16,1008,132), "#060f1e", "#26364d", 14)
     txt(899,48,"MASIH",20,blue,True)
     txt(899,76,"GUARD BALE",17,blue,True)
     txt(899,105,"نسخه پیشرفته  •  آنلاین",12,green)
+    d.polygon([(817,42),(846,33),(874,42),(870,83),(845,103),(821,83)],outline="#278ee8",fill="#07182a")
+    d.line([(830,52),(844,44),(859,52),(856,78),(844,90),(833,78),(830,52)],fill="#278ee8",width=2)
     txt(524,42,"گزارش آماری روزانه گروه",29,white,True)
     txt(524,82,"MASIH HACKERING",28,blue,True)
     txt(524,113,"گزارش خودکار ربات MASIH GUARD BALE",14,muted)
@@ -447,6 +452,12 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     rect((17,149,23,253), green, green, 3)
     txt(290,183,"سلام مدیران گروه!",20,white,True)
     txt(290,218,"گزارش فعالیت ثبت‌شده گروه آماده است.",15,muted)
+    # Bot portrait mark, drawn as vector so it remains crisp at 1024px.
+    d.ellipse((315,163,387,239),fill="#dce8f2",outline="#7892aa",width=2)
+    d.rounded_rectangle((327,181,375,218),radius=13,fill="#0b1727",outline="#53c9e8",width=2)
+    d.ellipse((339,193,347,201),fill="#36d6ee")
+    d.ellipse((355,193,363,201),fill="#36d6ee")
+    d.rounded_rectangle((337,218,365,232),radius=7,fill="#e8f1f8")
     txt(785,179,"وضعیت کلی گروه",15,white)
     growth = "رشد فعالیت" if messages >= int(dashboard.get("previous_messages",0)) else "کاهش فعالیت"
     txt(785,215,growth,25,green if growth=="رشد فعالیت" else red,True)
@@ -493,16 +504,16 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     for h in range(0,24,3):
         x=lx1+int((lx2-lx1)*h/23)
         txt(x,696,f"{h:02d}:00",10,muted)
-    # Sources cannot be inferred from stored data; show an explicit no-data state.
+    # Keep the reference doughnut layout; do not invent source percentages.
     cx,cy=625,590
     d.ellipse((cx-72,cy-72,cx+72,cy+72),outline="#34465f",width=22)
-    txt(cx,cy-5,"ورود اعضا",15,white,True)
-    txt(cx,cy+20,"ثبت نشده",12,muted)
+    txt(cx,cy-5,"کل ورود",15,white,True)
+    txt(cx,cy+20,str(int(dashboard.get("new_members",0))),18,white,True)
     for i,label in enumerate(("دعوت کاربران","لینک گروه","جستجو در تلگرام","سایر گروه‌ها","سایر")):
         y=530+i*34
         d.ellipse((750,y-5,762,y+7),fill=(blue,green,orange,purple,muted)[i])
         txt(775,y,label,13,white,False,"lm")
-        txt(982,y,"—",13,muted,False,"rm")
+        txt(982,y,"ثبت نشده",10,muted,False,"rm")
 
     # Three middle panels.
     boxes=[(16,732,353,1046),(366,732,657,1046),(670,732,1008,1046)]
@@ -553,7 +564,9 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     bottom=[(16,1060,353,1298),(366,1060,657,1298),(670,1060,1008,1298)]
     for b in bottom: rect(b)
     panel_title(bottom[0],"محبوب‌ترین موضوعات امروز","🔥")
-    txt(184,1175,"داده موضوعی در سامانه ثبت نمی‌شود",13,muted)
+    txt(184,1147,"موضوعات پیام‌ها ذخیره نمی‌شوند",13,muted)
+    txt(184,1181,"برای حفظ حریم خصوصی",12,muted)
+    txt(184,1213,"دادهٔ ساختگی نمایش داده نمی‌شود",11,muted)
     panel_title(bottom[1],"ساعات اوج فعالیت","👑")
     ranked=sorted(enumerate(vals[:24]),key=lambda item:item[1],reverse=True)[:5]
     for i,(hour,count) in enumerate(ranked):
@@ -562,17 +575,17 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
         txt(635,y,f"{count:,}",12,blue,True,"rm")
         line((382,y+15,642,y+15),"#1a293c",1)
     panel_title(bottom[2],"وضعیت گروه","🛡")
-    settings={}
-    try:
-        settings=get_group_settings(chat_id) or {}
-    except Exception:
-        settings={}
+    settings=dashboard.get("settings") if isinstance(dashboard.get("settings"),dict) else {}
+    moderation_filters=settings.get("moderation_filters",{})
+    if not isinstance(moderation_filters,dict):
+        moderation_filters={}
+    active_filters=sum(1 for value in moderation_filters.values() if value)
     status=[
         ("ربات","فعال"),
-        ("فیلتر تلگرام","اطلاعات در دسترس نیست"),
-        ("قوانین گروه","ثبت نشده"),
-        ("لینک گروه","نامشخص"),
-        ("حالت گروه","عمومی/خصوصی نامشخص"),
+        ("فیلترهای فعال",str(active_filters) + " مورد" if active_filters else "خاموش"),
+        ("ضدفلود","فعال" if settings.get("moderation_flood_enabled") else "نامشخص"),
+        ("ضدتبلیغ","فعال" if settings.get("moderation_ad_filter") else "نامشخص"),
+        ("حالت گروه","اطلاعات در دسترس نیست"),
     ]
     for i,(label,value) in enumerate(status):
         y=1122+i*34
@@ -582,8 +595,11 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
 
     # Congratulatory footer, preserving the reference composition.
     rect((16,1314,1008,1450),"#071321","#29415e",14)
-    txt(512,1356,"گزارش روزانه گروه شما آماده شد",25,"#f3c86b",True)
-    txt(512,1400,"با ادامه فعالیت اعضا، آمار دقیق‌تری ثبت خواهد شد.",16,white)
+    txt(512,1356,"تبریک! گزارش امروز گروه شما آماده شد",25,"#f3c86b",True)
+    txt(512,1400,"با ادامهٔ فعالیت اعضا، گزارش‌های دقیق‌تری ثبت خواهد شد.",16,white)
+    # Small celebratory vector accents matching the reference's footer balance.
+    d.polygon([(72,1360),(95,1328),(118,1360),(105,1393)],fill="#e7a52f")
+    d.polygon([(900,1380),(934,1350),(969,1357),(942,1393)],fill="#58d77d")
     txt(512,1480,"گزارش خودکار ربات MASIH GUARD BALE  •  『 Masih Hackring 』",14,muted)
     txt(512,1507,"گزارش بر پایه داده‌های واقعی ثبت‌شده توسط ربات است.",11,muted)
     handle,path=tempfile.mkstemp(prefix="mg-group-dashboard-",suffix=".png")
