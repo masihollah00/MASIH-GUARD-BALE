@@ -1086,8 +1086,15 @@ def _quick_bang(bot, message):
                 if len(participants) < 4:
                     error = "⚠️ برای شلیک آزاد، حداقل ۴ عضو باید قبلاً در این گروه پیام داده باشند؛ هنوز بازیکن کافی ثبت نشده است."
                 else:
-                    selected = random.sample(participants, 4)
-                    losers, winners = selected[:2], selected[2:]
+                    # The player who issued the command must always be part of
+                    # the round; the other three places are drawn from this group.
+                    shooter = next((item for item in participants if item[0] == shooter_id), None)
+                    pool = [item for item in participants if item[0] != shooter_id]
+                    if shooter is None or len(pool) < 3:
+                        error = "⚠️ بازیکن کافی برای این دور وجود ندارد؛ حداقل چهار عضو فعال لازم است."
+                    else:
+                        selected = [shooter] + random.sample(pool, 3)
+                        losers, winners = selected[:2], selected[2:]
 
             if not error:
                 con.execute("""INSERT INTO mg_bang_quick_cooldowns(user_id,last_shot,chat_id)
@@ -1588,7 +1595,11 @@ def handle_message(bot, message):
     text = (message.get("text") or "").strip().casefold()
     if chat.get("type") not in ("group", "supergroup"):
         return False
-    if text in {"بنگ", "bang", "/bang"} or text.startswith("/bang@"):
+    # Short Persian triggers are intentionally exact-match (with punctuation
+    # tolerance) so ordinary conversation is never mistaken for a game action.
+    quick_trigger = text.strip(" \\t\\r\\n.!؟،,؛;:!?").replace("ي", "ی").replace("ك", "ک")
+    if quick_trigger in {"بنگ", "bang", "/bang", "شلیک", "شلیک کن", "شلیک سریع",
+                         "پخ", "پَخ", "پخ کن", "پَخ کن"} or text.startswith("/bang@"):
         return _quick_bang(bot, message)
     if text in {"شروع بنگ", "ساخت اتاق بنگ"}:
         return create_room(bot, message)
