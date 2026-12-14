@@ -14,6 +14,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 from config import TIMEZONE
 from database import connect, get_group_settings, set_group_settings
+from moderation_rules import enabled_flags
 
 log = logging.getLogger("masih-advanced-groups")
 GROUP_TYPES = ("group", "supergroup")
@@ -393,6 +394,14 @@ def _dashboard_data(chat_id, start_utc, end_utc, previous_start_utc=None, bot=No
             hourly[datetime.fromisoformat(row["event_at"]).astimezone(TIMEZONE).hour] += 1
         except Exception:
             pass
+    group_settings = get_group_settings(chat_id) or {}
+    group_visibility = "نامشخص"
+    if bot is not None and hasattr(bot, "get_chat"):
+        try:
+            live_chat = bot.get_chat(chat_id) or {}
+            group_visibility = "عمومی" if live_chat.get("username") else "خصوصی"
+        except Exception:
+            log.exception("Could not determine group visibility for %s", chat_id)
     return {
         "known_total": known_total, "new_members": new_members, "active30": active30,
         "messages": messages, "active": active, "previous_messages": previous_messages,
@@ -402,7 +411,8 @@ def _dashboard_data(chat_id, start_utc, end_utc, previous_start_utc=None, bot=No
         "muted": moderation_map.get("mute", (0, 0))[0],
         "links": moderation_map.get("link", (0, 0))[1],
         "moderation": moderation_map,
-        "settings": get_group_settings(chat_id) or {},
+        "group_visibility": group_visibility,
+        "settings": group_settings,
     }
 
 
@@ -569,16 +579,19 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
         put((box[0]+box[2])//2, (box[1]+box[3])//2, "داده‌ای برای این بخش ثبت نشده", 13, muted, False)
     cover((684, 1120, 994, 1285), "#030b18")
     status = dashboard.get("settings", {})
+    flags = enabled_flags(status)
+    active_rules = sum(1 for value in flags.values() if value)
     status_rows = [
         ("ربات", "فعال"),
-        ("فیلتر لینک", "فعال" if status.get("link_filter") else "نامشخص"),
-        ("قوانین", "فعال" if status else "نامشخص"),
-        ("حالت گروه", "عمومی"),
+        ("فیلتر لینک", "فعال" if flags.get("link", False) else "خاموش"),
+        ("قوانین فعال", f"{fa(active_rules)}/{fa(len(flags))}"),
+        ("نوع گروه", dashboard.get("group_visibility", "نامشخص")),
     ]
     for idx, (label, value) in enumerate(status_rows):
         yy = 1142 + idx * 34
         put(704, yy, label, 12, white, False, "lm")
-        put(978, yy, value, 12, green if value == "فعال" else muted, True, "rm")
+        value_color = green if value == "فعال" or value == "عمومی" else (red if value == "خاموش" else muted)
+        put(978, yy, value, 12, value_color, True, "rm")
 
     # Dynamic group-specific footer text.
     cover((240, 1330, 784, 1420), "#030b18")
