@@ -98,6 +98,10 @@ class BaleClient:
     def get_chat(self, chat_id):
         return self.call("getChat", chat_id=chat_id)
 
+    def get_chat_member_count(self, chat_id):
+        """Return the current member count for one specific group."""
+        return self.call("getChatMembersCount", chat_id=chat_id)
+
     def get_file(self, file_id):
         return self.call("getFile", file_id=file_id)
 
