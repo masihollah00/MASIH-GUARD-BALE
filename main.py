@@ -1952,7 +1952,7 @@ def handle_message(bot, message):
     uid = sender.get("id")
     # /start in groups is intentionally silent; onboarding belongs in private chat.
     raw_text = str(message.get("text") or "").strip()
-    if chat.get("type") in ("group", "supergroup") and raw_text.split(maxsplit=1)[0].split("@", 1)[0].casefold() == "/start":
+    if chat.get("type") in ("group", "supergroup") and raw_text and raw_text.split(maxsplit=1)[0].split("@", 1)[0].casefold() == "/start":
         return
 
     if chat_id is None or uid is None:
