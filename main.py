@@ -1950,6 +1950,11 @@ def handle_message(bot, message):
     sender = message.get("from") or message.get("from_user") or {}
     chat_id = chat.get("id")
     uid = sender.get("id")
+    # /start in groups is intentionally silent; onboarding belongs in private chat.
+    raw_text = str(message.get("text") or "").strip()
+    if chat.get("type") in ("group", "supergroup") and raw_text.split(maxsplit=1)[0].split("@", 1)[0].casefold() == "/start":
+        return
+
     if chat_id is None or uid is None:
         return
 
@@ -2723,8 +2728,24 @@ def handle_message(bot, message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
 
-    # Reply to any private text, or to group messages explicitly addressed to the bot.
-    # This prevents ordinary questions from being silently dropped.
+    # A direct reply to this bot in a group gets only the fixed AI-status sentence.
+    # Do not invoke the local responder, AI service, owner suffix, or long fallback text.
+    reply_message = message.get("reply_to_message") or message.get("reply_to") or {}
+    reply_sender = reply_message.get("from") or reply_message.get("from_user") or reply_message.get("sender") or {}
+    own_bot_id = str(TOKEN).split(":", 1)[0].strip()
+    is_reply_to_this_bot = (
+        chat.get("type") in ("group", "supergroup")
+        and reply_message
+        and (
+            (own_bot_id.isdigit() and str(reply_sender.get("id") or "") == own_bot_id)
+            or str(reply_sender.get("username") or reply_sender.get("user_name") or "").lstrip("@").casefold() == "masihgardbot"
+        )
+    )
+    if is_reply_to_this_bot:
+        bot.send_message(chat_id, "هوش مصنوعی درحال پیاده سازی میباشد...")
+        return
+
+    # Private assistant questions and explicit group mentions/prefixes retain their normal routing.
     if not text.startswith("/"):
         addressed_text = extract_addressed_text(message)
         if addressed_text is not None:
@@ -2841,6 +2862,21 @@ def main():
     bot = BaleClient()
     deliver_backup_to_owner(bot)
     offset = get_poll_offset()
+    # Discard updates queued while the process was offline. Only messages arriving
+    # after this startup drain are eligible for command handling.
+    try:
+        for _ in range(5):
+            pending = bot.get_updates(offset=offset, timeout=0)
+            if not pending:
+                break
+            newest = max(int(item.get("update_id", 0)) for item in pending) + 1
+            if newest <= offset:
+                break
+            offset = newest
+            set_poll_offset(offset)
+            log.info("Skipped %s queued pre-start updates; next offset=%s", len(pending), offset)
+    except Exception:
+        log.exception("Could not drain pre-start update backlog; continuing with saved offset")
     HEALTH_STATE["last_poll"] = time.monotonic()
     signal.signal(signal.SIGTERM, request_shutdown)
     signal.signal(signal.SIGINT, request_shutdown)
