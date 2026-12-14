@@ -728,5 +728,41 @@ class BangEngineTests(unittest.TestCase):
         self.assertNotIn(r"\n", report)
 
 
+    def test_persian_shot_words_trigger_group_scoring_and_include_the_sender(self):
+        cases = [
+            ("شلیک!", -123, 10, (10, 11, 12, 13)),
+            ("پَخ", -456, 20, (20, 21, 22, 23)),
+        ]
+        samples = []
+        for text, chat_id, shooter_id, ids in cases:
+            chat = {"id": chat_id, "type": "supergroup"}
+            for uid in ids:
+                bang_engine.observe_group_user({
+                    "chat": chat,
+                    "from": {"id": uid, "first_name": f"بازیکن{uid}"},
+                })
+            samples.append([(str(uid), f"بازیکن{uid}") for uid in ids])
+            message = {
+                "chat": chat,
+                "from": {"id": shooter_id, "first_name": f"بازیکن{shooter_id}"},
+                "text": text,
+                "message_id": abs(chat_id),
+            }
+            with patch.object(bang_engine.random, "sample", side_effect=samples[-1:]):
+                self.assertTrue(bang_engine.handle_message(self.bot, message))
+            with bang_engine._db() as con:
+                event_count = con.execute(
+                    "SELECT COUNT(*) FROM mg_bang_quick_events WHERE chat_id=?",
+                    (str(chat_id),),
+                ).fetchone()[0]
+                shooter_score = con.execute(
+                    "SELECT score FROM mg_bang_quick_scores WHERE chat_id=? AND user_id=?",
+                    (str(chat_id), str(shooter_id)),
+                ).fetchone()
+            self.assertEqual(event_count, 1)
+            self.assertIsNotNone(shooter_score)
+            self.assertIn("MASIH BANG ARENA", self.bot.sent[-1][1])
+
+
 if __name__ == "__main__":
     unittest.main()
