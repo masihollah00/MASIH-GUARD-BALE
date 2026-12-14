@@ -1086,15 +1086,13 @@ def _quick_bang(bot, message):
                 if len(participants) < 4:
                     error = "⚠️ برای شلیک آزاد، حداقل ۴ عضو باید قبلاً در این گروه پیام داده باشند؛ هنوز بازیکن کافی ثبت نشده است."
                 else:
-                    # The player who issued the command must always be part of
-                    # the round; the other three places are drawn from this group.
+                    # Keep the caller in every free-shot round so a command
+                    # always affects the sender's own competitive record.
+                    selected = random.sample(participants, 4)
                     shooter = next((item for item in participants if item[0] == shooter_id), None)
-                    pool = [item for item in participants if item[0] != shooter_id]
-                    if shooter is None or len(pool) < 3:
-                        error = "⚠️ بازیکن کافی برای این دور وجود ندارد؛ حداقل چهار عضو فعال لازم است."
-                    else:
-                        selected = [shooter] + random.sample(pool, 3)
-                        losers, winners = selected[:2], selected[2:]
+                    if shooter and all(item[0] != shooter_id for item in selected):
+                        selected[-1] = shooter
+                    losers, winners = selected[:2], selected[2:]
 
             if not error:
                 con.execute("""INSERT INTO mg_bang_quick_cooldowns(user_id,last_shot,chat_id)
