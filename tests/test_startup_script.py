@@ -31,7 +31,7 @@ class StartupScriptTests(unittest.TestCase):
 
     def test_start_script_uses_single_command_and_python_preflight(self):
         script = (Path(__file__).resolve().parents[1] / "start.sh").read_text(encoding="utf-8")
-        self.assertIn('exec "$PYTHON_BIN" -u main.py', script)
+        self.assertIn('"$PYTHON_BIN" -u main.py &', script)
         self.assertIn('import main; print("[MASIH GUARD] Startup checks passed.")', script)
         self.assertIn("requirements.sha256", script)
         self.assertIn("--retries 3", script)
