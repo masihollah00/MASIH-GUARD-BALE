@@ -371,13 +371,17 @@ def _turn_player(room):
 def _room_text(room):
     d = room["data"]
     players = d["players"]
-    lines = ["💠 <b>MASIH BANG | میدان انرژی</b>",
-             "━━━━━━━━━━━━━━━━━━━━",
-             "🎮 وضعیت: " + ("اتاق انتظار" if room["state"] == "lobby" else "مسابقه فعال" if room["state"] == "active" else "پایان‌یافته"),
-             f"👥 بازیکنان: <b>{len(players)}/{MAX_PLAYERS}</b>"]
+    state_label = "🟡 لابی و انتظار" if room["state"] == "lobby" else "🟢 میدان در جریان" if room["state"] == "active" else "🏁 مسابقه پایان‌یافته"
+    lines = ["╭━━━ 💠 <b>MASIH BANG ARENA</b> ━━━╮",
+             f"🎮 وضعیت: <b>{state_label}</b>",
+             f"👥 ترکیب میدان: <b>{len(players)}/{MAX_PLAYERS}</b>",
+             "━━━━━━━━━━━━━━━━━━━━"]
     for i, p in enumerate(players, 1):
-        status = "حذف‌شده" if p["hp"] <= 0 else f"سلامت {p['hp']} | سپر {p['shield']} | انرژی {p['energy']}"
-        lines.append(f"{i}. {html.escape(p['name'])} — {status}")
+        if p["hp"] <= 0:
+            status = "⛔ از دور خارج"
+        else:
+            status = f"💚 سلامت {p['hp']}  |  🛡 سپر {p['shield']}  |  ⚡ انرژی {p['energy']}"
+        lines.append(f"{i}. <b>{html.escape(p['name'])}</b>\n   {status}")
     if room["state"] == "active":
         current = _turn_player(room)
         if current:
@@ -408,14 +412,14 @@ def _keyboard(room):
         current = _turn_player(room)
         if not current:
             return []
-        rows = [[_btn("🛡️ سپر انرژی", f"bang:act:{rid}:shield"),
-                 _btn("🔋 شارژ", f"bang:act:{rid}:charge")],
-                [_btn("🧩 ترمیم اضطراری", f"bang:act:{rid}:repair")]]
+        rows = [[_btn("🛡️ فعال‌سازی سپر", f"bang:act:{rid}:shield"),
+                 _btn("⚡ شارژ انرژی", f"bang:act:{rid}:charge")],
+                [_btn("💚 بازیابی سلامت", f"bang:act:{rid}:repair")]]
         targets = [p for p in _living(room) if str(p["id"]) != str(current["id"])]
         for p in targets:
             rows.append([
-                _btn("⚡ پالس: " + p["name"][:14], f"bang:target:{rid}:{p['id']}"),
-                _btn("✨ اورلود: " + p["name"][:14], f"bang:target:{rid}:{p['id']}:overload")
+                _btn("💥 پَخ پالس: " + p["name"][:14], f"bang:target:{rid}:{p['id']}"),
+                _btn("🌟 موج انرژی: " + p["name"][:14], f"bang:target:{rid}:{p['id']}:overload")
             ])
         return rows
     return [[_btn("🏆 آمار بازیکنان", "bang:leaderboard"), _btn("🔁 بازی دوباره", f"bang:rematch:{rid}")]]
@@ -1132,27 +1136,33 @@ def _quick_bang(bot, message):
         )
 
     detail_lines = [
-        f"• <b>{html.escape(item['name'])}</b>: {item['before']} ← "
-        f"<b>{item['after']}</b> (<code>{item['delta']:+d}</code>)"
+        f"{'🟢' if item['delta'] > 0 else '🔴'} <b>{html.escape(item['name'])}</b>  "
+        f"<code>{item['before']:+d}</code>  ⟶  "
+        f"<b>{item['after']:+d}</b>  <i>({item['delta']:+d})</i>"
         for item in score_rows
     ]
-    description = ("🎯 <b>دوئل ریپلای</b>" if mode == "reply_duel"
-                   else "💥 <b>شلیک آزاد؛ چهار عضو تصادفی انتخاب شدند</b>")
+    winners_text = "  •  ".join(html.escape(name) for _, name in winners)
+    losers_text = "  •  ".join(html.escape(name) for _, name in losers)
+    description = ("⚔️ <b>دوئل رو در رو</b>" if mode == "reply_duel"
+                   else "🎲 <b>میدان آزاد | انتخاب تصادفی چهار بازیکن</b>")
     result = (
-        "💠 <b>MASIH BANG PRO | گزارش رویداد</b>\n"
+        "╭━━━ 💠 <b>MASIH BANG ARENA</b> ━━━╮\n"
+        f"   <i>گزارش رسمی میدان | {event_ref}</i>\n"
+        "╰━━━━━━━━━━━━━━━━━━━━╯\n\n"
+        f"🎮 <b>{description}</b>\n"
+        f"🎯 آغازگر حرکت: <b>{html.escape(shooter_name)}</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"🧾 شناسه رویداد: <code>{event_ref}</code>\n"
-        f"🔹 شلیک‌کننده: <b>{html.escape(shooter_name)}</b>\n"
-        f"{description}\n"
-        f"{format_players(losers, -1)}\n"
-        f"{format_players(winners, 1)}\n"
+        "💥 <b>نتیجه میدان</b>\n"
+        f"🟢 برندگان: {winners_text}\n"
+        f"🔴 بازندگان: {losers_text}\n"
+        "✨ <b>پَخ! امتیازها به‌روزرسانی شدند.</b>\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        "📊 <b>دفتر تغییر امتیاز</b>\n"
+        "🏅 <b>تغییر امتیاز بازیکنان</b>\n"
         + "\n".join(detail_lines) + "\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"🧠 <b>منطق نتیجه:</b> {html.escape(reason)}\n"
-        "⏱️ محدودیت شلیک: هر کاربر هر ۵ دقیقه یک‌بار\n"
-        "<i>تمام امتیازها مجازی و مختص همین گروه هستند؛ انتخاب‌ها تصادفی‌اند.</i>"
+        f"📌 <b>قانون این دور:</b> {html.escape(reason)}\n"
+        "⏳ زمان استراحت شلیک‌کننده: <b>۵ دقیقه</b>\n"
+        "<i>امتیازها مجازی‌اند و رتبه‌بندی فقط برای همین گروه محاسبه می‌شود.</i>"
     )
     _send(bot, chat_id, result)
     return True
