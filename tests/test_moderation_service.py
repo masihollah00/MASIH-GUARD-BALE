@@ -394,4 +394,30 @@ if __name__=="__main__":
         with patch.object(moderation_service, "_admin", return_value=False), patch("database.get_group_settings", return_value=settings), patch("vip_security_service.custom_violation", return_value=None), patch.object(moderation_service, "_remove_message", return_value=True), patch.object(moderation_service, "_record_moderation_event"), patch.object(moderation_service, "_security_notice"):
             self.assertTrue(moderation_service.moderate_group_content(self.bot, link_message))
 
+    def test_profanity_is_deleted_silently_for_owner_admin_and_bot_sender(self):
+        cases = [
+            self.msg(1, 801, "احمق"),
+            self.msg(2, 802, "بی‌شعور"),
+            self.msg(999, 803, "کثافت"),
+        ]
+        for message in cases:
+            with patch.object(moderation_service, "_admin", return_value=True), \
+                 patch.object(moderation_service, "_record_moderation_event"), \
+                 patch.object(moderation_service, "_record_auto_violation") as strikes:
+                self.assertTrue(moderation_service.remove_profanity_silently(self.bot, message))
+                strikes.assert_not_called()
+        self.assertEqual(self.bot.deleted, [(-800, 801), (-800, 802), (-800, 803)])
+        self.assertEqual(self.bot.sent, [])
+        self.assertEqual(self.bot.restrictions, [])
 
+    def test_fallback_profanity_path_never_mutes_or_sends_warning(self):
+        message = self.msg(77, 804, "احمق")
+        with patch("database.get_group_settings", return_value={"mg_auto_moderation_strikes": True}), \
+             patch.object(moderation_service, "_admin", return_value=False), \
+             patch.object(moderation_service, "_remove_message", return_value=True), \
+             patch.object(moderation_service, "_record_moderation_event"), \
+             patch.object(moderation_service, "_record_auto_violation") as strikes:
+            self.assertTrue(moderation_service.moderate_group_content(self.bot, message))
+        strikes.assert_not_called()
+        self.assertEqual(self.bot.sent, [])
+        self.assertEqual(self.bot.restrictions, [])
