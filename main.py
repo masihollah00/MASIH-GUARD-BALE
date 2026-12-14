@@ -2848,7 +2848,11 @@ def main():
     retry_delay = 2
     while not SHUTDOWN_REQUESTED:
         try:
+            # Refresh health before Bale long-polling so a healthy wait is not
+            # mistaken for a dead process by the hosting health probe.
+            HEALTH_STATE["last_poll"] = time.monotonic()
             updates = bot.get_updates(offset=offset, timeout=POLL_TIMEOUT)
+            HEALTH_STATE["last_poll"] = time.monotonic()
             try:
                 run_due_scheduled_messages(bot)
             except Exception:
