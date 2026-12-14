@@ -432,40 +432,8 @@ def create_daily_report_card(title, report_date, messages, active_users, hourly,
     def cover(box, fill=panel):
         d.rectangle(box, fill=fill)
 
-    # Redraw all fixed Persian headings over the supplied artwork so no
-    # misspelled/sample text from the source image remains visible.
-    cover((300, 14, 724, 65), "#030916")
-    put(512, 39, "گزارش آماری روزانهٔ گروه", 25, white)
-    cover((300, 67, 724, 112), "#030916")
-    put(512, 88, "MASIH HACKERING", 26, white)
-    cover((320, 112, 704, 139), "#030916")
-    put(512, 126, "گزارش خودکار ربات MASIH GUARD BALE", 13, muted, False)
-    # KPI card captions, kept inside their original six cards.
-    card_labels = [
-        (102, "اعضای ثبت‌شده"), (269, "اعضای جدید"),
-        (452, "اعضای خروجی"), (637, "رشد خالص پیام‌ها"),
-        (802, "پیام‌های ارسال‌شده"), (949, "کاربران فعال"),
-    ]
-    for x, label in card_labels:
-        cover((x-72, 286, x+72, 321), "#050d1b")
-        put(x, 304, label, 12, white, False)
-    cover((70, 456, 490, 493), "#030b18")
-    put(280, 474, "نمودار فعالیت ۲۴ ساعت گذشته", 17, blue)
-    cover((540, 456, 990, 493), "#030b18")
-    put(765, 474, "منابع ورود اعضا", 17, blue)
-    cover((25, 732, 345, 784), "#030b18")
-    put(185, 755, "مقایسه با روز قبل", 17, blue)
-    cover((375, 732, 650, 784), "#030b18")
-    put(512, 755, "آمار مدیریت و نظارت", 17, blue)
-    cover((680, 732, 995, 810), "#030b18")
-    put(838, 750, "سه کاربر برتر از نظر فعالیت", 15, "#f3c86b")
-    put(838, 778, "(بیشترین پیام ارسال‌شده)", 12, muted, False)
-    cover((25, 1060, 345, 1118), "#030b18")
-    put(185, 1088, "موضوعات محبوب امروز", 16, blue)
-    cover((375, 1060, 650, 1118), "#030b18")
-    put(512, 1088, "ساعت اوج فعالیت", 16, blue)
-    cover((680, 1060, 995, 1118), "#030b18")
-    put(838, 1088, "وضعیت گروه", 16, blue)
+    # Keep every fixed heading and label exactly as it appears in the
+    # supplied reference image. Only dynamic group data is overlaid below.
 
     # Date and group-specific greeting.
     # Preserve the original date-card heading and clock artwork; replace only dynamic text.
