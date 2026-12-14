@@ -1958,6 +1958,22 @@ def handle_message(bot, message):
     if chat_id is None or uid is None:
         return
 
+    # Replies to the bot in groups always receive one fixed, short status line.
+    reply_message = message.get("reply_to_message") or message.get("reply_to") or {}
+    reply_sender = reply_message.get("from") or reply_message.get("from_user") or reply_message.get("sender") or {}
+    own_bot_id = str(TOKEN).split(":", 1)[0].strip()
+    is_reply_to_this_bot = (
+        chat.get("type") in ("group", "supergroup")
+        and bool(reply_message)
+        and (
+            (own_bot_id.isdigit() and str(reply_sender.get("id") or "") == own_bot_id)
+            or str(reply_sender.get("username") or reply_sender.get("user_name") or "").lstrip("@").casefold() == "masihgardbot"
+        )
+    )
+    if is_reply_to_this_bot:
+        bot.send_message(chat_id, "هوش مصنوعی درحال پیاده سازی میباشد...")
+        return
+
     # Mini-app payloads are untrusted. Only explicit, allowlisted actions are accepted.
     web_app_data = message.get("web_app_data") or {}
     if web_app_data:
@@ -2727,23 +2743,6 @@ def handle_message(bot, message):
                 if handle_mafia_message(bot, mafia_message):
                     log_action(uid, "assistant_mafia_start" if detect_mafia_start(text) else "mafia_command", text[:100])
                     return
-
-    # A direct reply to this bot in a group gets only the fixed AI-status sentence.
-    # Do not invoke the local responder, AI service, owner suffix, or long fallback text.
-    reply_message = message.get("reply_to_message") or message.get("reply_to") or {}
-    reply_sender = reply_message.get("from") or reply_message.get("from_user") or reply_message.get("sender") or {}
-    own_bot_id = str(TOKEN).split(":", 1)[0].strip()
-    is_reply_to_this_bot = (
-        chat.get("type") in ("group", "supergroup")
-        and reply_message
-        and (
-            (own_bot_id.isdigit() and str(reply_sender.get("id") or "") == own_bot_id)
-            or str(reply_sender.get("username") or reply_sender.get("user_name") or "").lstrip("@").casefold() == "masihgardbot"
-        )
-    )
-    if is_reply_to_this_bot:
-        bot.send_message(chat_id, "هوش مصنوعی درحال پیاده سازی میباشد...")
-        return
 
     # Private assistant questions and explicit group mentions/prefixes retain their normal routing.
     if not text.startswith("/"):
