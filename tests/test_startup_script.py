@@ -35,6 +35,10 @@ class StartupScriptTests(unittest.TestCase):
         self.assertIn('import main; print("[MASIH GUARD] Startup checks passed.")', script)
         self.assertIn("requirements.sha256", script)
         self.assertIn("--retries 3", script)
+        self.assertIn("automatic crash recovery", script)
+        self.assertIn('trap request_stop TERM INT', script)
+        self.assertIn('"$PYTHON_BIN" -u main.py &', script)
+        self.assertIn("Restarting in", script)
 
 
 if __name__ == "__main__":
