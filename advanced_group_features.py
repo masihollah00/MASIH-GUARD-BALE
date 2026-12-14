@@ -310,7 +310,7 @@ def _font(size, bold=False):
     return ImageFont.load_default()
 
 
-def _dashboard_data(chat_id, start_utc, end_utc, previous_start_utc=None):
+def _dashboard_data(chat_id, start_utc, end_utc, previous_start_utc=None, bot=None):
     """Collect only metrics that are actually persisted for this group."""
     _ensure()
     start, end = start_utc.isoformat(), end_utc.isoformat()
@@ -341,7 +341,16 @@ def _dashboard_data(chat_id, start_utc, end_utc, previous_start_utc=None):
             (str(chat_id), start, end),
         ).fetchone()
     members = list(member_rows)
+    # Prefer Bale's live member count for this chat; local rows are only a
+    # fallback because the bot may have joined after some members did.
     known_total = len(members)
+    if bot is not None and hasattr(bot, "get_chat_member_count"):
+        try:
+            live_count = bot.get_chat_member_count(chat_id)
+            if live_count is not None:
+                known_total = int(live_count)
+        except Exception:
+            log.exception("Could not fetch live member count for group %s", chat_id)
     new_members = 0
     active30 = 0
     for row in members:
@@ -619,7 +628,7 @@ def send_group_stats_report(bot, chat_id):
     start_local=end_local-timedelta(hours=24)
     start_utc=start_local.astimezone(timezone.utc)
     end_utc=end_local.astimezone(timezone.utc)
-    data=_dashboard_data(chat_id,start_utc,end_utc,start_utc-timedelta(hours=24))
+    data=_dashboard_data(chat_id,start_utc,end_utc,start_utc-timedelta(hours=24),bot=bot)
     title=_group_title(chat_id)
     path=create_daily_report_card(
         title,start_local.strftime("%Y/%m/%d"),data["messages"],data["active"],
@@ -648,7 +657,7 @@ def send_daily_group_report(bot, chat_id, report_date=None, mark_sent=True):
     start_local = end_local - timedelta(days=1)
     start_utc = start_local.astimezone(timezone.utc)
     end_utc = end_local.astimezone(timezone.utc)
-    dashboard = _dashboard_data(chat_id, start_utc, end_utc, start_utc-timedelta(days=1))
+    dashboard = _dashboard_data(chat_id, start_utc, end_utc, start_utc-timedelta(days=1), bot=bot)
     messages, active_users, hourly = dashboard["messages"], dashboard["active"], dashboard["hourly"]
     top_chatters = dashboard["top"]
     title = _group_title(chat_id)
