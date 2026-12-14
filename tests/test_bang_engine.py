@@ -764,5 +764,30 @@ class BangEngineTests(unittest.TestCase):
             self.assertIn("MASIH BANG ARENA", self.bot.sent[-1][1])
 
 
+    def test_free_shot_includes_sender_even_if_random_draw_misses_them(self):
+        for uid in (10, 11, 12, 13, 14):
+            bang_engine.observe_group_user({
+                "chat": self.msg["chat"],
+                "from": {"id": uid, "first_name": f"بازیکن{uid}"},
+            })
+        message = dict(self.msg, text="شلیک", message_id=24680)
+        with patch.object(bang_engine.random, "sample", return_value=[
+            ("11", "بازیکن11"), ("12", "بازیکن12"),
+            ("13", "بازیکن13"), ("14", "بازیکن14"),
+        ]):
+            self.assertTrue(bang_engine.handle_message(self.bot, message))
+        with bang_engine._db() as con:
+            row = con.execute(
+                "SELECT score FROM mg_bang_quick_scores WHERE chat_id='-123' AND user_id='10'"
+            ).fetchone()
+            event = con.execute(
+                "SELECT details_json FROM mg_bang_quick_events WHERE chat_id='-123'"
+            ).fetchone()
+        self.assertIsNotNone(row)
+        self.assertEqual(row["score"], 2)
+        participants = __import__("json").loads(event["details_json"])["participants"]
+        self.assertIn("10", {str(player["user_id"]) for player in participants})
+
+
 if __name__ == "__main__":
     unittest.main()
