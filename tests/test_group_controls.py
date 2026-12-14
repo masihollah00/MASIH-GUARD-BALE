@@ -18,12 +18,11 @@ class FakeBot:
     def get_chat(self, chat_id):
         return {"permissions": dict(getattr(self, "permissions", {
             "can_send_messages": True,
-            "can_send_photos": True,
-            "can_send_videos": True,
-            "can_send_documents": True,
-            "can_send_audios": True,
-            "can_send_other_messages": True,
-            "can_add_web_page_previews": True,
+            "can_send_media_messages": True,
+            "can_send_link_message": True,
+            "can_send_forwarded_message": True,
+            "can_reply_to_story": True,
+            "can_add_story": True,
         }))}
 
     def set_chat_permissions(self, chat_id, permissions):
@@ -347,12 +346,11 @@ if __name__ == "__main__":
         state = {}
         original = {
             "can_send_messages": True,
-            "can_send_photos": True,
-            "can_send_videos": True,
-            "can_send_documents": False,
-            "can_send_audios": True,
-            "can_send_other_messages": True,
-            "can_add_web_page_previews": False,
+            "can_send_media_messages": True,
+            "can_send_link_message": True,
+            "can_send_forwarded_message": False,
+            "can_reply_to_story": True,
+            "can_add_story": True,
         }
         self.bot.permissions = dict(original)
         with patch.object(group_controls, "is_group_admin", return_value=True), \
@@ -363,9 +361,11 @@ if __name__ == "__main__":
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
             self.assertTrue(state["group_lock_previous_permissions"] == original)
             self.assertFalse(self.bot.permissions["can_send_messages"])
-            self.assertFalse(self.bot.permissions["can_send_photos"])
-            self.assertFalse(self.bot.permissions["can_send_videos"])
-            self.assertFalse(self.bot.permissions["can_send_other_messages"])
+            self.assertFalse(self.bot.permissions["can_send_media_messages"])
+            self.assertFalse(self.bot.permissions["can_send_link_message"])
+            self.assertFalse(self.bot.permissions["can_send_forwarded_message"])
+            self.assertFalse(self.bot.permissions["can_reply_to_story"])
+            self.assertFalse(self.bot.permissions["can_add_story"])
 
             self.message["text"] = "وضعیت قفل گروه"
             self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
