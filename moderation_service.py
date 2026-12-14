@@ -369,6 +369,37 @@ def _auto_moderation_setting_text(chat_id):
     )
 
 
+def remove_profanity_silently(bot, message):
+    """Delete profanity from any group sender without warnings or restrictions."""
+    chat = message.get("chat") or {}
+    if not _is_group(chat):
+        return False
+    raw_text = str(message.get("text") or message.get("caption") or "").strip()
+    if not raw_text:
+        return False
+    try:
+        from moderation_rules import detect_violation
+        if detect_violation(message, {"profanity": True}) != "profanity":
+            return False
+        deleted = _remove_message(bot, chat.get("id"), message)
+        _record_moderation_event(
+            chat.get("id"),
+            (message.get("from") or message.get("from_user") or {}).get("id"),
+            "profanity",
+            deleted,
+        )
+        if not deleted:
+            _LOGGER.warning(
+                "Profanity detected but deletion failed (chat_id=%s,message_id=%s)",
+                chat.get("id"), _message_id(message),
+            )
+        # Deliberately do not warn, mute, strike, or send any group message.
+        return True
+    except Exception:
+        _LOGGER.exception("Silent profanity moderation failed (chat_id=%s)", chat.get("id"))
+        return False
+
+
 def moderate_group_content(bot, message):
     """Apply configurable per-group anti-abuse filters before command handling."""
     chat = message.get("chat") or {}
@@ -529,6 +560,9 @@ def moderate_group_content(bot, message):
 
     deleted = _remove_message(bot, chat.get("id"), message)
     _record_moderation_event(chat.get("id"), sender_id, reason, deleted)
+    if reason == "profanity":
+        # Profanity is deletion-only, including for group owners/admins and bot-authored updates.
+        return True
     strike_count = None
     auto_restriction_applied = False
     if settings.get("mg_auto_moderation_strikes", False):
