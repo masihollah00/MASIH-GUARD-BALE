@@ -303,10 +303,10 @@ def handle_group_control_message(bot, message):
         if action == "status":
             _send(
                 bot, chat_id,
-                "『 <b>MASIH GUARD</b> 』\\n🔐 <b>وضعیت قفل سراسری گروه</b>\\n"
+                "『 <b>MASIH GUARD</b> 』\n🔐 <b>وضعیت قفل سراسری گروه</b>\n"
                 + ("🔴 گروه در حالت قفل است؛ ارسال اعضای عادی بسته است." if locked
                    else "🟢 گروه باز است؛ محدودیت سراسری توسط این ربات فعال نیست.")
-                + "\\nفرمان‌ها: <code>قفل گروه</code> | <code>باز کردن گروه</code>",
+                + "\nفرمان‌ها: <code>قفل گروه</code> | <code>باز کردن گروه</code>",
             )
             return True
         if bool(enabled) == locked:
@@ -346,7 +346,7 @@ def handle_group_control_message(bot, message):
                 set_group_settings(chat_id, settings)
                 result_text = "🔓 گروه باز شد؛ مجوزهای قبلی گروه دقیقاً بازیابی شدند."
             log_action(user_id, "group_global_lock_changed", f"chat_id={chat_id}; locked={int(bool(enabled))}")
-            _send(bot, chat_id, "『 <b>MASIH GUARD</b> 』\\n" + result_text)
+            _send(bot, chat_id, "『 <b>MASIH GUARD</b> 』\n" + result_text)
         except Exception:
             log.exception("Global group lock operation failed for chat %s", chat_id)
             _send(bot, chat_id, "⚠️ تغییر وضعیت گروه انجام نشد؛ مجوزهای ربات و پشتیبانی setChatPermissions در بله را بررسی کنید. تنظیمات قبلی حفظ شدند.")
