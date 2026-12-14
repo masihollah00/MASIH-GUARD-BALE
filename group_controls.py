@@ -73,6 +73,42 @@ def _parse_flood_command(text):
 
 
 
+def _parse_group_lock_command(text):
+    value = normalize(text)
+    commands = {
+        "قفل گروه": ("set", True),
+        "قفل گپ": ("set", True),
+        "قفل چت": ("set", True),
+        "بستن گروه": ("set", True),
+        "بستن گپ": ("set", True),
+        "باز کردن گروه": ("set", False),
+        "بازکردن گروه": ("set", False),
+        "باز کردن گپ": ("set", False),
+        "بازکردن گپ": ("set", False),
+        "باز کردن چت": ("set", False),
+        "بازکردن چت": ("set", False),
+        "رفع قفل گروه": ("set", False),
+        "بازگشایی گروه": ("set", False),
+        "آزاد کردن گروه": ("set", False),
+        "وضعیت قفل گروه": ("status", None),
+        "وضعیت قفل گپ": ("status", None),
+        "وضعیت گروه": ("status", None),
+    }
+    return commands.get(value)
+
+
+_GROUP_SEND_PERMISSIONS = (
+    "can_send_messages", "can_send_audios", "can_send_documents",
+    "can_send_photos", "can_send_videos", "can_send_video_notes",
+    "can_send_voice_notes", "can_send_polls", "can_send_other_messages",
+    "can_add_web_page_previews",
+)
+
+
+def _group_lock_status(settings):
+    return bool(settings.get("group_lock_previous_permissions"))
+
+
 def _parse_media_lock_command(text):
     value = normalize(text)
     if value in ("وضعیت قفل رسانه", "وضعیت قفل رسانه‌ها", "وضعیت قفل رسانه ها", "قفل‌های رسانه", "قفل های رسانه"):
@@ -250,7 +286,8 @@ def handle_group_control_message(bot, message):
     ad_report = raw in ("گزارش تبلیغات", "گزارش تبلیغاتی", "آمار تبلیغات")
     ad_exemption_action = raw if raw in ("استثنا تبلیغات", "حذف استثنا تبلیغات", "فهرست استثنا تبلیغات") else None
     domain_command = _parse_domain_command(raw)
-    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and media_lock_command is None and content_lock_command is None and spam_threshold_command is None and trusted_user_command is None and domain_command is None: return False
+    group_lock_command = _parse_group_lock_command(raw)
+    if title is None and command is None and flood_command is None and duplicate_command is None and ad_term_command is None and not ad_report and ad_exemption_action is None and slowmode_command is None and media_lock_command is None and content_lock_command is None and spam_threshold_command is None and trusted_user_command is None and domain_command is None and group_lock_command is None: return False
     chat_id = chat.get("id")
     sender = message.get("from") or message.get("from_user") or {}
     user_id = sender.get("id")
@@ -259,8 +296,61 @@ def handle_group_control_message(bot, message):
         _send(bot,chat_id,"⛔ تغییر تنظیمات حفاظتی فقط برای مالک یا مدیر تأییدشده همین گروه امکان‌پذیر است.")
         return True
 
-
-
+    if group_lock_command is not None:
+        action, enabled = group_lock_command
+        settings = get_group_settings(chat_id)
+        locked = _group_lock_status(settings)
+        if action == "status":
+            _send(
+                bot, chat_id,
+                "『 <b>MASIH GUARD</b> 』\\n🔐 <b>وضعیت قفل سراسری گروه</b>\\n"
+                + ("🔴 گروه در حالت قفل است؛ ارسال اعضای عادی بسته است." if locked
+                   else "🟢 گروه باز است؛ محدودیت سراسری توسط این ربات فعال نیست.")
+                + "\\nفرمان‌ها: <code>قفل گروه</code> | <code>باز کردن گروه</code>",
+            )
+            return True
+        if bool(enabled) == locked:
+            _send(bot, chat_id, "ℹ️ " + ("قفل گروه از قبل فعال است." if enabled else "گروه از قبل باز است."))
+            return True
+        if not hasattr(bot, "get_chat") or not hasattr(bot, "set_chat_permissions"):
+            _send(bot, chat_id, "⚠️ نسخه API بله این عملیات را در دسترس قرار نداده است.")
+            return True
+        try:
+            chat_info = bot.get_chat(chat_id) or {}
+            current = chat_info.get("permissions") or {}
+            if not isinstance(current, dict):
+                raise ValueError("Bale returned invalid group permissions")
+            if enabled:
+                snapshot = {key: bool(value) for key, value in current.items() if key.startswith("can_")}
+                if not snapshot:
+                    raise ValueError("Bale did not return current default permissions")
+                updated = dict(current)
+                for key in _GROUP_SEND_PERMISSIONS:
+                    updated[key] = False
+                # Persist the exact pre-lock defaults so unlock restores the group's prior state.
+                settings["group_lock_previous_permissions"] = snapshot
+                set_group_settings(chat_id, settings)
+                try:
+                    bot.set_chat_permissions(chat_id, updated)
+                except Exception:
+                    settings.pop("group_lock_previous_permissions", None)
+                    set_group_settings(chat_id, settings)
+                    raise
+                result_text = "🔒 قفل سراسری فعال شد؛ ارسال پیام و رسانه برای اعضای عادی بسته شد. مدیران گروه همچنان طبق مجوز بله مدیریت می‌کنند."
+            else:
+                snapshot = settings.get("group_lock_previous_permissions")
+                if not isinstance(snapshot, dict) or not snapshot:
+                    raise ValueError("No saved pre-lock permissions are available")
+                bot.set_chat_permissions(chat_id, snapshot)
+                settings.pop("group_lock_previous_permissions", None)
+                set_group_settings(chat_id, settings)
+                result_text = "🔓 گروه باز شد؛ مجوزهای قبلی گروه دقیقاً بازیابی شدند."
+            log_action(user_id, "group_global_lock_changed", f"chat_id={chat_id}; locked={int(bool(enabled))}")
+            _send(bot, chat_id, "『 <b>MASIH GUARD</b> 』\\n" + result_text)
+        except Exception:
+            log.exception("Global group lock operation failed for chat %s", chat_id)
+            _send(bot, chat_id, "⚠️ تغییر وضعیت گروه انجام نشد؛ مجوزهای ربات و پشتیبانی setChatPermissions در بله را بررسی کنید. تنظیمات قبلی حفظ شدند.")
+        return True
 
     if spam_threshold_command is not None:
         action, key, count, default, minimum, maximum, label = spam_threshold_command
