@@ -97,11 +97,11 @@ def _parse_group_lock_command(text):
     return commands.get(value)
 
 
+# Bale's documented member-permission fields (rather than Telegram-only media flags).
 _GROUP_SEND_PERMISSIONS = (
-    "can_send_messages", "can_send_audios", "can_send_documents",
-    "can_send_photos", "can_send_videos", "can_send_video_notes",
-    "can_send_voice_notes", "can_send_polls", "can_send_other_messages",
-    "can_add_web_page_previews",
+    "can_send_messages", "can_send_media_messages",
+    "can_send_link_message", "can_send_forwarded_message",
+    "can_reply_to_story", "can_add_story",
 )
 
 
