@@ -1143,7 +1143,7 @@ def _quick_bang(bot, message):
     ]
     winners_text = "  •  ".join(html.escape(name) for _, name in winners)
     losers_text = "  •  ".join(html.escape(name) for _, name in losers)
-    description = ("⚔️ <b>دوئل رو در رو</b>" if mode == "reply_duel"
+    description = ("⚔️ <b>دوئل ریپلای | رو در رو</b>" if mode == "reply_duel"
                    else "🎲 <b>میدان آزاد | انتخاب تصادفی چهار بازیکن</b>")
     result = (
         "╭━━━ 💠 <b>MASIH BANG ARENA</b> ━━━╮\n"
@@ -1160,7 +1160,7 @@ def _quick_bang(bot, message):
         "🏅 <b>تغییر امتیاز بازیکنان</b>\n"
         + "\n".join(detail_lines) + "\n"
         "━━━━━━━━━━━━━━━━━━━━\n"
-        f"📌 <b>قانون این دور:</b> {html.escape(reason)}\n"
+        f"📌 <b>منطق نتیجه:</b> {html.escape(reason)}\n"
         "⏳ زمان استراحت شلیک‌کننده: <b>۵ دقیقه</b>\n"
         "<i>امتیازها مجازی‌اند و رتبه‌بندی فقط برای همین گروه محاسبه می‌شود.</i>"
     )
