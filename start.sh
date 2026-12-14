@@ -94,5 +94,50 @@ echo "[MASIH GUARD] Checking Python files and required imports..."
 "$PYTHON_BIN" -m py_compile main.py
 "$PYTHON_BIN" -c 'import main; print("[MASIH GUARD] Startup checks passed.")'
 
-echo "[MASIH GUARD] Starting MASIH GUARD..."
-exec "$PYTHON_BIN" -u main.py
+echo "[MASIH GUARD] Starting MASIH GUARD with automatic crash recovery..."
+
+# Wispbyte starts this script as the server process. Keep the shell alive and
+# relaunch the Bale polling process after unexpected exits. Host-level stops
+# still work because SIGTERM/SIGINT are forwarded to the child.
+STOP_REQUESTED=0
+CHILD_PID=""
+RESTART_DELAY=2
+
+request_stop() {
+  STOP_REQUESTED=1
+  echo "[MASIH GUARD] Stop signal received; shutting down the bot..."
+  if [ -n "$CHILD_PID" ]; then
+    kill -TERM "$CHILD_PID" 2>/dev/null || true
+  fi
+}
+trap request_stop TERM INT
+
+while [ "$STOP_REQUESTED" -eq 0 ]; do
+  STARTED_AT="$(date +%s)"
+  "$PYTHON_BIN" -u main.py &
+  CHILD_PID=$!
+  set +e
+  wait "$CHILD_PID"
+  EXIT_CODE=$?
+  set -e
+  CHILD_PID=""
+
+  if [ "$STOP_REQUESTED" -eq 1 ]; then
+    break
+  fi
+
+  RUNTIME="$(( $(date +%s) - STARTED_AT ))"
+  if [ "$RUNTIME" -ge 300 ]; then
+    RESTART_DELAY=2
+  fi
+  echo "[MASIH GUARD] Bot process exited (code=$EXIT_CODE, runtime=${RUNTIME}s). Restarting in ${RESTART_DELAY}s..."
+  sleep "$RESTART_DELAY" &
+  SLEEP_PID=$!
+  wait "$SLEEP_PID" || true
+  RESTART_DELAY=$(( RESTART_DELAY * 2 ))
+  if [ "$RESTART_DELAY" -gt 60 ]; then
+    RESTART_DELAY=60
+  fi
+done
+
+echo "[MASIH GUARD] Supervisor stopped cleanly."
