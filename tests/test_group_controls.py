@@ -15,6 +15,23 @@ class FakeBot:
     def set_chat_title(self, chat_id, title):
         return True
 
+    def get_chat(self, chat_id):
+        return {"permissions": dict(getattr(self, "permissions", {
+            "can_send_messages": True,
+            "can_send_photos": True,
+            "can_send_videos": True,
+            "can_send_documents": True,
+            "can_send_audios": True,
+            "can_send_other_messages": True,
+            "can_add_web_page_previews": True,
+        }))}
+
+    def set_chat_permissions(self, chat_id, permissions):
+        self.permissions = dict(permissions)
+        self.permission_calls = getattr(self, "permission_calls", [])
+        self.permission_calls.append((chat_id, dict(permissions)))
+        return True
+
 
 class GroupFloodControlTests(unittest.TestCase):
     def setUp(self):
@@ -325,3 +342,44 @@ class GroupFloodControlTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_group_wide_lock_and_unlock_restore_exact_previous_permissions(self):
+        state = {}
+        original = {
+            "can_send_messages": True,
+            "can_send_photos": True,
+            "can_send_videos": True,
+            "can_send_documents": False,
+            "can_send_audios": True,
+            "can_send_other_messages": True,
+            "can_add_web_page_previews": False,
+        }
+        self.bot.permissions = dict(original)
+        with patch.object(group_controls, "is_group_admin", return_value=True), \
+             patch.object(group_controls, "get_group_settings", side_effect=lambda chat_id: dict(state)), \
+             patch.object(group_controls, "set_group_settings", side_effect=lambda chat_id, value: state.update(value)), \
+             patch.object(group_controls, "log_action"):
+            self.message["text"] = "قفل گروه"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertTrue(state["group_lock_previous_permissions"] == original)
+            self.assertFalse(self.bot.permissions["can_send_messages"])
+            self.assertFalse(self.bot.permissions["can_send_photos"])
+            self.assertFalse(self.bot.permissions["can_send_videos"])
+            self.assertFalse(self.bot.permissions["can_send_other_messages"])
+
+            self.message["text"] = "وضعیت قفل گروه"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertIn("در حالت قفل", self.bot.sent[-1][1])
+
+            self.message["text"] = "باز کردن گروه"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+            self.assertEqual(self.bot.permissions, original)
+            self.assertNotIn("group_lock_previous_permissions", state)
+
+    def test_non_admin_cannot_lock_group(self):
+        with patch.object(group_controls, "is_group_admin", return_value=False):
+            self.message["text"] = "قفل گروه"
+            self.assertTrue(group_controls.handle_group_control_message(self.bot, self.message))
+        self.assertIn("فقط برای مالک یا مدیر", self.bot.sent[-1][1])
+        self.assertFalse(hasattr(self.bot, "permission_calls"))
+
