@@ -708,6 +708,26 @@ def handle_vip_analytics_command(bot, message):
     if chat.get("type") not in GROUP_TYPES:
         return False
     command = " ".join(str(message.get("text") or "").strip().split())
+    # The short «آمار» command opens the same full image dashboard used by
+    # scheduled reports, scoped strictly to the current group.
+    if command in ("آمار", "امار"):
+        sender = message.get("from") or message.get("from_user") or {}
+        uid, chat_id = sender.get("id"), chat.get("id")
+        if uid is None or chat_id is None:
+            return True
+        try:
+            from moderation_service import is_group_admin
+            if is_group_admin(bot, chat_id, uid) is not True:
+                return True
+            send_group_stats_report(bot, chat_id)
+        except Exception:
+            log.exception("Manual group dashboard failed for group %s", chat_id)
+            try:
+                bot.send_message(chat_id, "⚠️ گزارش آمار آماده نشد. خطای اجرا در گزارش‌های سرور ثبت شد.")
+            except Exception:
+                pass
+        return True
+
     periods = {
         "گزارش هفتگی گروه": 7,
         "گزارش ماهانه گروه": 30,
